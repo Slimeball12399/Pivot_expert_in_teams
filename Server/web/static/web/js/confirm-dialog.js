@@ -10,6 +10,10 @@
 // function called on confirm that returns the body (e.g. FormData) or null,
 // or a promise of one; the dialog waits for it, then sends. The live screen's
 // Finish session uses it to send the talk's recording (live.js).
+// Optimistic: a button with button.confirmStart() has it called on confirm and
+// the dialog closes at once, so the page can show the result straight away
+// while the request goes on; success still reloads, and a failure goes to
+// button.confirmFailed(message) instead of the (closed) dialog.
 document.addEventListener("DOMContentLoaded", function () {
     var dialog = document.getElementById("confirm-dialog");
     if (!dialog) {
@@ -49,10 +53,29 @@ document.addEventListener("DOMContentLoaded", function () {
         event.preventDefault();
         error.hidden = true;
         confirm.disabled = true;
-        Promise.resolve(request.button.confirmBody ? request.button.confirmBody() : null)
+        // Kept here: closing the dialog forgets request.
+        var button = request.button;
+        var url = request.url;
+        var method = request.method;
+        var optimistic = typeof button.confirmStart === "function";
+
+        function failed(message) {
+            if (optimistic) {
+                button.confirmFailed(message);
+            } else {
+                showError(message);
+                confirm.disabled = false;
+            }
+        }
+
+        Promise.resolve(button.confirmBody ? button.confirmBody() : null)
             .then(function (requestBody) {
-                return fetch(request.url, {
-                    method: request.method,
+                if (optimistic) {
+                    button.confirmStart();
+                    dialog.close();
+                }
+                return fetch(url, {
+                    method: method,
                     headers: {"X-CSRFToken": token, "Accept": "application/json"},
                     body: requestBody || undefined,
                 });
@@ -66,13 +89,11 @@ document.addEventListener("DOMContentLoaded", function () {
                     return {};
                 }).then(function (data) {
                     var errors = data.errors || {};
-                    showError((errors.__all__ || ["That didn't work. Reload the page and try again."])[0]);
-                    confirm.disabled = false;
+                    failed((errors.__all__ || ["That didn't work. Reload the page and try again."])[0]);
                 });
             })
             .catch(function () {
-                showError("That didn't work. Check your connection and try again.");
-                confirm.disabled = false;
+                failed("That didn't work. Check your connection and try again.");
             });
     });
 

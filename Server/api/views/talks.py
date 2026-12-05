@@ -31,8 +31,9 @@ class TalkDetailView(APIView):
     """GET /api/talks/<id>/ - a talk with its full voice result (null until
     processed) and its analysis windows, in time order.
 
-    DELETE /api/talks/<id>/ - an admin discards a talk. The talk stays, with
-    status DISCARDED, and its audio is deleted. Already discarded: 409
+    DELETE /api/talks/<id>/ - an admin discards a talk that has ended. The
+    talk stays, with status DISCARDED, and its audio is deleted. Still
+    recording or paused (end it first), or already discarded: 409
     {"code": "invalid_transition"}.
 
     Someone else's talk, or one that doesn't exist: 404 {"code": "talk_not_yours"}.
@@ -50,8 +51,6 @@ class TalkDetailView(APIView):
 
     @role_required(User.Role.ADMIN)
     def delete(self, request, talk_id):
-        # Once the WebRTC peer exists, discarding an open talk also has to tell
-        # it to stop recording, like ending one.
         try:
             talk = talk_services.discard_talk(trainer=request.user, talk_id=talk_id)
         except DjangoValidationError as e:

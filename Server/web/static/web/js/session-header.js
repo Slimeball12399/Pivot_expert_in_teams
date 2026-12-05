@@ -4,13 +4,15 @@
 // [data-session-elapsed] on the page: the session header
 // (web/components/session_header.html) and the live session card
 // (session_card.html). The times are ISO 8601 with
-// their offset, so the browser's time zone doesn't matter.
+// their offset, so the browser's time zone doesn't matter. data-ended-at is
+// read every second, so a script can stop the clock by setting it (the live
+// screen's Finish session, live.js) and start it again by taking it away.
 document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-session-elapsed]").forEach(function (element) {
         var started = Date.parse(element.dataset.startedAt);
-        var ended = element.dataset.endedAt ? Date.parse(element.dataset.endedAt) : null;
 
         function show() {
+            var ended = element.dataset.endedAt ? Date.parse(element.dataset.endedAt) : null;
             var seconds = Math.max(0, Math.round(((ended || Date.now()) - started) / 1000));
             var hours = Math.floor(seconds / 3600);
             var minutes = Math.floor(seconds % 3600 / 60);
@@ -20,7 +22,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         show();
-        if (!ended) {
+        // Ended when the page loaded: it stays as it is. Else every second.
+        if (!element.dataset.endedAt) {
             setInterval(show, 1000);
         }
     });

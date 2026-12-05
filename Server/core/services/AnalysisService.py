@@ -6,7 +6,8 @@ browser's WebM, Ogg or MP4, or the server's WAV) is fetched from the file
 storage, converted to a WAV the voice analysis tool reads (16 kHz, mono,
 16-bit: the same as the live process's recording), analysed as a whole and
 scored (ScoresService); the FullVoiceResult is saved and the talk is
-COMPLETED. The windows (PartialVoiceResult) come from the live process while
+COMPLETED. The tool is stopped after ANALYSIS_TIMEOUT_SECONDS (settings),
+which counts as a failure; core/tasks.py sets a failed talk FAILED. The windows (PartialVoiceResult) come from the live process while
 the talk is recorded (live/Services/FeedbackService.py), not from here.
 Still to come: the converted WAV kept, retries.
 """
@@ -17,6 +18,7 @@ import wave
 from pathlib import Path
 
 import av
+from django.conf import settings
 from django.db import transaction
 
 from core.models import FullVoiceResult, Talk
@@ -65,7 +67,7 @@ def analyse_talk(talk_id: uuid.UUID, sex: str | None = None) -> FullVoiceResult 
         except av.FFmpegError as error:
             raise VoiceAnalysisError(f"The audio of talk {talk.id} can't be decoded: {error}") from error
 
-        result = VoiceAnalysis().get_long_analysis(wav_path, talk)
+        result = VoiceAnalysis(timeout=settings.ANALYSIS_TIMEOUT_SECONDS).get_long_analysis(wav_path, talk)
 
     result.voice_score = score_result(result, sex=sex)["voice_score"]
     with transaction.atomic():

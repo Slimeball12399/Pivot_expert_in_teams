@@ -1,4 +1,8 @@
+import asyncio
+import io
 import json
+import uuid
+from contextlib import redirect_stdout
 from datetime import timedelta
 from unittest import mock
 
@@ -37,7 +41,7 @@ class FeedbackServiceTests(CommandsServiceTestCase):
 
     def test_a_window_is_saved_and_sent(self):
         start_at = self.talk.started_at + timedelta(seconds=10)
-        with self.assertLogs("live.Services.FeedbackService", "INFO"):
+        with redirect_stdout(io.StringIO()):
             async_to_sync(self.feedback.analyse)(self.session.id, self.talk.id, start_at, pcm(30))
 
         saved = PartialVoiceResult.objects.get(talk=self.talk)
@@ -61,11 +65,36 @@ class FeedbackServiceTests(CommandsServiceTestCase):
 
     def test_the_same_window_twice_is_saved_and_sent_once(self):
         start_at = self.talk.started_at
-        with self.assertLogs("live.Services.FeedbackService", "INFO"):
+        with redirect_stdout(io.StringIO()):
             for _ in range(2):
                 async_to_sync(self.feedback.analyse)(self.session.id, self.talk.id, start_at, pcm(30))
         self.assertEqual(PartialVoiceResult.objects.filter(talk=self.talk).count(), 1)
         self.assertEqual(len([m for m in self.connection.channel.sent if m.get("type") == "voice"]), 1)
+
+    def test_an_ended_talks_result_is_signalled_once_it_is_there(self):
+        self.talk.status = Talk.Status.PROCESSING
+        self.talk.save(update_fields=["status"])
+        self.feedback.watching.add(self.talk.id)
+        check = async_to_sync(self.feedback.check_results)
+        with self.subTest("still processing: nothing yet, still watched"):
+            check()
+            self.assertEqual(self.connection.channel.sent, [])
+            self.assertIn(self.talk.id, self.feedback.watching)
+        with self.subTest("completed: the screen is told, once"):
+            Talk.objects.filter(pk=self.talk.pk).update(status=Talk.Status.COMPLETED)
+            with redirect_stdout(io.StringIO()):
+                check()
+                check()
+            self.assertEqual(self.connection.channel.sent, [
+                {"type": "talk_updated", "talk_id": str(self.talk.id), "status": "COMPLETED"}])
+            self.assertEqual(self.feedback.watching, set())
+
+    def test_a_discarded_or_missing_talk_is_dropped_without_a_signal(self):
+        Talk.objects.filter(pk=self.talk.pk).update(status=Talk.Status.DISCARDED)
+        self.feedback.watching.update({self.talk.id, uuid.uuid4()})
+        async_to_sync(self.feedback.check_results)()
+        self.assertEqual(self.feedback.watching, set())
+        self.assertEqual(self.connection.channel.sent, [])
 
     def test_a_failing_window_is_skipped(self):
         self.tool.get_short_analysis.side_effect = RuntimeError("tool crashed")
@@ -91,26 +120,64 @@ class FeedbackServiceTests(CommandsServiceTestCase):
         self.assertEqual(seen["seconds"], 12)
         self.assertFalse(seen["path"].exists())  # deleted after
 
-    def test_tick_only_analyses_long_enough_recording_windows(self):
+    def test_a_window_at_each_mark_of_the_talks_clock_from_10_s(self):
+        start = self.recording.resumed_at
+
+        def written(seconds, audio=0.0):
+            """A frame written `seconds` after the start (or resume), with `audio` more seconds of PCM."""
+            if audio:
+                self.recording.write(pcm(audio), start + timedelta(seconds=seconds))
+            self.feedback.audio_written(self.session.id, self.recording, start + timedelta(seconds=seconds))
+
         with mock.patch.object(self.feedback, "analyse", new=mock.MagicMock()) as analyse, \
                 mock.patch("live.Services.FeedbackService.asyncio.create_task") as create_task, \
-                self.assertLogs("live.Services.FeedbackService", "INFO"):
-            with self.subTest("too short: nothing"):
-                self.recording.write(pcm(5), timezone.now())
-                self.feedback.tick()
+                redirect_stdout(io.StringIO()):
+            with self.subTest("the 5 s mark: before the minimum, nothing"):
+                written(5.01, audio=5)
                 create_task.assert_not_called()
-            with self.subTest("long enough: analysed"):
-                self.recording.write(pcm(6), timezone.now())
-                self.feedback.tick()
+            with self.subTest("between marks: nothing"):
+                written(9.98, audio=4.9)
+                create_task.assert_not_called()
+            with self.subTest("the 10 s mark: what is in memory, analysed"):
+                written(10.0, audio=0.1)
                 create_task.assert_called_once()
                 session_id, talk_id, _, window = analyse.call_args.args
                 self.assertEqual((session_id, talk_id), (self.session.id, self.talk.id))
-                self.assertEqual(len(window), len(pcm(11)))
-            with self.subTest("one still running: skipped"):
-                self.feedback.tick()
+                self.assertEqual(len(window), len(pcm(10)))
+            with self.subTest("the same mark again: nothing"):
+                written(10.02)
                 create_task.assert_called_once()
-            with self.subTest("paused: nothing"):
+            with self.subTest("the 15 s mark while the last one still runs: skipped"):
+                written(15.0, audio=5)
+                create_task.assert_called_once()
+            with self.subTest("the 20 s mark: analysed again"):
+                self.feedback.running.clear()
+                written(20.0, audio=5)
+                self.assertEqual(create_task.call_count, 2)
+            with self.subTest("paused and resumed: the clock starts again, 10 s from the resume"):
                 self.feedback.running.clear()
                 self.recording.pause()
-                self.feedback.tick()
-                create_task.assert_called_once()
+                start = start + timedelta(seconds=60)
+                self.recording.resume(start)
+                written(5.0, audio=5)
+                self.assertEqual(create_task.call_count, 2)
+                written(10.0, audio=5)
+                self.assertEqual(create_task.call_count, 3)
+                self.assertEqual(len(analyse.call_args.args[3]), len(pcm(10)))
+
+    def test_the_results_check_only_runs_while_a_talk_waits(self):
+        feedback = FeedbackService(self.audio, self.connections, interval=0.01)
+        Talk.objects.filter(pk=self.talk.pk).update(status=Talk.Status.PROCESSING)
+
+        async def scenario():
+            feedback.watch(self.talk.id)
+            task = feedback.check_task
+            await asyncio.sleep(0.05)
+            self.assertFalse(task.done())  # still processing: still checking
+            await Talk.objects.filter(pk=self.talk.pk).aupdate(status=Talk.Status.COMPLETED)
+            await asyncio.wait_for(task, timeout=2)  # the result is in: it stops
+
+        with redirect_stdout(io.StringIO()):
+            async_to_sync(scenario)()
+        self.assertEqual(feedback.watching, set())
+        self.assertEqual(self.connection.channel.sent[-1]["type"], "talk_updated")

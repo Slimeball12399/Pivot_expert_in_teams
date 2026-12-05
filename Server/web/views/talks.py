@@ -27,6 +27,7 @@ def talk(request, talk_id):
     "speech_score", "stability_score"}, the same keys as the graphs in the
     session's JSON (web:session). session.js shows it with showTalk(). 404 for a talk that doesn't exist or isn't yours (the
     same either way)."""
+    print(f"[web] talk {request.method} talk={talk_id} user={request.user.id}", flush=True)
     try:
         # With its partial voice results in time order.
         talk = get_talk(user=request.user, talk_id=talk_id)
@@ -47,6 +48,7 @@ def talk_finish(request, talk_id):
     stores the browser's file, or else the live process's recording as a WAV.
     200 {"id"}. A failing live process only goes to the log: the talk is
     finished anyway (with the browser's file if there is one)."""
+    print(f"[web] talk_finish {request.method} talk={talk_id} user={request.user.id}", flush=True)
     audio = request.FILES.get("audio")
     if audio is not None and (audio.content_type not in ALLOWED_TYPES[File.Kind.AUDIO] or not audio.size):
         return JsonResponse({"errors": {"audio": ["Send the talk's recording as WebM, Ogg, MP4 or WAV audio."]}},

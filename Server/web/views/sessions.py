@@ -90,6 +90,7 @@ def session_list(request):
     screen after Start, the reloaded Sessions page after Save). 400 {"errors": {field:
     [...]}}: shown in the dialog, which stays open. "now" only creates the
     session for now (scheduled_at stays empty); starting it comes later."""
+    print(f"[web] session_list {request.method} user={request.user.id}", flush=True)
     if request.method == "GET":
         status = request.GET.get("status", DEFAULT_STATUS)
         if status not in SESSION_FILTERS:
@@ -185,6 +186,7 @@ def session(request, session_id):
 
     PATCH: change it (the edit dialog). DELETE: delete it (the confirm
     dialog). Doesn't exist or isn't yours: 404."""
+    print(f"[web] session {request.method} session={session_id} user={request.user.id}", flush=True)
     if request.method == "GET":
         try:
             # With its talks, oldest first, without discarded ones (see get_session).
@@ -292,6 +294,7 @@ def session_live(request, session_id):
     (already live, or the speaker has another live session) the GET decides:
     the live screen when it is live, else the session page with why.
     Doesn't exist or isn't yours: 404."""
+    print(f"[web] session_live {request.method} session={session_id} user={request.user.id}", flush=True)
     if request.method == "POST":
         try:
             start_session(trainer=request.user, session_id=session_id)
@@ -329,6 +332,7 @@ def session_connect(request, session_id):
     Errors are {"errors": {"__all__": [...]}} with "code": 400 a bad body,
     404 and 409 the live process's own (no offer waiting, answered already,
     replaced by a newer one), 503 when it can't be reached."""
+    print(f"[web] session_connect {request.method} session={session_id} user={request.user.id}", flush=True)
     try:
         session = get_session(user=request.user, session_id=session_id)
     except ValidationError:
@@ -383,6 +387,7 @@ def session_finish(request, session_id):
 
     200 {"id"}, with a toast for the reload. A failing live process only goes
     to the log: the talk and the session are finished anyway."""
+    print(f"[web] session_finish {request.method} session={session_id} user={request.user.id}", flush=True)
     audio = request.FILES.get("audio")
     if audio is not None and (audio.content_type not in ALLOWED_TYPES[File.Kind.AUDIO] or not audio.size):
         return JsonResponse({"errors": {"audio": ["Send the talk's recording as WebM, Ogg, MP4 or WAV audio."]}},

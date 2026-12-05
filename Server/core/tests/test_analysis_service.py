@@ -1,5 +1,6 @@
 import io
 import wave
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from django.conf import settings
@@ -12,6 +13,7 @@ from core.models import File, FullVoiceResult, Session, Talk
 from core.services.AnalysisService import analyse_talk
 from core.services.FilesService import FilesService
 from core.services.VoiceAnalysis import VoiceAnalysisError
+from core.tasks import analyse_talk as analyse_talk_task
 
 # AnalysisService: the talk's stored audio fetched, converted to the WAV the
 # tool reads, analysed, scored and saved, the talk COMPLETED. The tool itself is mocked here (it is tested in
@@ -103,3 +105,67 @@ class AnalyseTalkTests(TestCase):
             talk = self.talk_with(b"not audio", content_type="audio/webm")
             with self.assertRaisesMessage(VoiceAnalysisError, "can't be decoded"):
                 analyse_talk(talk.id)
+
+    def test_the_tools_timeout_comes_from_settings(self):
+        talk = self.talk_with(wav_bytes(16000, 1))
+        with override_settings(ANALYSIS_TIMEOUT_SECONDS=42), \
+                mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool:
+            tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(talk=t)
+            analyse_talk(talk.id)
+        tool.assert_called_once_with(timeout=42)
+        talk.refresh_from_db()
+        self.assertEqual(talk.status, Talk.Status.COMPLETED)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES)
+class AnalyseTalkTaskTests(TestCase):
+    """The worker's task (core/tasks.py) around AnalysisService: each run
+    counted, a failure sets the talk FAILED and prints why. Run synchronously
+    with Task.call(); the tool is mocked, and what it prints is captured."""
+
+    @classmethod
+    def setUpTestData(cls):
+        trainer = make_trainer("anne@example.com")
+        speaker = make_speaker("mikkel@example.com", trainer=trainer)
+        cls.session = Session.objects.create(trainer=trainer, speaker=speaker.speaker_profile,
+                                             status=Session.Status.FINISHED)
+
+    def setUp(self):
+        self.talk = Talk.objects.create(session=self.session, status=Talk.Status.PROCESSING,
+                                        started_at=timezone.now())
+        self.talk.audio = FilesService().create(
+            SimpleUploadedFile("talk", wav_bytes(16000, 1), content_type="audio/wav"),
+            File.Kind.AUDIO, "audio/wav", self.session.id, self.talk.id)
+        self.talk.save(update_fields=["audio"])
+
+    def run_failing(self) -> str:
+        """The task, with the tool failing the way it does on a timeout; what it printed."""
+        printed = io.StringIO()
+        with mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool, \
+                redirect_stdout(printed), redirect_stderr(io.StringIO()), \
+                self.assertRaises(VoiceAnalysisError):
+            tool.return_value.get_long_analysis.side_effect = VoiceAnalysisError(
+                "The voice analysis of talk.wav took longer than 300 s.")
+            analyse_talk_task.call(str(self.talk.id))
+        self.talk.refresh_from_db()
+        return printed.getvalue()
+
+    def test_a_failure_fails_the_talk_and_prints_why(self):
+        printed = self.run_failing()
+        self.assertEqual(self.talk.status, Talk.Status.FAILED)
+        self.assertEqual(self.talk.analysis_attempts, 1)
+        self.assertIn("took longer than 300 s", printed)
+
+    def test_a_talk_discarded_meanwhile_stays_discarded(self):
+        Talk.objects.filter(pk=self.talk.pk).update(status=Talk.Status.DISCARDED)
+        self.run_failing()
+        self.assertEqual(self.talk.status, Talk.Status.DISCARDED)
+
+    def test_a_success_counts_the_run_and_completes_the_talk(self):
+        with mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool, \
+                redirect_stdout(io.StringIO()):
+            tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(talk=t)
+            analyse_talk_task.call(str(self.talk.id))
+        self.talk.refresh_from_db()
+        self.assertEqual(self.talk.status, Talk.Status.COMPLETED)
+        self.assertEqual(self.talk.analysis_attempts, 1)

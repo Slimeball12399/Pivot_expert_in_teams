@@ -54,6 +54,17 @@
 // "Updated ... ago" line, which counts from end_at (when that window was
 // recorded) every second. A new talk starts the graph over.
 //
+// A talk that was ended gets its final result later (the worker's analysis);
+// when it is there the live process sends {"type": "talk_updated", "talk_id",
+// "status"} and the screen reloads the session (refresh()): the talk's row,
+// its eye and the graphs.
+//
+// Finish session is optimistic: on confirm the screen shows it finished at
+// once (the clocks stop, the session view, the header says Finished, no
+// actions, no reconnecting when the server closes the connection) while the
+// request, with the talk's upload, goes on behind it. Success reloads the page
+// (the finished session); a failure shows its error and the real state again.
+//
 // The status line says where it is: connecting, connected, reconnecting, or
 // a stop. A connection that fails or
 // drops, or a step that fails, starts over from 2 after a wait that grows
@@ -91,6 +102,8 @@ document.addEventListener("DOMContentLoaded", function () {
     var talkStatus = talkHeader.querySelector("[data-talk-status]");
     var talkClock = talkHeader.querySelector("[data-talk-clock]");
     var pauseButton = document.getElementById("talk-pause");
+    // Start talk: the session header's and the talks card's.
+    var startButtons = document.querySelectorAll("#session-start-talk, #talks-start-talk");
     var endButton = document.getElementById("talk-end");
     var openTalk = null;  // the talk going on, from the session's JSON, or null
     var voice = {talkId: null, pace: [], pitch: [], endAt: null};  // the live voice graph's data
@@ -111,6 +124,10 @@ document.addEventListener("DOMContentLoaded", function () {
     var attempt = 0;    // which connect() is current; an older one stops where it is
     var nextCommand = 1;
     var waiting = {};   // command id -> its callback, until the reply comes
+    var finishing = false;  // Finish session confirmed, its request still going
+    var ending = false;     // End talk clicked, its request still going: the talk clock stays stopped
+    var sessionStatus = sessionHeader.querySelector(".session-header-status");
+    var sessionActions = sessionHeader.querySelector(".session-header-actions");
 
     function setState(state, text) {
         live.state = state;
@@ -139,13 +156,23 @@ document.addEventListener("DOMContentLoaded", function () {
         openTalk = data.talks.find(function (talk) {
             return talk.status === "RECORDING" || talk.status === "PAUSED";
         }) || null;
+        // "Start talk N": the next talk's number (discarded talks aren't in data.talks).
+        var label = "Start talk " + (data.talks.length + 1);
+        startButtons.forEach(function (button) {
+            // The text after the icon (button.html); the icon stays.
+            button.lastChild.textContent = " " + label + " ";
+        });
+        // Another talk than the voice graph's: it starts empty, not with the last talk's data.
+        if (openTalk && openTalk.id !== voice.talkId) {
+            resetVoice(openTalk.id);
+        }
         views.forEach(function (view) {
             view.hidden = view.dataset.liveView !== (openTalk ? "talk" : "session");
         });
         sessionHeader.hidden = Boolean(openTalk);
         talkHeader.hidden = !openTalk;
         clearInterval(clockTimer);
-        if (!openTalk) {
+        if (!openTalk || ending) {
             return;
         }
         var paused = openTalk.status === "PAUSED";
@@ -214,10 +241,17 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function retry() {
-        // The server pauses the talk on a drop: the recording pauses with it.
+        // Finishing: the server closed the connection on purpose; no reconnect.
+        if (finishing) {
+            closePeer();
+            return;
+        }
+        // The server pauses the talk on a drop: the recording pauses with it,
+        // and the live voice lines break there.
         if (recorder && recorder.media.state === "recording") {
             recorder.media.pause();
         }
+        breakVoiceLine();
         closePeer();
         setState("reconnecting", "Reconnecting…");
         clearTimeout(retryTimer);
@@ -305,6 +339,13 @@ document.addEventListener("DOMContentLoaded", function () {
                                 showVoice(data);
                                 return;
                             }
+                            if (data.type === "talk_updated") {
+                                // A talk's final result is in (or it failed): its row and graphs.
+                                if (!finishing) {
+                                    refresh();
+                                }
+                                return;
+                            }
                             var reply = waiting[data.id];
                             delete waiting[data.id];
                             if (reply) {
@@ -343,7 +384,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     });
             })
             .catch(function (error) {
-                if (mine !== attempt) {
+                if (mine !== attempt || finishing) {
                     return;
                 }
                 if (error.code === "not_live") {
@@ -358,9 +399,47 @@ document.addEventListener("DOMContentLoaded", function () {
     // A command from a button: the button waits for the reply, then the screen
     // follows the new state (or the refusal shows).
     // One live voice window: a point on each line, the cards, the time.
+    // The live voice graph, the two cards and the time line back to how they
+    // start (talk_content.html), for the talk `talkId`.
+    function resetVoice(talkId) {
+        voice = {talkId: talkId, pace: [], pitch: [], endAt: null};
+        if (voiceChart && voiceChart.timeline) {
+            voiceChart.timeline.setData([], null, []);
+        }
+        [paceCard, pitchCard].forEach(function (card) {
+            if (!card) {
+                return;
+            }
+            card.style.setProperty("--score", 0);
+            card.querySelector(".voice-measure-score").textContent = "0";
+            card.querySelector(".voice-measure-raw").textContent = "\u2013";
+            var status = card.querySelector(".live-status");
+            status.textContent = "Waiting";
+            status.classList.add("good");
+            status.classList.remove("warn");
+        });
+        if (voiceUpdated) {
+            voiceUpdated.textContent = "No voice data yet";
+        }
+    }
+
+    // A pause (or a drop, which pauses the talk): both lines stop at their last
+    // point and start again with the next window, instead of running across it.
+    function breakVoiceLine() {
+        [voice.pace, voice.pitch].forEach(function (line) {
+            var last = line[line.length - 1];
+            if (last && last[1] !== null) {
+                line.push([last[0], null]);
+            }
+        });
+        if (voiceChart && voiceChart.timeline) {
+            voiceChart.timeline.setData(voice.pace, null, voice.pitch);
+        }
+    }
+
     function showVoice(data) {
         if (voice.talkId !== data.talk_id) {
-            voice = {talkId: data.talk_id, pace: [], pitch: [], endAt: null};
+            resetVoice(data.talk_id);
         }
         if (data.pace !== null) {
             voice.pace.push([data.t, data.pace]);
@@ -481,8 +560,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // Start talk: the session header's and the talks card's.
-    document.querySelectorAll("#session-start-talk, #talks-start-talk").forEach(function (button) {
+    startButtons.forEach(function (button) {
         button.addEventListener("click", function () {
             command(button, "start_talk", "Couldn't start the talk.", function (reply) {
                 startRecording(reply.talk.id);
@@ -502,6 +580,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (recorder && recorder.media.state === "recording") {
                     recorder.media.pause();
                 }
+                breakVoiceLine();
             });
         }
     });
@@ -514,6 +593,11 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         showMessage("");
         endButton.disabled = true;
+        pauseButton.disabled = true;
+        // The talk's clock stops at once; the request (with the upload) goes on behind it.
+        ending = true;
+        clearInterval(clockTimer);
+        talkStatus.textContent = "Ending\u2026";
         var url = openTalk.finish_url;
         recordingBody()
             .then(function (body) {
@@ -536,10 +620,15 @@ document.addEventListener("DOMContentLoaded", function () {
                 return refresh();
             })
             .catch(function (error) {
+                ending = false;
                 showMessage(error.message);
+                // The talk as it really is: its clock goes on.
+                refresh();
             })
             .finally(function () {
+                ending = false;
                 endButton.disabled = false;
+                pauseButton.disabled = false;
             });
     });
 
@@ -547,6 +636,41 @@ document.addEventListener("DOMContentLoaded", function () {
     // recording with it, if a talk is going on and recorded here.
     document.querySelectorAll("#session-finish, #talk-finish-session").forEach(function (button) {
         button.confirmBody = recordingBody;
+        // Optimistic (confirm-dialog.js): finished on the screen right away.
+        button.confirmStart = function () {
+            finishing = true;
+            clearInterval(clockTimer);
+            clearTimeout(retryTimer);
+            showMessage("");
+            // session-header.js reads data-ended-at every second: the session's clock stops.
+            var now = new Date().toISOString();
+            document.querySelectorAll("[data-session-elapsed]").forEach(function (element) {
+                element.dataset.endedAt = now;
+            });
+            views.forEach(function (view) {
+                view.hidden = view.dataset.liveView !== "session";
+            });
+            sessionHeader.hidden = false;
+            talkHeader.hidden = true;
+            sessionStatus.textContent = "Finished";
+            sessionStatus.classList.replace("session-header-status-live", "session-header-status-finished");
+            sessionActions.hidden = true;
+        };
+        // The request failed: its error, and the screen as it really is.
+        button.confirmFailed = function (text) {
+            finishing = false;
+            document.querySelectorAll("[data-session-elapsed]").forEach(function (element) {
+                delete element.dataset.endedAt;
+            });
+            sessionStatus.textContent = "Live";
+            sessionStatus.classList.replace("session-header-status-finished", "session-header-status-live");
+            sessionActions.hidden = false;
+            showMessage(text);
+            refresh();
+            if (!live.connection || live.connection.connectionState !== "connected") {
+                retry();
+            }
+        };
     });
 
     setState("connecting", "Connecting…");

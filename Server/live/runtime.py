@@ -19,10 +19,12 @@ CONNECTIONS = ConnectionService(
     ice_servers=settings.RTC_ICE_SERVERS, commands=COMMANDS, audio=AUDIO,
     turn_secret=settings.TURN_SECRET, relay_only=settings.RTC_RELAY_ONLY,
     reconnect_timeout=settings.LIVE_RECONNECT_SECONDS)
-# The live voice windows; started with the process (pivot/live_asgi.py).
+# The live voice windows: each talk's clock is checked after every frame
+# AudioService writes (on_written).
 FEEDBACK = FeedbackService(
     AUDIO, CONNECTIONS.connections, interval=settings.LIVE_FEEDBACK_SECONDS,
     min_seconds=settings.LIVE_FEEDBACK_MIN_SECONDS)
+AUDIO.on_written = FEEDBACK.audio_written
 
 
 async def close():

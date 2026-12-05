@@ -64,8 +64,11 @@ class RecordingTests(FilesTestCase):
             recording.pause()
             recording.write(b"cd", now)
             self.assertIsNone(recording.current_window())
-        with self.subTest("resumed: the same file goes on"):
-            recording.resume()
+        with self.subTest("resumed: the same file goes on, the clock starts again"):
+            recording.marks_taken = 3
+            resumed = now + timedelta(seconds=7)
+            recording.resume(resumed)
+            self.assertEqual((recording.resumed_at, recording.marks_taken), (resumed, 0))
             recording.write(b"ef", now)
             recording.close()
             self.assertEqual(recording.path.read_bytes(), b"abef")
@@ -137,6 +140,13 @@ class AudioServiceTests(FilesTestCase):
         # may hold back a few samples at the end).
         self.assertAlmostEqual(len(written), SAMPLE_RATE * BYTES_PER_SAMPLE, delta=200)
         self.assertEqual(len(written) % BYTES_PER_SAMPLE, 0)
+
+    def test_on_written_after_each_frame(self):
+        recording = self.service.start_recording(self.session_id, uuid.uuid4())
+        calls = []
+        self.service.on_written = lambda session_id, written, now: calls.append((session_id, written))
+        self.read(audio_frame(index) for index in range(5))
+        self.assertEqual(calls, [(self.session_id, recording)] * 5)
 
     def test_frames_are_dropped_unless_recording(self):
         with self.subTest("no recording: read and dropped"):

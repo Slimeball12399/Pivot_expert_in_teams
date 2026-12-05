@@ -254,6 +254,10 @@ STORAGES = {
 VOICE_ANALYSIS_SCRIPT = str(BASE_DIR / (
     os.environ.get("VOICE_ANALYSIS_SCRIPT", "").strip() or "../VoiceMock/FeatureExtractor.py"))
 VOICE_ANALYSIS_PYTHON = os.environ.get("VOICE_ANALYSIS_PYTHON", "").strip() or sys.executable
+# Seconds the tool may take on a finished talk (the worker's analysis,
+# core/services/AnalysisService.py) before it is stopped and the talk FAILED.
+# Default 5 minutes.
+ANALYSIS_TIMEOUT_SECONDS = int(os.environ.get("ANALYSIS_TIMEOUT_SECONDS", "").strip() or 300)
 
 
 # Live (WebRTC)
@@ -291,7 +295,8 @@ LIVE_INTERNAL_TOKEN = os.environ.get("LIVE_INTERNAL_TOKEN", "").strip()
 # process finishes the session (and its open talk fails). Default 10 minutes.
 LIVE_RECONNECT_SECONDS = int(os.environ.get("LIVE_RECONNECT_SECONDS", "").strip() or 600)
 # The live voice windows (live/Services/FeedbackService.py): one every this
-# many seconds per talk recording, once it has at least the minimum recorded.
+# many seconds of a talk's clock (from its start or last resume), from the
+# minimum on: 10, 15, 20 s ... The ended talks' results are checked as often.
 LIVE_FEEDBACK_SECONDS = float(os.environ.get("LIVE_FEEDBACK_SECONDS", "").strip() or 5)
 LIVE_FEEDBACK_MIN_SECONDS = float(os.environ.get("LIVE_FEEDBACK_MIN_SECONDS", "").strip() or 10)
 

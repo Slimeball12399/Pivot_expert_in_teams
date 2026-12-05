@@ -94,6 +94,7 @@ async def offer(request):
     """A new peer connection for the session and kind (replacing an older
     one), and its offer for the browser."""
     data = read_body(request, ConnectionBaseSerializer)
+    print(f"[live] offer session={data['session_id']} user={data['user_id']} kind={data['kind']}", flush=True)
     sdp = await runtime.CONNECTIONS.create_offer(data["session_id"], data["user_id"], data["kind"])
     return JsonResponse({"sdp": sdp})
 
@@ -103,6 +104,7 @@ async def offer(request):
 async def answer(request):
     """The browser's answer to the offer of that session, kind and user."""
     data = read_body(request, AnswerSerializer)
+    print(f"[live] answer session={data['session_id']} user={data['user_id']} kind={data['kind']}", flush=True)
     await runtime.CONNECTIONS.accept_answer(data["session_id"], data["user_id"], data["kind"], data["sdp"])
     return HttpResponse(status=204)
 
@@ -112,6 +114,7 @@ async def answer(request):
 async def close_session(request, session_id):
     """Closes the session's connections (it ended or was aborted). Fine when
     there are none: "closed" says whether there were."""
+    print(f"[live] close_session session={session_id}", flush=True)
     closed = await runtime.CONNECTIONS.close_session(session_id)
     return JsonResponse({"closed": closed})
 
@@ -122,7 +125,12 @@ async def stop_recording(request, talk_id):
     """Stops the talk's recording (it was finished or discarded) and says
     where its PCM is, relative to FILES_DIR. 404 when that talk isn't
     recording: never started here, stopped already, or lost with a restart
-    (then its file is still there, under recordings/<talk id>.pcm)."""
+    (then its file is still there, under recordings/<talk id>.pcm).
+
+    Either way the talk is ending: it is watched for its final result, so the
+    trainer's screen hears when the analysis is done (FeedbackService)."""
+    print(f"[live] stop_recording talk={talk_id}", flush=True)
+    runtime.FEEDBACK.watch(talk_id)
     recording = runtime.AUDIO.finish_recording(talk_id)
     if recording is None:
         raise ValidationError("This talk isn't recording.", code=NOT_RECORDING)

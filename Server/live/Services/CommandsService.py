@@ -29,6 +29,7 @@ from enum import StrEnum
 
 from asgiref.sync import sync_to_async
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from accounts.models import User
 from core.models import Talk
@@ -123,7 +124,7 @@ class CommandsService:
                     recording.pause()
             elif command == Command.RESUME_TALK:
                 if recording is not None:
-                    recording.resume()
+                    recording.resume(timezone.now())
                 else:
                     # None after a live restart: the talk carries on in its file.
                     self.audio.start_recording(connection.session_id, uuid.UUID(talk["id"]))

@@ -51,8 +51,9 @@ class GetTalkGraphsTests(TestCase):
         with self.subTest("metadata: the second talk, its start and real length"):
             self.assertEqual(graphs["talk"], {
                 "id": talk.id, "number": 2, "started_at": talk.started_at, "length": 420})
-        with self.subTest("each window's score at its start, in time order, on 0 to 100"):
-            self.assertEqual(graphs["voice_config"]["points"], [[0.0, 40.0], [5.0, 67.5]])
+        with self.subTest("each window's score at its end, in time order, on 0 to 100; a gap at the pause"):
+            # 30 s windows starting at 0 and 5 s: their points at 30 and 35 s; the pause at 100 s.
+            self.assertEqual(graphs["voice_config"]["points"], [[30.0, 40.0], [35.0, 67.5], [100.0, None]])
             self.assertEqual(graphs["voice_config"]["y"], {"min": 0, "max": 100, "interval": 20})
             self.assertEqual(graphs["voice_config"]["target"], USUAL_RANGE)
         with self.subTest("the axis: the real length, pauses included, a minute at a time"):
@@ -66,9 +67,26 @@ class GetTalkGraphsTests(TestCase):
 
     def test_marker_dots_where_the_line_leaves_the_usual_range(self):
         # On 0 to 100: 50 is the band's lower edge (inside), 45 and 10 below it.
+        # 30 s windows, so each point is 30 s after its window's start.
         talk = self.make_talk(50, 120, score=60,
                               windows=[(0, 70.0), (5, 50.0), (10, 45.0), (15, 100.0), (20, 10.0)])
-        self.assertEqual(self.graphs(talk)["voice_config"]["markers"], [[10.0, 45.0], [20.0, 10.0]])
+        self.assertEqual(self.graphs(talk)["voice_config"]["markers"], [[40.0, 45.0], [50.0, 10.0]])
+
+    def test_a_pause_breaks_the_line(self):
+        # Windows ending at 30 and 35 s, a pause from 40 to 50 s, one ending at 80 s after it.
+        talk = self.make_talk(50, 120, score=60, windows=[(0, 70.0), (5, 60.0), (50, 65.0)])
+        talk.pauses.create(paused_at=talk.started_at + timedelta(seconds=40),
+                           resumed_at=talk.started_at + timedelta(seconds=50))
+        graphs = self.graphs(talk)
+        self.assertEqual(graphs["voice_config"]["points"],
+                         [[30.0, 70.0], [35.0, 60.0], [40.0, None], [80.0, 65.0]])
+        self.assertEqual(graphs["voice_config"]["markers"], [])  # the gap is no marker
+
+    def test_the_first_short_window_is_at_its_end(self):
+        talk = self.make_talk(50, 120, score=60)
+        PartialVoiceResult.objects.create(talk=talk, start_at=talk.started_at,
+                                          window_length=timedelta(seconds=10), voice_score=70.0)
+        self.assertEqual(self.graphs(talk)["voice_config"]["points"], [[10.0, 70.0]])
 
     def test_a_talk_without_results(self):
         graphs = self.graphs(self.make_talk(50, 90))

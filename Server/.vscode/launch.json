@@ -1,0 +1,88 @@
+{
+    // Debugging the server: the web app, the live process and the worker, each
+    // its own process with its own debugger. "Pivot: everything" starts all
+    // three; start the Docker services first yourself:
+    //   docker compose up -d db timeseries minio minio-init
+    // Breakpoints work in any of them; stopping one stops all.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // Pages and the API: http://127.0.0.1:8000/. --noreload so the
+            // breakpoints stay attached; restart it (Ctrl+Shift+F5) after a change.
+            "name": "Web (runserver)",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/manage.py",
+            "args": ["runserver", "--noreload"],
+            "cwd": "${workspaceFolder}",
+            "django": true,
+            "justMyCode": true
+        },
+        {
+            // The live process: WebRTC, recordings, live voice windows. uvicorn
+            // in this process, not through run_live (which starts uvicorn as a
+            // child process the debugger wouldn't be in). Same address as
+            // run_live's defaults; change both if LIVE_INTERNAL_HOST/PORT are
+            // set in .env.
+            "name": "Live (uvicorn)",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+            "module": "uvicorn",
+            "args": [
+                "pivot.live_asgi:application",
+                "--host", "127.0.0.1", "--port", "8100",
+                "--workers", "1", "--lifespan", "on"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {"DJANGO_SETTINGS_MODULE": "pivot.settings_live"},
+            "django": true,
+            "justMyCode": true
+        },
+        {
+            // The background worker: each finished talk's analysis (core/tasks.py).
+            // The voice analysis tool runs as a child Python process; with
+            // subProcess on, breakpoints in VoiceMock/FeatureExtractor.py work too.
+            "name": "Worker (db_worker)",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/manage.py",
+            "args": ["db_worker", "--queue-name", "analysis"],
+            "cwd": "${workspaceFolder}",
+            "django": true,
+            "justMyCode": true,
+            "subProcess": true
+        },
+        {
+            // The test suite, or a part of it: asks which (e.g. core,
+            // core.tests.test_analysis_service, live.tests.test_commands).
+            // Needs the db service running (Docker).
+            "name": "Tests",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/manage.py",
+            "args": ["test", "${input:testLabel}", "--keepdb"],
+            "cwd": "${workspaceFolder}",
+            "django": true,
+            "justMyCode": true
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Pivot: everything",
+            "configurations": ["Web (runserver)", "Live (uvicorn)", "Worker (db_worker)"],
+            "stopAll": true
+        }
+    ],
+    "inputs": [
+        {
+            "id": "testLabel",
+            "type": "promptString",
+            "description": "Which tests (an app, a module or a class; empty for all)",
+            "default": "core"
+        }
+    ]
+}

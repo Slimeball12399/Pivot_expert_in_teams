@@ -2,6 +2,8 @@
 // optionally with a second one on the same axes (config.second_points, a dashed
 // line in the text colour), with the target band, marker dots and a playhead,
 // drawn with ECharts.
+// A point with no value ([x, null]) is a gap: the line stops there and starts
+// again at the next point (a pause in the talk).
 // Each [data-timeline-chart] div names the JSON script holding its config, or
 // names none: then it starts empty (one minute, no data, data-measure for the
 // colour) and gets its config from the page's own data with setConfig.
@@ -80,18 +82,32 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // markLine (vertical line) and markPoint (dot on the line) for the playhead at time t.
         function playhead(t) {
-            if (t === null || points.length === 0) {
-                return { markLine: { data: [] }, markPoint: { data: [] } };
+            var none = { markLine: { data: [] }, markPoint: { data: [] } };
+            var known = points.filter(function (point) {
+                return point[1] !== null;
+            });
+            if (t === null || known.length === 0) {
+                return none;
             }
             // Value of the line at t: linear interpolation between the two nearest samples,
             // so the dot sits exactly on the line. Outside the data it uses the first/last value.
-            var value = t <= points[0][0] ? points[0][1] : points[points.length - 1][1];
+            // In a gap (a pause) there is no line: no dot and no value.
+            var value = t <= known[0][0] ? known[0][1] : known[known.length - 1][1];
             for (var i = 0; i < points.length - 1; i++) {
                 if (points[i][0] <= t && t <= points[i + 1][0]) {
-                    var f = (t - points[i][0]) / (points[i + 1][0] - points[i][0]);
+                    if (points[i][1] === null || points[i + 1][1] === null) {
+                        value = null;
+                        break;
+                    }
+                    // Two points at the same time: the later one (no 0/0, which gave NaN).
+                    var span = points[i + 1][0] - points[i][0];
+                    var f = span > 0 ? (t - points[i][0]) / span : 1;
                     value = points[i][1] + f * (points[i + 1][1] - points[i][1]);
                     break;
                 }
+            }
+            if (value === null) {
+                return none;
             }
             return {
                 // The playhead line and its time pill are the x axis pointer (see draw);

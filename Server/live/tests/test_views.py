@@ -12,6 +12,7 @@ from live.models import Connection
 from live.Services.AudioService import AudioService
 from live.Services.CommandsService import CommandsService
 from live.Services.ConnectionService import CONNECTION_NOT_FOUND, NOT_WAITING_FOR_ANSWER, ConnectionService
+from live.Services.FeedbackService import FeedbackService
 from live.views import INVALID_BODY, NOT_RECORDING, UNAUTHORIZED
 
 TOKEN = "test-token"
@@ -33,7 +34,9 @@ class InternalApiTests(SimpleTestCase):
         self.addCleanup(self.audio.close)
         self.connections = ConnectionService(
             ice_servers=[], commands=CommandsService(self.audio), audio=self.audio)
-        for name, service in [("AUDIO", self.audio), ("CONNECTIONS", self.connections)]:
+        self.feedback = FeedbackService(self.audio, self.connections.connections)
+        for name, service in [("AUDIO", self.audio), ("CONNECTIONS", self.connections),
+                              ("FEEDBACK", self.feedback)]:
             patcher = mock.patch.object(runtime, name, service)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -134,6 +137,9 @@ class InternalApiTests(SimpleTestCase):
             self.assertEqual((response.status_code, response.json()),
                              (200, {"talk_id": str(talk_id), "path": f"recordings/{talk_id}.pcm"}))
             self.assertTrue(recording.file.closed)
+        with self.subTest("watched for its final result"):
+            self.assertIn(talk_id, self.feedback.watching)
+            self.feedback.check_task.cancel()
         with self.subTest("again: not recording any more"):
             response = await self.post(url)
             self.assertEqual((response.status_code, response.json()["code"]), (404, NOT_RECORDING))

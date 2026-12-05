@@ -313,7 +313,8 @@ class SessionPageTests(TestCase):
 
         with self.subTest("the graphs of the latest talk with results, not the one still processing"):
             self.assertEqual(data["talk"]["id"], str(self.talk.id))
-            self.assertEqual(data["voice_config"]["points"], [[0.0, 40.0]])
+            # The 30 s window from the start: its point at its end.
+            self.assertEqual(data["voice_config"]["points"], [[30.0, 40.0]])
             self.assertEqual(data["speech_score"], 73)
 
     def test_the_talk_going_on_has_its_pauses(self):

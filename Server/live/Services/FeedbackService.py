@@ -1,8 +1,9 @@
-"""The live voice feedback while a talk is recorded: every interval seconds
-(5), for each talk recording, the last window of its audio (up to 30 s, the
-recording's rolling window, AudioService) is analysed, scored, saved as a
-PartialVoiceResult and sent to the trainer's browser on the "control"
-channel, for the live voice graph:
+"""The live voice feedback while a talk is recorded: each talk has its own
+clock, from when its recording started or last resumed. Every interval
+seconds of it (5), from min_seconds on (10), what is in the recording's
+memory (its rolling window, up to 30 s, AudioService) is analysed, scored,
+saved as a PartialVoiceResult and sent to the trainer's browser on the
+"control" channel, for the live voice graph:
 
   {"type": "voice", "talk_id", "start_at", "end_at",   (UTC, ISO 8601: when the
                                                          window was recorded)
@@ -15,16 +16,24 @@ channel, for the live voice graph:
                                                          pitch_variation_score)
    "speaking_rate", "f0_range"}                         (the raw values: syllables/s, Hz)
 
-A window is analysed once at least min_seconds (10) have been recorded since
-the talk started or resumed; before it is 30 s long it is simply shorter (its
-window_length). At most one analysis per talk at a time: a tick that finds the
-last one still running skips that talk. The voice analysis tool waits on a
+The clock is checked after every frame AudioService writes (audio_written,
+about every 20 ms), so nothing runs while no talk records: no talk, a paused
+one (a pause empties the memory, and resuming starts the clock again) or one
+that ended. At 10 s the memory holds about 10 s, at 15 s about 15 s, from
+30 s on the last 30 s (window_length is what it really holds). At most one
+analysis per talk at a time: a mark that comes while the last one still
+runs is skipped. The voice analysis tool waits on a
 process of its own, so it runs in a thread (asyncio.to_thread), never on the
 event loop the audio and the connections run on; the database work goes
 through sync_to_async.
 
 A window that fails (the tool, a short or silent window) is logged and
-skipped: the next one comes interval seconds later. Nothing is retried.
+skipped: the next one comes at the next mark. Nothing is retried.
+
+Talks that ended wait for their final result (the worker's analysis): watch()
+starts a check every interval seconds that runs only while one is waiting
+(check_results); once a result is in, the trainer's screen gets {"type":
+"talk_updated", "talk_id", "status"} and reloads it.
 """
 import asyncio
 import json
@@ -57,7 +66,8 @@ class FeedbackService:
         self.audio = audio
         # ConnectionService.connections: where the trainer's channel is, by (session id, kind).
         self.connections = connections
-        # Seconds between two windows of the same talk.
+        # Seconds of a talk's clock between two windows; also how often the
+        # ended talks' results are checked.
         self.interval = interval
         # Seconds a window needs before it is analysed.
         self.min_seconds = min_seconds
@@ -68,43 +78,89 @@ class FeedbackService:
         self.running: dict[uuid.UUID, asyncio.Task] = {}
         # Each talk's start (UTC), for the windows' t; read once per talk.
         self.started_at: dict[uuid.UUID, datetime] = {}
-        self.loop_task: asyncio.Task | None = None
-
-    def start(self):
-        """Starts the ticking (the live process's startup)."""
-        self.loop_task = asyncio.create_task(self.run())
-        logger.info("Live voice feedback on: a window every %s s, from %s s recorded",
-                    self.interval, self.min_seconds)
+        # Talks that have ended and wait for their final result (the worker's
+        # analysis): stop_recording (live/views.py) adds each; check_results
+        # tells the trainer's screen once it is there.
+        self.watching: set[uuid.UUID] = set()
+        # The results check (check_loop), while a talk is waiting.
+        self.check_task: asyncio.Task | None = None
 
     async def close(self):
-        """Stops the ticking and the analyses running (the live process stops)."""
-        tasks = [task for task in [self.loop_task, *self.running.values()] if task is not None]
+        """Stops the results check and the analyses running (the live process stops)."""
+        tasks = [task for task in [self.check_task, *self.running.values()] if task is not None]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self.running.clear()
 
-    async def run(self):
-        """Every interval seconds: a window for each talk recording."""
-        while True:
-            await asyncio.sleep(self.interval)
-            self.tick()
+    def audio_written(self, session_id: uuid.UUID, recording: Recording, now: datetime):
+        """After each frame AudioService writes into a recording (`now`: when
+        it arrived): the talk's clock. Each time it passes another interval
+        since the recording started or last resumed, from min_seconds on
+        (10, 15, 20 s ...), what is in the memory is analysed, unless the last
+        analysis of this session still runs (that mark is skipped)."""
+        mark = int((now - recording.resumed_at).total_seconds() // self.interval)
+        if mark <= recording.marks_taken:
+            return
+        recording.marks_taken = mark
+        if mark * self.interval < self.min_seconds or session_id in self.running:
+            return
+        window = recording.current_window()
+        if window is None:
+            return
+        start_at, pcm = window
+        print(f"[feedback] {mark * self.interval:g} s mark: talk {recording.talk_id}, analysing "
+              f"{len(pcm) / (SAMPLE_RATE * BYTES_PER_SAMPLE):.2f} s from {start_at.isoformat()}", flush=True)
+        task = asyncio.create_task(self.analyse(session_id, recording.talk_id, start_at, pcm))
+        self.running[session_id] = task
+        task.add_done_callback(lambda _, session_id=session_id: self.running.pop(session_id, None))
 
-    def tick(self):
-        """Starts the analysis of the current window of each talk recording,
-        unless its last one is still running or the window is too short."""
-        for session_id, recording in list(self.audio.recordings.items()):
-            if recording.state != Recording.State.RECORDING or session_id in self.running:
+    def watch(self, talk_id: uuid.UUID):
+        """A talk ended (stop_recording, live/views.py): wait for its final
+        result. Starts the results check if it isn't running."""
+        self.watching.add(talk_id)
+        if self.check_task is None or self.check_task.done():
+            self.check_task = asyncio.create_task(self.check_loop())
+
+    async def check_loop(self):
+        """Every interval seconds, while a talk is waiting: check_results. Stops
+        once none is."""
+        while self.watching:
+            await asyncio.sleep(self.interval)
+            try:
+                await self.check_results()
+            except Exception as error:
+                # Checked again interval seconds later.
+                logger.warning("Checking the ended talks' results failed: %s", error)
+
+    async def check_results(self):
+        """Tells the trainer's screen when a talk that ended has its final
+        result. The analysis runs in the worker (core/tasks.py), another
+        process, so this looks the watched talks up in the database: one that
+        is COMPLETED or FAILED now gets {"type": "talk_updated", "talk_id",
+        "status"} on its session's trainer channel, if open (the screen reloads
+        the session: the talk's row, its eye and the graphs), and isn't watched
+        any more; a discarded or deleted one is dropped. Still processing (or
+        not finished in Django yet): checked again next time."""
+        if not self.watching:
+            return
+        watched = list(self.watching)
+        rows = [row async for row in Talk.objects.filter(pk__in=watched).values_list("id", "session_id", "status")]
+        self.watching.difference_update(set(watched) - {talk_id for talk_id, _, _ in rows})
+        for talk_id, session_id, status in rows:
+            if status not in (Talk.Status.COMPLETED, Talk.Status.FAILED, Talk.Status.DISCARDED):
                 continue
-            window = recording.current_window()
-            if window is None or len(window[1]) < self.min_seconds * SAMPLE_RATE * BYTES_PER_SAMPLE:
+            self.watching.discard(talk_id)
+            # The talk is over: its start isn't needed for windows any more.
+            self.started_at.pop(talk_id, None)
+            if status == Talk.Status.DISCARDED:
                 continue
-            start_at, pcm = window
-            logger.info("Live voice window of talk %s: analysing %.1f s",
-                        recording.talk_id, len(pcm) / (SAMPLE_RATE * BYTES_PER_SAMPLE))
-            task = asyncio.create_task(self.analyse(session_id, recording.talk_id, start_at, pcm))
-            self.running[session_id] = task
-            task.add_done_callback(lambda _, session_id=session_id: self.running.pop(session_id, None))
+            connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
+            if connection is None or connection.channel.readyState != "open":
+                print(f"[feedback] talk {talk_id} {status}: not sent (no open channel)", flush=True)
+                continue
+            connection.channel.send(json.dumps({"type": "talk_updated", "talk_id": str(talk_id), "status": status}))
+            print(f"[feedback] talk {talk_id} {status}: told the trainer's screen", flush=True)
 
     async def analyse(self, session_id: uuid.UUID, talk_id: uuid.UUID, start_at: datetime, pcm: bytes):
         """One window: analysed and scored in a thread, saved, sent."""
@@ -130,7 +186,7 @@ class FeedbackService:
 
         connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
         if connection is None or connection.channel.readyState != "open":
-            logger.info("Live voice window of talk %s saved, not sent: no open channel", talk_id)
+            print(f"[feedback] talk {talk_id}: window saved, not sent (no open channel)", flush=True)
             return
         end_at = result.start_at + result.window_length
         connection.channel.send(json.dumps({
@@ -145,11 +201,12 @@ class FeedbackService:
             "speaking_rate": result.mean_speaking_rate,
             "f0_range": result.f0_range_q90_q10,
         }))
-        logger.info("Live voice window of talk %s sent after %.1f s: score %s, pace %s, pitch %s",
-                    talk_id, time.monotonic() - began,
-                    None if result.voice_score is None else round(result.voice_score),
-                    None if result.pace_score is None else round(result.pace_score, 1),
-                    None if result.pitch_variation_score is None else round(result.pitch_variation_score, 1))
+        score = None if result.voice_score is None else round(result.voice_score)
+        pace = None if result.pace_score is None else round(result.pace_score, 1)
+        pitch = None if result.pitch_variation_score is None else round(result.pitch_variation_score, 1)
+        print(f"[feedback] talk {talk_id}: window sent after {time.monotonic() - began:.1f} s, "
+              f"score {score}, pace {pace}, pitch {pitch} (speaking rate {result.mean_speaking_rate}, "
+              f"F0 range {result.f0_range_q90_q10})", flush=True)
 
     def analyse_window(self, talk_id: uuid.UUID, start_at: datetime, pcm: bytes) -> PartialVoiceResult:
         """The window's PCM as a WAV in a temporary folder (deleted after),

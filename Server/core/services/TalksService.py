@@ -21,7 +21,7 @@ from django.core.exceptions import ValidationError
 from django.core.files import File as DjangoFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch
+from django.db.models import DateTimeField, ExpressionWrapper, F, Prefetch
 from django.utils import timezone
 
 from accounts.models import User
@@ -197,6 +197,10 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
     deleting: the row stays, but its audio is deleted, since a recording the
     trainer threw away isn't kept.
 
+    Only a talk that has ended (processing, completed or failed): a recording
+    or paused one is refused, since the live process is still recording it.
+    End it first, then discard it.
+
     The audio is deleted after the commit, so a discard that is rolled back
     never loses the recording. If that delete fails, the talk is still
     discarded and the error is logged; the file is left for a cleanup job.
@@ -204,9 +208,9 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
     talk = _trainers_talk(trainer, talk_id)
     if talk.status == Talk.Status.DISCARDED:
         raise ValidationError("This talk is already discarded.", code=INVALID_TRANSITION)
+    if talk.status in (Talk.Status.RECORDING, Talk.Status.PAUSED):
+        raise ValidationError("End the talk before discarding it.", code=INVALID_TRANSITION)
 
-    # A talk discarded while paused: its pause ends now.
-    talk.pauses.filter(resumed_at__isnull=True).update(resumed_at=timezone.now())
     talk.status = Talk.Status.DISCARDED
     talk.save(update_fields=["status"])
     if talk.audio is not None:
@@ -219,7 +223,9 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
 
 def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     """The talk with its full voice result and all its partial voice results
-    (talk.partial_voice_results.all(), in time order), if `user` may see it:
+    (talk.partial_voice_results.all(), in the order they end: start_at plus
+    window_length, so the first windows of a talk, which share their start
+    and grow from 10 to 30 s, come in order too), if `user` may see it:
     - admin: talks in the sessions they are the trainer of
     - speaker: talks in their own sessions
     Anything else, or a talk that doesn't exist, gives talk_not_yours (the
@@ -230,7 +236,8 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
              .select_related("full_voice_result")
              .prefetch_related(Prefetch(
                  "partial_voice_results",
-                 queryset=PartialVoiceResult.objects.order_by("start_at"))))
+                 queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
+                     F("start_at") + F("window_length"), output_field=DateTimeField())))))
     if user.role == User.Role.ADMIN:
         talk = talks.filter(pk=talk_id, session__trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:

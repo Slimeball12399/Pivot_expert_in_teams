@@ -341,16 +341,23 @@ class DiscardTalkTests(TalkServiceTestCase):
         talk.refresh_from_db()
         self.assertIsNone(talk.audio)
 
-    def test_discarding_an_open_talk_closes_it(self):
-        talk = self.make_talk(Talk.Status.PAUSED)
-        talk.pauses.create(paused_at=timezone.now() - timedelta(minutes=1))
+    def test_any_ended_talk_can_be_discarded(self):
+        for status in (Talk.Status.PROCESSING, Talk.Status.COMPLETED, Talk.Status.FAILED):
+            with self.subTest(status):
+                talk = self.make_talk(status)
+                discarded = discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
+                self.assertEqual(discarded.status, Talk.Status.DISCARDED)
 
-        discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
-
-        with self.subTest("its pause is closed"):
-            self.assertFalse(talk.pauses.filter(resumed_at__isnull=True).exists())
-        with self.subTest("a new talk can start"):
-            start_talk(trainer=self.trainer.user, session_id=talk.session_id)
+    def test_a_talk_going_on_cant_be_discarded(self):
+        # The live process is still recording it: End talk first.
+        for status in (Talk.Status.RECORDING, Talk.Status.PAUSED):
+            with self.subTest(status):
+                talk = self.make_talk(status)
+                self.assertRaisesCode(INVALID_TRANSITION, discard_talk,
+                                      trainer=self.trainer.user, talk_id=talk.pk)
+                talk.refresh_from_db()
+                self.assertEqual(talk.status, status)
+                talk.delete()  # one open talk per session: room for the next case
 
     def test_rejects(self):
         recording = self.make_talk()
@@ -387,6 +394,20 @@ class GetTalkTests(TalkServiceTestCase):
                     starts = [p.start_at - talk.started_at
                               for p in found.partial_voice_results.all()]
                 self.assertEqual(starts, [timedelta(seconds=s) for s in (0, 5, 10)])
+
+    def test_the_windows_come_in_the_order_they_end(self):
+        # A talk's first windows share their start and grow (10, 15, 20 ... s);
+        # saved out of order, they come back by their end.
+        talk = self.make_talk(Talk.Status.COMPLETED)
+        for seconds in (25, 10, 30, 15, 20):
+            PartialVoiceResult.objects.create(talk=talk, start_at=talk.started_at,
+                                              window_length=timedelta(seconds=seconds))
+        PartialVoiceResult.objects.create(talk=talk, start_at=talk.started_at + timedelta(seconds=5),
+                                          window_length=timedelta(seconds=30))
+        found = get_talk(user=self.trainer.user, talk_id=talk.pk)
+        ends = [(p.start_at + p.window_length - talk.started_at).total_seconds()
+                for p in found.partial_voice_results.all()]
+        self.assertEqual(ends, [10, 15, 20, 25, 30, 35])
 
     def test_a_talk_without_results(self):
         found = get_talk(user=self.trainer.user, talk_id=self.make_talk().pk)

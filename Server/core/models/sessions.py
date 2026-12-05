@@ -83,7 +83,8 @@ class Talk(UUIDModel):
     started_at = models.DateTimeField()
     # Null while recording, set when recording stops.
     duration = models.DurationField(null=True, blank=True)
-    # Automatic retries of the current processing step; FAILED after the limit.
+    # How many times the analysis has run for this talk, failed runs included
+    # (core/tasks.py counts each one). Automatic retries come later.
     analysis_attempts = models.PositiveSmallIntegerField(default=0)
     # SET_NULL: the File row goes away only together with its MinIO object.
     audio = models.OneToOneField(

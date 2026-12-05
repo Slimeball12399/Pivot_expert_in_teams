@@ -13,9 +13,10 @@ The track is always read, recording or not: aiortc only keeps the audio
 flowing (and its buffers small) when someone takes the frames. While no talk
 records, or it is paused, the frames are dropped.
 
-Not wired up yet: who starts, pauses, resumes and finishes a recording (the
-talk commands), and who reads current_window() every few seconds (the live
-voice analysis), come next.
+The talk commands (CommandsService) start, pause, resume and finish the
+recordings. After each frame written, on_written (FeedbackService.audio_written,
+set in live/runtime.py) gets the recording and the frame's time: the talk's
+clock for the live voice windows.
 """
 
 import asyncio
@@ -53,6 +54,9 @@ class AudioService:
         self.sync_interval = timedelta(seconds=sync_seconds)
         # The current recordings (one per talk), by the session the talk is in.
         self.recordings: dict[uuid.UUID, Recording] = {}
+        # Called after each frame written: on_written(session_id, recording, now)
+        # (FeedbackService.audio_written, live/runtime.py). None: nothing.
+        self.on_written = None
 
     def start_recording(self, session_id: uuid.UUID, talk_id: uuid.UUID) -> Recording:
         """Starts the talk's recording (or continues its file, after a
@@ -100,6 +104,12 @@ class AudioService:
                 for resampled in resampler.resample(frame):
                     # Packed s16 mono: the first plane, without its padding.
                     recording.write(bytes(resampled.planes[0])[:resampled.samples * BYTES_PER_SAMPLE], now)
+                if self.on_written is not None:
+                    try:
+                        self.on_written(connection.session_id, recording, now)
+                    except Exception:
+                        # The audio keeps coming even if the window check fails.
+                        logger.exception("The live voice window check of %s failed", recording)
                 if now - recording.synced_at >= self.sync_interval:
                     # flush() is quick (to the OS); fsync waits for the disk,
                     # so it runs in a thread and the audio keeps coming.

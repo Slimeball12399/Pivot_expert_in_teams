@@ -21,9 +21,12 @@ def get_talk_graphs(talk: Talk | None) -> dict:
       discarded talks), "started_at", "length" (seconds, pauses included)},
       or None for no talk (then the graphs are empty)
     - `voice_config`: on the same 0 to 100 scale as stability, each partial
-      result's voice_score (0 to 100, ScoresService) at the
-      start of its window, in seconds from the start of the talk (real time,
-      so pauses count; the line starts at 0). The band is the usual range
+      result's voice_score (0 to 100, ScoresService) at the end of its
+      window, in seconds from the start of the talk (real time, so pauses
+      count). A window scores the audio before its point, so the first one is
+      at 10 s (the shortest window), as on the live graph. Each pause adds a
+      gap, [its start, None], so the line stops there and starts again with
+      the first window after it, instead of running across the pause. The band is the usual range
       (USUAL_RANGE); the points outside it are marker dots, which the chart
       colours yellow below it (below usual) and blue above it
     - `stability_config`: empty for now, on the same time axis (the session
@@ -38,12 +41,16 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     meta, points, length, speech_score = None, [], 60, None
     if talk is not None:
         points = [
-            [round((window.start_at - talk.started_at).total_seconds(), 1),
+            [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
              round(window.voice_score, 1)]
             for window in talk.partial_voice_results.all() if window.voice_score is not None
         ]
+        pauses = list(talk.pauses.all())
+        # A gap at each pause (None: no value), in its place on the time axis.
+        points += [[round((pause.paused_at - talk.started_at).total_seconds(), 1), None] for pause in pauses]
+        points.sort(key=lambda point: point[0])
         paused = sum(((pause.resumed_at - pause.paused_at).total_seconds()
-                      for pause in talk.pauses.all() if pause.resumed_at), 0)
+                      for pause in pauses if pause.resumed_at), 0)
         length = round(talk.duration.total_seconds() + paused) if talk.duration else 60
         result = getattr(talk, "full_voice_result", None)
         speech_score = result.voice_score if result is not None else None
@@ -65,7 +72,7 @@ def get_talk_graphs(talk: Talk | None) -> dict:
             "target": USUAL_RANGE,
             "points": points,
             "markers": [point for point in points
-                        if not USUAL_RANGE["low"] <= point[1] <= USUAL_RANGE["high"]],
+                        if point[1] is not None and not USUAL_RANGE["low"] <= point[1] <= USUAL_RANGE["high"]],
             "time": 0,
         },
         "stability_config": {"measure": "stability", "x": x, "points": [], "time": 0},

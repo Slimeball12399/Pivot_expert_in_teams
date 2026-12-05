@@ -105,6 +105,11 @@ class Recording:
         # Append: a talk that goes on after a restart continues the same file.
         self.file = path.open("ab")
         self.state = Recording.State.RECORDING
+        # When it started or last resumed (UTC): the clock the live voice
+        # windows go by (FeedbackService.audio_written), and how many of its
+        # 5 s marks have passed since then.
+        self.resumed_at = now
+        self.marks_taken = 0
         # The rolling window: (receive time, PCM) per frame, oldest first,
         # at most window_bytes of PCM in total.
         self.window: deque[tuple[datetime, bytes]] = deque()
@@ -135,9 +140,12 @@ class Recording:
         self.window.clear()
         self.buffered_bytes = 0
 
-    def resume(self):
-        """Writes again, into the same file; the window fills up from empty."""
+    def resume(self, now: datetime):
+        """Writes again, into the same file; the window fills up from empty
+        and the live windows' clock starts again from `now`."""
         self.state = Recording.State.RECORDING
+        self.resumed_at = now
+        self.marks_taken = 0
 
     def current_window(self) -> tuple[datetime, bytes] | None:
         """The window as it is now: when its first frame arrived (UTC, the

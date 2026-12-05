@@ -27,14 +27,14 @@ stateDiagram-v2
     PAUSED --> RECORDING : resume [connection available]
     RECORDING --> PROCESSING : finish / set duration, upload audio
     PAUSED --> PROCESSING : finish / set duration, upload audio
-    RECORDING --> DISCARDED : discard
-    PAUSED --> DISCARDED : discard
     RECORDING --> FAILED : upload failed, or no reconnect within 10 min
     PAUSED --> FAILED : no reconnect within 10 min
     PROCESSING --> COMPLETED : analysis_done / save voice results
     PROCESSING --> FAILED : analysis_failed / set error
     FAILED --> PROCESSING : retry [audio exists]
+    PROCESSING --> DISCARDED : discard
     COMPLETED --> DISCARDED : discard
+    FAILED --> DISCARDED : discard
     COMPLETED --> [*]
     DISCARDED --> [*]
 ```
@@ -55,8 +55,6 @@ flowchart LR
     C -->|connected: start or resume talk| T1[[Talk RECORDING with live feedback]]
     T1 -->|pause| T2[Talk PAUSED]
     T2 -->|resume| T1
-    T1 -->|discard| TD([Talk DISCARDED])
-    T2 -->|discard| TD
     T1 -.->|connection lost: talk PAUSED| C
 
     T1 -->|finish| P[[Process talk]]
@@ -64,7 +62,7 @@ flowchart LR
     P -.->|done| T4([Talk COMPLETED])
     P -.->|failed| T5[Talk FAILED]
     T5 -->|retry| P
-    T5 -->|discard| TD
+    T5 -->|discard| TD([Talk DISCARDED])
     T4 -->|discard| TD
 
     P -->|trainer continues| N{Another talk?}
