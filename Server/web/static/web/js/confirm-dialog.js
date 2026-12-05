@@ -4,7 +4,9 @@
 // -body and -label (default "Delete"). The red button sends
 // data-confirm-method (default DELETE) to data-confirm-url with the CSRF
 // token in the X-CSRFToken header. A 2xx answer reloads the page (the view's
-// toast shows then); an error shows in the dialog, which stays open. Closes
+// toast shows then), or goes to the button's data-confirm-redirect if it has
+// one (deleting the session a page is about); an error shows in the dialog,
+// which stays open. Closes
 // with Escape, Cancel, the cross or a click on the backdrop.
 // A page can give a button a body for the request: button.confirmBody, a
 // function called on confirm that returns the body (e.g. FormData) or null,
@@ -82,7 +84,11 @@ document.addEventListener("DOMContentLoaded", function () {
             })
             .then(function (response) {
                 if (response.ok) {
-                    window.location.reload();
+                    if (button.dataset.confirmRedirect) {
+                        window.location.href = button.dataset.confirmRedirect;
+                    } else {
+                        window.location.reload();
+                    }
                     return;
                 }
                 return response.json().catch(function () {

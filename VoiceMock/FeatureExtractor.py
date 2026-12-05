@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import math
 import random
 import time
@@ -214,3 +215,14 @@ def ProcessSingleFile(fIn, logName, setupJson):
         f.write('\r\n'.join(out))
 
     return keys, featureVector
+
+if __name__ == '__main__':
+    # As the real extractor: python FeatureExtractor.py <file.wav> [target_dir],
+    # the output is <file.wav>.txt next to the file. The server runs it like this.
+    if len(sys.argv) < 2:
+        print("Usage: python FeatureExtractor.py <file.wav> [target_dir]")
+        sys.exit(1)
+    wav = os.path.abspath(sys.argv[1])
+    if not os.path.isfile(wav):
+        sys.exit(f"File not found: {wav}")
+    ProcessSingleFile(wav, None, None)

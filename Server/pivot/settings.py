@@ -258,6 +258,11 @@ VOICE_ANALYSIS_PYTHON = os.environ.get("VOICE_ANALYSIS_PYTHON", "").strip() or s
 # core/services/AnalysisService.py) before it is stopped and the talk FAILED.
 # Default 5 minutes.
 ANALYSIS_TIMEOUT_SECONDS = int(os.environ.get("ANALYSIS_TIMEOUT_SECONDS", "").strip() or 300)
+# The bands the voice scores are calculated from (core/services/ScoresService.py):
+# a JSON file shaped like core/voice_ranges.json. Relative to Server/, or an
+# absolute path. Empty: core/voice_ranges.json. Read once when a process starts.
+VOICE_RANGES_FILE = str(BASE_DIR / (
+    os.environ.get("VOICE_RANGES_FILE", "").strip() or "core/voice_ranges.json"))
 
 
 # Live (WebRTC)

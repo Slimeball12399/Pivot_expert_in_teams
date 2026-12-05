@@ -331,6 +331,14 @@ class SessionPageTests(TestCase):
         self.assertEqual(row["paused_at"], DjangoJSONEncoder().default(now - timedelta(seconds=20)))
         self.assertEqual(row["finish_url"], reverse("web:talk_finish", args=[talk.id]))
 
+    def test_the_header_deletes_a_finished_session(self):
+        # The confirm dialog's attributes: DELETE web:session, then the Sessions page.
+        self.client.force_login(self.trainer.user)
+        page = self.client.get(self.url).content.decode()
+        self.assertIn('id="session-delete"', page)
+        self.assertIn(f'data-confirm-url="{self.url}" data-confirm-method="DELETE"', page)
+        self.assertIn(f'data-confirm-redirect="{reverse("web:sessions")}"', page)
+
     def test_session_page(self):
         self.assertEqual(self.url, f"/sessions/{self.session.id}/")
         self.client.force_login(self.trainer.user)

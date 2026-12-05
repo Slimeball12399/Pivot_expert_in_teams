@@ -1,4 +1,5 @@
-"""Scores from the voice measures, with the bands in core/voice_ranges.json.
+"""Scores from the voice measures, with the bands in the VOICE_RANGES_FILE
+(settings, .env; default core/voice_ranges.json).
 
 One measure: 100 anywhere inside its good band. Outside it the score falls
 along a normal (bell) curve with the distance from the good band, scaled so
@@ -25,9 +26,11 @@ import json
 import math
 from pathlib import Path
 
+from django.conf import settings
+
 from core.models import PartialVoiceResult
 
-RANGES_FILE = Path(__file__).resolve().parent.parent / "voice_ranges.json"
+RANGES_FILE = Path(settings.VOICE_RANGES_FILE)
 # The bands, read once when the module loads. Change the file, restart the process.
 RANGES = {key: entry for key, entry in json.loads(RANGES_FILE.read_text(encoding="utf-8")).items()
           if not key.startswith("_")}

@@ -5,8 +5,9 @@ Sessions page, "<user> · Session" with the board, the number of talks and how
 long the session has run under it, the session's status next to it, and on
 the right what can be done now: Start session before it starts (it posts to
 web:session_live); Start talk and Finish session while it is live; Delete
-session once it has finished. Finish session asks first (the page includes
-confirm_dialog.html and confirm-dialog.js). Everything comes from the session: how long
+session once it has finished (then the Sessions page). Finish and Delete
+session ask first (the page includes confirm_dialog.html and
+confirm-dialog.js). Everything comes from the session: how long
 it has run is filled in by web/js/session-header.js (to now, every second,
 while it has no end yet), so the page loads that script. Styles in
 web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
@@ -53,7 +54,16 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
             Finish session
         </button>
         {% elif session.status == "FINISHED" %}
-        {% include "web/components/button.html" with text="Delete session" variant="quiet" icon="trash" id="session-delete" %}
+        {# Asks first (confirm_dialog.html), then DELETE web:session: it and its talks move to Discarded; then the Sessions page, with the toast. #}
+        <button type="button" class="button button-quiet" id="session-delete"
+            data-confirm-url="{% url 'web:session' session.id %}" data-confirm-method="DELETE"
+            data-confirm-redirect="{% url 'web:sessions' %}"
+            data-confirm-title="Delete this session?"
+            data-confirm-body="{{ session.speaker.user.get_full_name }}'s session on {{ session.started_at|date:'j M' }} and all its talks move to Discarded and no longer count in their progress."
+            data-confirm-label="Delete session">
+            {% heroicon_outline "trash" size=20 aria_hidden="true" %}
+            Delete session
+        </button>
         {% endif %}
     </div>
 </header>

@@ -29,7 +29,13 @@ GOOD_OUTPUT = {
 }
 AUDIO_SECONDS = 30
 
-# Fake tools: ProcessSingleFile(path, log_name, setup) like the real one.
+# Fake tools: ProcessSingleFile(path, log_name, setup) like the real one, run
+# as a program (MAIN, appended to each) the way the server runs them.
+MAIN = (
+    "\nimport sys\n"
+    "if __name__ == '__main__':\n"
+    "    ProcessSingleFile(sys.argv[1], 'featureExtractor.log', 'FE_Setup.json')\n"
+)
 WRITE_OUTPUT = (
     "def write(path, keys, values):\n"
     "    with open(path + '.txt', 'w', encoding='utf-8', newline='') as f:\n"
@@ -62,6 +68,13 @@ TOOLS = {
         "def ProcessSingleFile(path, log_name, setup):\n"
         "    write(path, ['meanF0'], ['120']); return True\n"),
     "Hangs": "import time\ndef ProcessSingleFile(path, log_name, setup):\n    time.sleep(30)\n",
+    # Reads its setup by a relative path, like the real one: only works from its own folder.
+    "NeedsSetup": WRITE_OUTPUT + (
+        f"OUTPUT = {GOOD_OUTPUT!r}\n"
+        "def ProcessSingleFile(path, log_name, setup):\n"
+        "    open(setup, encoding='utf-8').read()\n"
+        "    write(path, list(OUTPUT), [str(v) for v in OUTPUT.values()])\n"
+        "    return True\n"),
 }
 
 
@@ -71,7 +84,8 @@ class VoiceAnalysisTests(SimpleTestCase):
         super().setUpClass()
         cls.folder = Path(tempfile.mkdtemp())
         for name, code in TOOLS.items():
-            (cls.folder / f"{name}.py").write_text(code, encoding="utf-8")
+            (cls.folder / f"{name}.py").write_text(code + MAIN, encoding="utf-8")
+        (cls.folder / "FE_Setup.json").write_text("{}", encoding="utf-8")
 
         cls.audio = cls.folder / "talk.wav"
         with wave.open(str(cls.audio), "wb") as audio:  # 30 s of a quiet tone
@@ -136,6 +150,10 @@ class VoiceAnalysisTests(SimpleTestCase):
             with self.subTest(label):
                 self.assertAlmostEqual(getattr(result, field), value)
         self.assertIsNone(result.voice_score)
+
+    def test_runs_from_its_own_folder_so_its_setup_is_found(self):
+        result = self.analysis("NeedsSetup").get_short_analysis(self.audio, self.talk, self.start_at)
+        self.assertEqual(result.mean_f0, 120)
 
     def test_output_never_lands_next_to_the_audio(self):
         self.analysis().get_long_analysis(self.audio, self.talk)

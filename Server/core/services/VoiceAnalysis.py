@@ -2,18 +2,24 @@
 real extractor later) and turns its output into the voice result models in
 core/models/results.py (PartialVoiceResult, FullVoiceResult).
 
-How the tool works, FeatureExtractor.ProcessSingleFile(path, log_name, setup):
-- input: the path of one audio file (WAV). log_name and setup are unused.
-- output: a text file next to the input, named `<path>.txt`, with two
+How the tool is run: as a normal program, the same as by hand,
+
+    cd <the tool's folder>
+    <VOICE_ANALYSIS_PYTHON> <VOICE_ANALYSIS_SCRIPT> <file.wav>
+
+so its own __main__ runs: its logging and its setup (FE_Setup.json,
+featureExtractor.log), which it finds relative to its folder, the working
+directory. The WAV is a copy in a temporary folder of our own.
+- output: a text file next to the input, named `<file.wav>.txt`, with two
   tab-separated lines:
       features:<TAB>minF0<TAB>maxF0<TAB>...
       values:<TAB>81.2<TAB>243.7<TAB>...
-- a missing or empty input writes nothing; the tool only prints "skipped"
-  and returns None.
+- a file it skips (missing or empty) gets no output; what it printed goes
+  into the error.
 
-The tool runs in its own Python process, so a crash or a hang in it can't
-take the server down, and its error output ends up in the raised error.
-Every failure raises VoiceAnalysisError; nothing fails silently.
+The tool runs in its own process, so a crash or a hang in it can't take the
+server down, and its error output ends up in the raised error. Every
+failure raises VoiceAnalysisError; nothing fails silently.
 """
 import math
 import shutil
@@ -27,22 +33,12 @@ from django.conf import settings
 
 from core.models import FullVoiceResult, PartialVoiceResult, Talk
 
-# Runs inside the tool's Python process: imports the tool and analyses one
-# file. argv: the tool's folder, its module name, the audio path.
-# Exit code 2: the tool skipped the file (missing or empty).
-RUNNER = (
-    "import importlib, sys\n"
-    "sys.path.insert(0, sys.argv[1])\n"
-    "tool = importlib.import_module(sys.argv[2])\n"
-    "sys.exit(0 if tool.ProcessSingleFile(sys.argv[3], None, None) is not None else 2)\n"
-)
-
 # Tool output keys each analysis needs.
 SHORT_KEYS = ("meanF0", "F0q10", "F0q90", "meanF1", "meanF2", "meanF3", "H1-H2", "H1-A3",
               "meanSpeakingRate")
 LONG_KEYS = SHORT_KEYS + ("meanPauseDuration", "pauseCount", "RMSmean")
 
-# How much of the tool's error output goes into the error message.
+# How much of the tool's error output (or what it printed) goes into the error message.
 STDERR_TAIL = 2000
 
 
@@ -135,18 +131,17 @@ class VoiceAnalysis:
             shutil.copyfile(wav_path, audio)
 
             try:
+                # As a program, from its own folder: its __main__ finds its
+                # setup and log there, as when it is run by hand.
                 result = subprocess.run(
-                    [self.python, "-c", RUNNER, str(self.script.parent), self.script.stem, str(audio)],
-                    capture_output=True, text=True, timeout=self.timeout, cwd=work)
+                    [self.python, str(self.script), str(audio)],
+                    capture_output=True, text=True, timeout=self.timeout, cwd=self.script.parent)
             except subprocess.TimeoutExpired as exc:
                 raise VoiceAnalysisError(
                     f"The voice analysis of {wav_path.name} took longer than {self.timeout} s.") from exc
             except OSError as exc:
                 raise VoiceAnalysisError(f"Can't start {self.python}: {exc}") from exc
 
-            if result.returncode == 2:
-                raise VoiceAnalysisError(
-                    f"The voice analysis skipped {wav_path.name} (missing or empty file).")
             if result.returncode != 0:
                 raise VoiceAnalysisError(
                     f"The voice analysis of {wav_path.name} failed (exit code {result.returncode}):\n"
@@ -154,7 +149,10 @@ class VoiceAnalysis:
 
             output = Path(f"{audio}.txt")
             if not output.is_file():
-                raise VoiceAnalysisError(f"The voice analysis of {wav_path.name} wrote no output.")
+                # Skipped, or wrote somewhere else: what it printed says why.
+                raise VoiceAnalysisError(
+                    f"The voice analysis of {wav_path.name} wrote no output. It printed:\n"
+                    f"{(result.stdout + result.stderr)[-STDERR_TAIL:]}")
             lines = output.read_text(encoding="utf-8").splitlines()
 
         if (len(lines) < 2 or not lines[0].startswith("features:")
