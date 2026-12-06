@@ -97,11 +97,12 @@ class TalkFinishViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"id": str(self.talk.id)})
         self.talk.refresh_from_db()
-        self.assertEqual(self.talk.status, Talk.Status.PROCESSING)
+        # No recording at all here (no browser file, the mocked live process gave no PCM): FAILED.
+        self.assertEqual(self.talk.status, Talk.Status.FAILED)
         self.live_client.stop_recording.assert_called_once_with(self.talk.id)
 
     def test_the_recording_stops_before_the_talk_is_finished(self):
-        # finish_talk will upload the recording, so it must be closed by then.
+        # finish_talk hands the recording to the job, so it must be closed by then.
         seen = []
         self.live_client.stop_recording.side_effect = lambda talk_id: seen.append(
             Talk.objects.get(pk=talk_id).status)
@@ -126,7 +127,7 @@ class TalkFinishViewTests(TestCase):
                     response = self.client.post(reverse("web:talk_finish", args=[talk.id]))
                 self.assertEqual(response.status_code, 200)
                 talk.refresh_from_db()
-                self.assertEqual(talk.status, Talk.Status.PROCESSING)
+                self.assertEqual(talk.status, Talk.Status.FAILED)  # ended, with no audio to store
 
     def test_the_browsers_recording_and_the_live_processs_go_to_finish_talk(self):
         self.live_client.stop_recording.return_value = Path("/files/recordings/x.pcm")

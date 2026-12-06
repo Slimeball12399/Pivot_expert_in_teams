@@ -65,17 +65,29 @@ INSTALLED_APPS = [
     'api',
     # The live process (python manage.py run_live): WebRTC connections. Needs aiortc.
     'live',
-    # The background tasks' queue, in the database (python manage.py db_worker runs them).
-    'django_tasks_db',
+    # The background tasks' queue, in the database (python manage.py ox_worker runs them).
+    'django_ox',
 ]
 
 # Background tasks (Django's Tasks framework): enqueued in the database by
-# django-tasks-db, run by its worker, python manage.py db_worker (the
-# "worker" service in docker-compose.yml). Queues: core/tasks.py.
+# django-ox, run by its worker, python manage.py ox_worker (the "worker"
+# service in docker-compose.yml). Queues: core/tasks.py. A task that fails is
+# tried again, TASK_MAX_ATTEMPTS times in all, waiting BACKOFF_INITIAL seconds
+# and doubling up to BACKOFF_MAX; then it is FAILED. A worker that dies
+# mid-task loses its lease after LOCK_TIMEOUT, and the task goes back to the
+# queue (counting as an attempt). LOCK_TIMEOUT is longer than an analysis may
+# take (ANALYSIS_TIMEOUT_SECONDS, 5 minutes by default).
+TASK_MAX_ATTEMPTS = 3
 TASKS = {
     "default": {
-        "BACKEND": "django_tasks_db.DatabaseBackend",
+        "BACKEND": "django_ox.backend.OxBackend",
         "QUEUES": ["default", "analysis"],
+        "OPTIONS": {
+            "MAX_ATTEMPTS": TASK_MAX_ATTEMPTS,
+            "BACKOFF_INITIAL": 30,
+            "BACKOFF_MAX": 600,
+            "LOCK_TIMEOUT": 900,
+        },
     },
 }
 

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
 from core.models import File, FullVoiceResult, PartialVoiceResult, Session, Talk
-from core.services.FilesService import FilesService
+from core.services.FilesService import EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, SESSION_NOT_YOURS
 from core.services.TalksService import (
     SESSION_NOT_LIVE,
@@ -152,19 +152,17 @@ class PauseAndResumeTalkTests(TalkServiceTestCase):
 
 
 class FinishTalkTests(TalkServiceTestCase):
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_stores_the_browsers_recording(self):
-        talk = self.make_talk()
-        audio = SimpleUploadedFile("talk.webm", b"webm bytes", content_type="audio/webm")
-        # Not real WebM, and no PCM: stored as the only copy, with a warning.
-        with self.assertLogs("core.services.TalksService", "WARNING"):
-            finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=audio)
-        talk.refresh_from_db()
-        self.assertEqual(finished.status, Talk.Status.PROCESSING)
-        self.assertEqual(talk.audio.content_type, "audio/webm")
-        self.assertTrue(talk.audio.key.endswith(".webm"))
-        with FilesService().open(talk.audio) as stored:
-            self.assertEqual(stored.read(), b"webm bytes")
+    """End talk keeps the recordings on disk (FILES_DIR/recordings) for the
+    job, which stores and analyses them (test_analysis_service.py)."""
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.recordings = Path(folder.name) / "recordings"
+        self.enterContext(override_settings(FILES_DIR=Path(folder.name)))
 
     def pcm_file(self, seconds=1):
         """A PCM file as the live process writes it: 16 kHz mono 16-bit."""
@@ -194,135 +192,93 @@ class FinishTalkTests(TalkServiceTestCase):
         return Talk.objects.create(session=self.live, status=Talk.Status.RECORDING,
                                    started_at=timezone.now() - timedelta(seconds=seconds))
 
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_else_stores_the_live_processs_recording_as_wav(self):
-        import wave
+    def finish(self, talk, **kwargs):
+        """finish_talk with the commit's callbacks run and the job mocked: (the talk, the mocked job)."""
+        with mock.patch("core.services.TalksService.analyse_talk") as job, \
+                self.captureOnCommitCallbacks(execute=True):
+            finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk, **kwargs)
+        return finished, job
 
-        pcm = self.pcm_file()
-        talk = self.make_talk()
-        with self.captureOnCommitCallbacks(execute=True):
-            finish_talk(trainer=self.trainer.user, talk_id=talk.pk, recording=pcm)
+    def test_keeps_the_browsers_recording_for_the_job(self):
+        talk = self.talk_of(seconds=3)
+        audio = SimpleUploadedFile("talk.webm", b"webm bytes", content_type="audio/webm")
+        finished, job = self.finish(talk, audio=audio)
+        self.assertEqual(finished.status, Talk.Status.PROCESSING)
+        self.assertEqual((self.recordings / f"{talk.id}.browser.webm").read_bytes(), b"webm bytes")
         talk.refresh_from_db()
-        self.assertEqual(talk.audio.content_type, "audio/wav")
-        with FilesService().open(talk.audio) as stored, wave.open(stored, "rb") as wav:
-            self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 16000))
-            self.assertEqual(wav.readframes(wav.getnframes()), b"\x01\x00" * 16000)
-        with self.subTest("stored: the PCM is deleted after the commit"):
-            self.assertFalse(pcm.exists())
+        self.assertIsNone(talk.audio)  # stored by the job, not by End talk
+        job.enqueue.assert_called_once_with(str(talk.id), False)  # no PCM confirmed
 
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_an_intact_browser_recording_is_stored_and_the_pcm_deleted(self):
+    def test_a_confirmed_pcm_goes_to_the_job_untouched(self):
         pcm = self.pcm_file()
         talk = self.talk_of(seconds=3)
-        with self.captureOnCommitCallbacks(execute=True):
-            finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=self.wav_upload(seconds=3), recording=pcm)
-        talk.refresh_from_db()
-        with FilesService().open(talk.audio) as stored:
-            # The browser's file (silence), not the PCM's samples.
-            self.assertIn(b"\x00\x00" * 100, stored.read())
-        self.assertFalse(pcm.exists())
+        finished, job = self.finish(talk, recording=pcm)
+        self.assertEqual(finished.status, Talk.Status.PROCESSING)
+        job.enqueue.assert_called_once_with(str(talk.id), True)
+        self.assertTrue(pcm.exists())  # the job deletes it once stored
 
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_a_broken_or_short_browser_recording_gives_way_to_the_pcm(self):
-        cases = [
-            ("doesn't decode", lambda: SimpleUploadedFile("talk.webm", b"not webm", content_type="audio/webm"), 3),
-            ("much shorter than the talk", lambda: self.wav_upload(seconds=1), 60),
-        ]
-        for label, upload, talk_seconds in cases:
-            with self.subTest(label):
-                Talk.objects.filter(session=self.live).update(status=Talk.Status.COMPLETED)
-                pcm = self.pcm_file()
-                talk = self.talk_of(seconds=talk_seconds)
-                with self.assertLogs("core.services.TalksService", "WARNING"), \
-                        self.captureOnCommitCallbacks(execute=True):
-                    finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=upload(), recording=pcm)
-                talk.refresh_from_db()
-                with FilesService().open(talk.audio) as stored:
-                    self.assertIn(b"\x01\x00" * 100, stored.read())  # the PCM's samples
-                self.assertFalse(pcm.exists())
-
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_the_analysis_is_enqueued_after_the_commit(self):
+    def test_the_job_is_queued_after_the_commit(self):
         talk = self.talk_of(seconds=3)
-        with mock.patch("core.services.TalksService.analyse_talk") as task:
+        with mock.patch("core.services.TalksService.analyse_talk") as job:
             with self.captureOnCommitCallbacks(execute=False) as callbacks:
                 finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=self.wav_upload(seconds=3))
-            task.enqueue.assert_not_called()  # not before the commit
+            job.enqueue.assert_not_called()  # not before the commit
             for callback in callbacks:
                 callback()
-        task.enqueue.assert_called_once_with(str(talk.id))
+        job.enqueue.assert_called_once_with(str(talk.id), False)
 
-    def test_no_audio_no_analysis(self):
+    def test_an_earlier_browser_file_of_the_talk_is_replaced(self):
+        # Left by an End talk that was rolled back.
         talk = self.talk_of(seconds=3)
-        with mock.patch("core.services.TalksService.analyse_talk") as task, \
-                self.captureOnCommitCallbacks(execute=True):
-            finish_talk(trainer=self.trainer.user, talk_id=talk.pk)
-        task.enqueue.assert_not_called()
+        self.recordings.mkdir(parents=True)
+        (self.recordings / f"{talk.id}.browser.ogg").write_bytes(b"old")
+        self.finish(talk, audio=SimpleUploadedFile("talk.webm", b"new", content_type="audio/webm"))
+        self.assertFalse((self.recordings / f"{talk.id}.browser.ogg").exists())
+        self.assertEqual((self.recordings / f"{talk.id}.browser.webm").read_bytes(), b"new")
 
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_without_a_confirmed_recording_nothing_is_deleted(self):
-        # The live process didn't confirm it closed the file: no path comes in.
-        pcm = self.pcm_file()
+    def test_no_audio_at_all_fails_the_talk(self):
         talk = self.talk_of(seconds=3)
-        with self.captureOnCommitCallbacks(execute=True):
-            finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=self.wav_upload(seconds=3))
-        self.assertTrue(pcm.exists())
+        finished, job = self.finish(talk)
+        job.enqueue.assert_not_called()
+        talk.refresh_from_db()
+        self.assertEqual((finished.status, talk.status), (Talk.Status.FAILED, Talk.Status.FAILED))
+        self.assertIsNotNone(talk.duration)
 
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
     def test_an_empty_pcm_counts_as_no_recording(self):
-        # Paused or ended before any audio came: a 0-byte file. Never stored
-        # (an empty WAV would only fail the analysis), always deleted.
-        with self.subTest("alone: no audio, no analysis, the file deleted"):
+        # Paused or ended before any audio came: a 0-byte file, never used, always deleted.
+        with self.subTest("alone: FAILED, no job, the file deleted"):
             pcm = self.pcm_file(seconds=0)
             talk = self.talk_of(seconds=3)
-            with mock.patch("core.services.TalksService.analyse_talk") as task, \
-                    self.captureOnCommitCallbacks(execute=True):
-                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, recording=pcm)
-            talk.refresh_from_db()
-            self.assertIsNone(talk.audio)
-            task.enqueue.assert_not_called()
+            finished, job = self.finish(talk, recording=pcm)
+            self.assertEqual(finished.status, Talk.Status.FAILED)
+            job.enqueue.assert_not_called()
             self.assertFalse(pcm.exists())
-        with self.subTest("with an intact browser recording: the browser's, the file deleted"):
+        with self.subTest("with a browser recording: the job, without the PCM; the file deleted"):
             pcm = self.pcm_file(seconds=0)
             talk = self.talk_of(seconds=3)
-            with self.captureOnCommitCallbacks(execute=True):
-                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=self.wav_upload(seconds=3),
-                            recording=pcm)
-            talk.refresh_from_db()
-            self.assertEqual(talk.audio.content_type, "audio/wav")
+            finished, job = self.finish(talk, audio=self.wav_upload(seconds=3), recording=pcm)
+            self.assertEqual(finished.status, Talk.Status.PROCESSING)
+            job.enqueue.assert_called_once_with(str(talk.id), False)
             self.assertFalse(pcm.exists())
-        with self.subTest("with a broken browser recording: the browser's (the only copy), the file deleted"):
-            pcm = self.pcm_file(seconds=0)
-            talk = self.talk_of(seconds=3)
-            audio = SimpleUploadedFile("talk.webm", b"not webm", content_type="audio/webm")
-            with self.assertLogs("core.services.TalksService", "WARNING"), \
-                    self.captureOnCommitCallbacks(execute=True):
-                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=audio, recording=pcm)
-            talk.refresh_from_db()
-            self.assertEqual(talk.audio.content_type, "audio/webm")
-            self.assertFalse(pcm.exists())
+            self.assertTrue((self.recordings / f"{talk.id}.browser.wav").exists())
 
-    @override_settings(STORAGES=IN_MEMORY_STORAGES)
-    def test_the_browsers_recording_wins_and_nothing_means_no_audio(self):
-        with self.subTest("a broken browser file and no PCM: the browser's, the only copy"):
-            talk = self.make_talk()
-            audio = SimpleUploadedFile("talk.ogg", b"ogg", content_type="audio/ogg")
-            with self.assertLogs("core.services.TalksService", "WARNING"):
-                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=audio,
-                            recording=Path("/nowhere/talk.pcm"))
-            talk.refresh_from_db()
-            self.assertEqual(talk.audio.content_type, "audio/ogg")
-        with self.subTest("neither, or a PCM that isn't there: no audio"):
-            talk = self.make_talk()
-            finish_talk(trainer=self.trainer.user, talk_id=talk.pk, recording=Path("/nowhere/talk.pcm"))
-            talk.refresh_from_db()
-            self.assertIsNone(talk.audio)
+    def test_a_browser_file_that_doesnt_fit_finishes_nothing(self):
+        talk = self.talk_of(seconds=3)
+        cases = [
+            ("not audio we take", SimpleUploadedFile("notes.txt", b"text", content_type="text/plain"), UNSUPPORTED_TYPE),
+            ("empty", SimpleUploadedFile("talk.webm", b"", content_type="audio/webm"), EMPTY_FILE),
+        ]
+        for label, upload, code in cases:
+            with self.subTest(label):
+                self.assertRaisesCode(code, finish_talk, trainer=self.trainer.user, talk_id=talk.pk, audio=upload)
+                talk.refresh_from_db()
+                self.assertEqual(talk.status, Talk.Status.RECORDING)
 
     def test_duration_leaves_out_the_pauses(self):
         with self.subTest("recording: the whole time since the start"):
             talk = self.make_talk(minutes_ago=10)
             finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk)
-            self.assertEqual(finished.status, Talk.Status.PROCESSING)
+            self.assertEqual(finished.status, Talk.Status.FAILED)  # no audio in this test
             self.assertAlmostEqual(finished.duration.total_seconds(), 10 * 60, delta=5)
 
         with self.subTest("paused: a 2 minute pause and the 1 minute one going on are left out"):
@@ -333,7 +289,7 @@ class FinishTalkTests(TalkServiceTestCase):
 
             finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk)
 
-            self.assertEqual(finished.status, Talk.Status.PROCESSING)
+            self.assertEqual(finished.status, Talk.Status.FAILED)  # no audio in this test
             self.assertAlmostEqual(finished.duration.total_seconds(), 7 * 60, delta=5)
             self.assertFalse(talk.pauses.filter(resumed_at__isnull=True).exists())
 
@@ -374,6 +330,22 @@ class DiscardTalkTests(TalkServiceTestCase):
         self.assertFalse(files.storage.exists(audio.key))
         talk.refresh_from_db()
         self.assertIsNone(talk.audio)
+
+    def test_the_recordings_left_for_the_job_are_deleted(self):
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        recordings = Path(folder.name) / "recordings"
+        recordings.mkdir()
+        talk = self.make_talk(Talk.Status.PROCESSING)
+        browser, pcm = recordings / f"{talk.id}.browser.webm", recordings / f"{talk.id}.pcm"
+        browser.write_bytes(b"webm")
+        pcm.write_bytes(b"\x01\x00")
+        with override_settings(FILES_DIR=Path(folder.name)), self.captureOnCommitCallbacks(execute=True):
+            discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
+        self.assertFalse(browser.exists())
+        self.assertFalse(pcm.exists())
 
     def test_any_ended_talk_can_be_discarded(self):
         for status in (Talk.Status.PROCESSING, Talk.Status.COMPLETED, Talk.Status.FAILED):

@@ -44,8 +44,9 @@ def talk_finish(request, talk_id):
     checks (400 for a file that isn't audio we take or is empty; 404 for a
     talk that doesn't exist or isn't yours; 409 for one that isn't recording
     or paused); the live process stops its recording (the file closed,
-    complete); then finish_talk() (-> PROCESSING, with its duration), which
-    stores the browser's file, or else the live process's recording as a WAV.
+    complete); then finish_talk() (-> PROCESSING, with its duration, or
+    FAILED with no audio at all), which keeps the recordings on disk for the
+    job that stores one in the file storage and analyses it.
     200 {"id"}. A failing live process only goes to the log: the talk is
     finished anyway (with the browser's file if there is one)."""
     print(f"[web] talk_finish {request.method} talk={talk_id} user={request.user.id}", flush=True)

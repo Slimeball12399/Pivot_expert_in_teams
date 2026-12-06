@@ -379,8 +379,9 @@ def session_finish(request, session_id):
        we take or is empty; 404 for a session that doesn't exist or isn't
        yours; 409 for one that isn't live, or for a file with no talk going on;
     2. End talk, as talk_finish does it: the live process stops the talk's
-       recording (its file closed, complete), then finish_talk() (-> PROCESSING),
-       which stores the browser's file, or else the live process's recording;
+       recording (its file closed, complete), then finish_talk() (-> PROCESSING,
+       or FAILED with no audio at all), which keeps the recordings on disk for
+       the job that stores and analyses them;
     3. the session: the live process closes its connections (and its reconnect
        timer), then end_session() (-> FINISHED). end_session still closes a
        talk left open itself, but here there is none left.

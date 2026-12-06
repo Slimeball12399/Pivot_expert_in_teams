@@ -735,7 +735,7 @@ class SessionFinishTests(TestCase):
         self.live.refresh_from_db()
         talk.refresh_from_db()
         self.assertEqual(self.live.status, Session.Status.FINISHED)
-        self.assertEqual(talk.status, Talk.Status.PROCESSING)
+        self.assertEqual(talk.status, Talk.Status.FAILED)  # ended, with no audio to store
         with self.subTest("the live process: the recording stopped, the connections closed"):
             self.live_client.stop_recording.assert_called_once_with(talk.id)
             self.live_client.close_session.assert_called_once_with(self.live.id)
@@ -745,7 +745,7 @@ class SessionFinishTests(TestCase):
 
     def test_end_talk_first_then_the_session(self):
         # The same order as the End talk button, then the session: the
-        # recording stopped, finish_talk (it will upload it), the connections
+        # recording stopped, finish_talk (it keeps it for the job), the connections
         # closed, end_session.
         talk = Talk.objects.create(session=self.live, status=Talk.Status.RECORDING, started_at=timezone.now())
         seen = []
@@ -760,7 +760,7 @@ class SessionFinishTests(TestCase):
         self.assertEqual(seen, [
             ("stop_recording", Talk.Status.RECORDING),
             # The talk finished by finish_talk, the session not yet.
-            ("close_session", Talk.Status.PROCESSING, Session.Status.LIVE),
+            ("close_session", Talk.Status.FAILED, Session.Status.LIVE),  # no audio in this test
         ])
         self.live.refresh_from_db()
         self.assertEqual(self.live.status, Session.Status.FINISHED)

@@ -50,13 +50,16 @@ services:
       minio:
         condition: service_started
 
-  # The background worker (python manage.py db_worker, django-tasks-db): runs
-  # the tasks of core/tasks.py, e.g. the analysis of each finished talk. Same
-  # image as server; the queue is a table in db, so nothing else to run.
+  # The background worker (python manage.py ox_worker, django-ox): runs the
+  # tasks of core/tasks.py, e.g. the analysis of each finished talk, with
+  # retries (settings.TASKS). Same image as server; the queue is a table in
+  # db, so nothing else to run.
   worker:
     build: .
-    command: python manage.py db_worker --queue-name analysis
+    command: python manage.py ox_worker --queues analysis
     env_file: .env
+    volumes:
+      - ${FILES_HOST_DIR:-./files}:/Server/files   # the recordings End talk leaves for the job (FILES_DIR)
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"

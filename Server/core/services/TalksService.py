@@ -8,17 +8,12 @@ WebRTC state; these functions only look at the database.
 get_talk reads one talk with all its results, for the session's trainer and
 its speaker. A session's talks come with get_session.
 """
-import logging
-import tempfile
 from functools import partial
 import uuid
-import wave
 from pathlib import Path
 
-import av
-
+from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.files import File as DjangoFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
 from django.db.models import DateTimeField, ExpressionWrapper, F, Prefetch
@@ -26,7 +21,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from core.models import File, PartialVoiceResult, Session, Talk
-from core.services.FilesService import FilesService
+from core.services.FilesService import ALLOWED_TYPES, EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, get_session
 from core.tasks import analyse_talk
 
@@ -35,18 +30,6 @@ from core.tasks import analyse_talk
 SESSION_NOT_LIVE = "session_not_live"
 TALK_ALREADY_OPEN = "talk_already_open"
 TALK_NOT_YOURS = "talk_not_yours"
-
-# The live process's recording (live/Services/AudioService.py writes it): raw
-# PCM, 16 kHz, mono, 16-bit. finish_talk wraps it in a WAV header to store it.
-PCM_SAMPLE_RATE = 16000
-PCM_CHANNELS = 1
-PCM_SAMPLE_WIDTH = 2
-# The browser's recording counts as intact when it decodes all the way and is
-# at most this many seconds shorter than the talk (its start and its pauses
-# lag the server's a little).
-INTACT_TOLERANCE_SECONDS = 5
-
-logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
@@ -110,26 +93,24 @@ def resume_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
 def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = None,
                 recording: Path | None = None) -> Talk:
     """Finishes a recording or paused talk (-> PROCESSING) and sets its
-    duration: the time recorded, without the pauses. Its audio is stored with
-    it (FilesService, Talk.audio), for the analysis that follows separately.
-    Two recordings can come with it:
+    duration: the time recorded, without the pauses. Its recordings stay on
+    disk, in the folder the web, live and worker processes share
+    (FILES_DIR/recordings), for the job (core/tasks.py): it chooses one,
+    stores it in the file storage and analyses it, with retries. So End talk
+    never waits on the file storage, and a storage that is down doesn't
+    stop it. Two recordings can come with it:
 
     - `audio`: the browser's own recording (MediaRecorder, as it was sent:
-      WebM, Ogg or MP4), the better one: recorded at the mic, with no network
-      in between. It is used when intact: it decodes all the way (PyAV) and
-      is as long as the talk, give or take INTACT_TOLERANCE_SECONDS;
-    - `recording`: the live process's PCM file (closed by the caller first),
-      stored as a WAV.
+      WebM, Ogg or MP4), kept as recordings/<talk id>.browser.<extension>
+      (one from an earlier, rolled back End talk is replaced);
+    - `recording`: the live process's PCM (recordings/<talk id>.pcm), which
+      it confirmed it closed. Only a confirmed one may be used by the job;
+      an empty one (0 bytes: paused or ended before any audio came) counts as
+      none and is deleted after the commit.
 
-    Stored: the browser's file if intact; else the PCM as a WAV (a broken or
-    short browser file is logged and dropped); else, with no PCM, the browser's
-    file anyway (the only copy); else nothing (no audio). The PCM is deleted
-    once its audio is safely stored: after the commit, whichever of the two
-    was stored. With audio stored, the analysis is enqueued after the commit
-    too (core/tasks.py, the analysis queue). Without a `recording` (the live process didn't confirm it
-    closed the file) nothing is deleted. An empty PCM (0 bytes: paused or
-    ended before any audio came) counts as no recording: never stored, only
-    deleted after the commit.
+    With neither, there is nothing to analyse: the talk is FAILED at once.
+    Otherwise the job is queued after the commit, so the worker never looks
+    for a talk that isn't saved yet.
 
     The caller checks the browser's file type (FilesService.ALLOWED_TYPES)
     before anything changes; a file that doesn't fit raises unsupported_type
@@ -140,62 +121,40 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
             "Only a recording or paused talk can be finished; this one is "
             f"{talk.get_status_display().lower()}.",
             code=INVALID_TRANSITION)
+    if audio is not None:
+        extension = ALLOWED_TYPES[File.Kind.AUDIO].get(audio.content_type)
+        if extension is None:
+            raise ValidationError(f"Audio of type {audio.content_type} isn't accepted.", code=UNSUPPORTED_TYPE)
+        if not audio.size:
+            raise ValidationError("The audio file is empty.", code=EMPTY_FILE)
 
-    # First: the duration the browser's recording is checked against.
     talk.close(Talk.Status.PROCESSING, timezone.now())
+
     pcm = recording if recording is not None and recording.exists() else None
     # Paused or ended before any audio came: 0 bytes is no recording. An empty
     # WAV would only fail the analysis, so it's just deleted after the commit.
-    empty_pcm = None
     if pcm is not None and pcm.stat().st_size == 0:
         empty_pcm, pcm = pcm, None
         transaction.on_commit(lambda: empty_pcm.unlink(missing_ok=True), robust=True)
 
-    # Is the browser's file intact? Decoded all the way, its length added up
-    # from the audio frames (MediaRecorder's WebM carries no duration).
-    intact = False
     if audio is not None:
-        seconds = 0.0
-        try:
-            audio.seek(0)
-            with av.open(audio, mode="r") as container:
-                for frame in container.decode(audio=0):
-                    seconds += frame.samples / frame.sample_rate
-            intact = seconds >= talk.duration.total_seconds() - INTACT_TOLERANCE_SECONDS
-        except Exception as error:
-            # Anything PyAV can't read (not audio, cut off, no audio stream).
-            logger.warning("The browser's recording of talk %s doesn't decode: %s", talk.id, error)
-        else:
-            if not intact:
-                logger.warning("The browser's recording of talk %s is %.1f s, the talk %.1f s",
-                               talk.id, seconds, talk.duration.total_seconds())
-        audio.seek(0)
+        recordings = Path(settings.FILES_DIR) / "recordings"
+        recordings.mkdir(parents=True, exist_ok=True)
+        for earlier in recordings.glob(f"{talk.id}.browser.*"):
+            earlier.unlink(missing_ok=True)
+        with (recordings / f"{talk.id}.browser.{extension}").open("wb") as kept:
+            for chunk in audio.chunks():
+                kept.write(chunk)
 
-    if audio is not None and (intact or pcm is None):
-        talk.audio = FilesService().create(
-            audio, File.Kind.AUDIO, audio.content_type, talk.session_id, talk.id)
-    elif pcm is not None:
-        with tempfile.TemporaryFile() as wav_file:
-            # wave writes the header (with the length) when it is closed; the
-            # temporary file stays open for the upload.
-            with wave.open(wav_file, "wb") as wav, pcm.open("rb") as samples:
-                wav.setnchannels(PCM_CHANNELS)
-                wav.setsampwidth(PCM_SAMPLE_WIDTH)
-                wav.setframerate(PCM_SAMPLE_RATE)
-                while chunk := samples.read(1024 * 1024):
-                    wav.writeframes(chunk)
-            talk.audio = FilesService().create(
-                DjangoFile(wav_file, name=f"{talk.id}.wav"), File.Kind.AUDIO, "audio/wav",
-                talk.session_id, talk.id)
-    if talk.audio_id is not None:
-        talk.save(update_fields=["audio"])
-        # Stored: the PCM isn't needed any more. After the commit, so a
-        # rollback doesn't leave the talk without either.
-        if pcm is not None:
-            transaction.on_commit(lambda: pcm.unlink(missing_ok=True), robust=True)
-        # The analysis, in the background (core/tasks.py). After the commit,
-        # so the worker never looks for a talk that isn't saved yet.
-        transaction.on_commit(partial(analyse_talk.enqueue, str(talk.id)))
+    if audio is None and pcm is None:
+        # No recording at all: nothing to analyse, so it fails now instead of
+        # waiting in PROCESSING forever.
+        talk.status = Talk.Status.FAILED
+        talk.save(update_fields=["status"])
+        return talk
+    # The job: store a recording, then analyse it (core/tasks.py). The PCM
+    # only if the live process confirmed it closed it.
+    transaction.on_commit(partial(analyse_talk.enqueue, str(talk.id), pcm is not None))
     return talk
 
 
@@ -210,7 +169,8 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
     End it first, then discard it.
 
     The audio is deleted after the commit, so a discard that is rolled back
-    never loses the recording. If that delete fails, the talk is still
+    never loses the recording; so are the recordings End talk left on disk
+    for the job, if it hasn't stored them yet. If that delete fails, the talk is still
     discarded and the error is logged; the file is left for a cleanup job.
     """
     talk = _trainers_talk(trainer, talk_id)
@@ -224,6 +184,9 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
     if talk.audio is not None:
         audio = talk.audio
         transaction.on_commit(lambda: FilesService().delete(audio), robust=True)
+    recordings = Path(settings.FILES_DIR) / "recordings"
+    leftovers = [*recordings.glob(f"{talk.id}.browser.*"), recordings / f"{talk.id}.pcm"]
+    transaction.on_commit(lambda: [path.unlink(missing_ok=True) for path in leftovers], robust=True)
     return talk
 
 

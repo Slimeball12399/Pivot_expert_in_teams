@@ -44,12 +44,12 @@
             // The background worker: each finished talk's analysis (core/tasks.py).
             // The voice analysis tool runs as a child Python process; with
             // subProcess on, breakpoints in VoiceMock/FeatureExtractor.py work too.
-            "name": "Worker (db_worker)",
+            "name": "Worker (ox_worker)",
             "type": "debugpy",
             "request": "launch",
             "python": "${workspaceFolder}/.venv/Scripts/python.exe",
             "program": "${workspaceFolder}/manage.py",
-            "args": ["db_worker", "--queue-name", "analysis"],
+            "args": ["ox_worker", "--queues", "analysis"],
             "cwd": "${workspaceFolder}",
             "django": true,
             "justMyCode": true,
@@ -73,7 +73,7 @@
     "compounds": [
         {
             "name": "Pivot: everything",
-            "configurations": ["Web (runserver)", "Live (uvicorn)", "Worker (db_worker)"],
+            "configurations": ["Web (runserver)", "Live (uvicorn)", "Worker (ox_worker)"],
             "stopAll": true
         }
     ],
