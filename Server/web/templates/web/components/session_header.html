@@ -14,8 +14,10 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
 
   {% include "web/components/session_header.html" with session=session %}
 
-  session   the Session from get_session (speaker with user, status, its
-            talks without discarded ones)
+  session   the Session from get_session with_discarded (speaker with user,
+            status, all its talks, so "Start talk N" counts discarded ones
+            too and talks keep their numbers; talk_count, the number shown,
+            leaves them out)
 {% endcomment %}
 <header class="site-header session-header">
     <a class="icon-button session-header-back" href="{% url 'web:sessions' %}" aria-label="Back to sessions">
@@ -25,7 +27,7 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
         <span class="session-header-title">{{ session.speaker.user.get_full_name }} &middot; Session</span>
         <span class="session-header-meta">
             {# No boards yet. #}
-            {% with talk_count=session.talks.all|length %}Board &ndash; &middot; <span data-session-talk-count>{{ talk_count }} talk{{ talk_count|pluralize }}</span>{% endwith %}
+            {% with talk_count=session.talk_count %}Board &ndash; &middot; <span data-session-talk-count>{{ talk_count }} talk{{ talk_count|pluralize }}</span>{% endwith %}
             {% if session.started_at %}&middot; <span data-session-elapsed data-started-at="{{ session.started_at|date:'c' }}"{% if session.ended_at %} data-ended-at="{{ session.ended_at|date:'c' }}"{% endif %}></span>{% endif %}
         </span>
     </div>

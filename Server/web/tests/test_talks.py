@@ -13,7 +13,7 @@ from core.models import FullVoiceResult, Session, Talk
 from live.client import LIVE_UNAVAILABLE, LiveError
 
 # GET /talks/<id>/: one talk's graphs as JSON, for the session page's talks
-# card; POST /talks/<id>/finish/: End talk on the live screen. The HTTP layer only: what get_talk_graphs() returns is tested in
+# card; DELETE there discards it (the trash button); POST /talks/<id>/finish/: End talk on the live screen. The HTTP layer only: what get_talk_graphs() returns is tested in
 # core/tests/test_graphs_service.py, get_talk() in core/tests/test_talk_crud.py.
 
 
@@ -64,8 +64,59 @@ class TalkGraphsViewTests(TestCase):
             missing = reverse("web:talk", args=["00000000-0000-0000-0000-000000000000"])
             self.assertEqual(self.client.get(missing).status_code, 404)
 
-        with self.subTest("only GET"):
+        with self.subTest("only GET and DELETE"):
             self.assertEqual(self.client.post(self.url).status_code, 405)
+
+
+class TalkDiscardViewTests(TestCase):
+    """DELETE /talks/<id>/: the trash button. discard_talk() itself is tested
+    in core/tests/test_talk_crud.py."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trainer = make_trainer("anne@example.com")
+        cls.speaker = make_speaker("mikkel@example.com", trainer=cls.trainer)
+        now = timezone.now()
+        cls.session = Session.objects.create(
+            trainer=cls.trainer, speaker=cls.speaker.speaker_profile, status=Session.Status.FINISHED,
+            started_at=now - timedelta(hours=1), ended_at=now - timedelta(minutes=50))
+
+    def setUp(self):
+        self.talk = Talk.objects.create(
+            session=self.session, status=Talk.Status.COMPLETED,
+            started_at=timezone.now() - timedelta(minutes=58), duration=timedelta(seconds=40))
+        FullVoiceResult.objects.create(talk=self.talk, voice_score=72.6)
+        self.url = reverse("web:talk", args=[self.talk.id])
+
+    def test_discards_it_and_keeps_its_score(self):
+        self.client.force_login(self.trainer.user)
+        response = self.client.delete(self.url, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"id": str(self.talk.id)})
+        self.talk.refresh_from_db()
+        self.assertEqual(self.talk.status, Talk.Status.DISCARDED)
+        self.assertEqual(self.talk.full_voice_result.voice_score, 72.6)
+
+    def test_rejects(self):
+        with self.subTest("a speaker: not allowed"):
+            self.client.force_login(self.speaker)
+            self.assertEqual(self.client.delete(self.url).status_code, 403)
+
+        with self.subTest("another trainer's talk: not found"):
+            self.client.force_login(make_trainer("bo@example.com").user)
+            self.assertEqual(self.client.delete(self.url).status_code, 404)
+
+        self.client.force_login(self.trainer.user)
+        for status, message in [
+            (Talk.Status.PROCESSING, "Wait until the talk has been processed, then discard it."),
+            (Talk.Status.RECORDING, "End the talk before discarding it."),
+            (Talk.Status.DISCARDED, "This talk is already discarded."),
+        ]:
+            with self.subTest(status):
+                Talk.objects.filter(pk=self.talk.pk).update(status=status)
+                response = self.client.delete(self.url)
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.json(), {"errors": {"__all__": [message]}})
 
 
 class TalkFinishViewTests(TestCase):

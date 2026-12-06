@@ -43,15 +43,15 @@ class GetTalkGraphsTests(TestCase):
 
     def test_graphs_and_metadata(self):
         self.make_talk(58, 60, score=50)
-        self.make_talk(56, 60, status=Talk.Status.DISCARDED)  # not counted in the number
+        self.make_talk(56, 60, status=Talk.Status.DISCARDED)  # counted: talks keep their numbers
         talk = self.make_talk(50, 400, score=72.6, windows=[(5, 67.5), (0, 40.0)])
         talk.pauses.create(paused_at=talk.started_at + timedelta(seconds=100),
                            resumed_at=talk.started_at + timedelta(seconds=120))
         graphs = self.graphs(talk)
 
-        with self.subTest("metadata: the second talk, its start and real length"):
+        with self.subTest("metadata: the third talk (the discarded one counts), its start and real length"):
             self.assertEqual(graphs["talk"], {
-                "id": talk.id, "number": 2, "started_at": talk.started_at, "length": 420})
+                "id": talk.id, "number": 3, "started_at": talk.started_at, "length": 420})
         with self.subTest("each window's score at its end, in time order, on 0 to 100; a gap at the pause"):
             # 30 s windows starting at 0 and 5 s: their points at 30 and 35 s; the pause at 100 s.
             self.assertEqual(graphs["voice_config"]["points"], [[30.0, 40.0], [35.0, 67.5], [100.0, None]])

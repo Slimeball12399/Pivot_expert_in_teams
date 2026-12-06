@@ -31,9 +31,10 @@ class TalkDetailView(APIView):
     """GET /api/talks/<id>/ - a talk with its full voice result (null until
     processed) and its analysis windows, in time order.
 
-    DELETE /api/talks/<id>/ - an admin discards a talk that has ended. The
-    talk stays, with status DISCARDED, and its audio is deleted. Still
-    recording or paused (end it first), or already discarded: 409
+    DELETE /api/talks/<id>/ - an admin discards a completed or failed talk.
+    The talk stays, with status DISCARDED and its results, and its audio is
+    deleted. Still recording or paused (end it first), still processing
+    (wait for its result), or already discarded: 409
     {"code": "invalid_transition"}.
 
     Someone else's talk, or one that doesn't exist: 404 {"code": "talk_not_yours"}.

@@ -290,6 +290,18 @@
     gap: 4px;
 }
 
+/* A discarded talk: crossed out and greyed, its scores still there, the eye still works. */
+.talk-table-row-discarded .talk-table-name,
+.talk-table-row-discarded .talk-table-muted,
+.talk-table-row-discarded .score-bar-num {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.talk-table-row-discarded .score-bar {
+    opacity: 0.5;
+}
+
 /* Narrower tables (their own width, a container query) drop things instead
    of squeezing, in this order:
      700px and up   everything

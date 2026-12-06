@@ -159,7 +159,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
                 </span>
             </div>
             <div class="talk-table-actions" role="cell">
-                {# Does nothing yet. #}
+                {# Discards the talk after the confirm dialog (session.js sets it up; only on completed or failed talks). #}
                 <button type="button" class="icon-button" data-field="delete">
                     {% heroicon_outline "trash" size=20 aria_hidden="true" %}
                 </button>

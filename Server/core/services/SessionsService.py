@@ -184,7 +184,7 @@ def get_sessions(trainer, status="past", query="", period="all"):
             .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
             .order_by("-created_at"))
 
-def get_session(user: User, session_id: uuid.UUID) -> Session:
+def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False) -> Session:
     """Returns the session with its talks if `user` may access it; raises
     otherwise, so the caller stops right there.
     - admin: the sessions they are the trainer of
@@ -194,23 +194,22 @@ def get_session(user: User, session_id: uuid.UUID) -> Session:
     Callers check the status they need themselves.
 
     The talks come in the same call (two queries in total):
-    session.talks.all() holds them oldest first, without discarded ones, each
-    with its full voice result. A talk without one yet raises on
+    session.talks.all() holds them oldest first, without discarded ones
+    unless `with_discarded` (the session page, which shows them crossed out),
+    each with its full voice result. A talk without one yet raises on
     talk.full_voice_result, so read it with getattr(talk, "full_voice_result", None).
     session.talks.filter(...) still runs its own query over all talks.
+    session.talk_count: its talks without discarded ones, either way.
     """
-    talks = Prefetch(
-        "talks",
-        queryset=(Talk.objects
-                  .exclude(status=Talk.Status.DISCARDED)
-                  .select_related("full_voice_result")
-                  .order_by("started_at")))
+    talks = Talk.objects.select_related("full_voice_result").order_by("started_at")
+    if not with_discarded:
+        talks = talks.exclude(status=Talk.Status.DISCARDED)
+    sessions = (Session.objects.prefetch_related(Prefetch("talks", queryset=talks))
+                .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED))))
     if user.role == User.Role.ADMIN:
-        session = (Session.objects.prefetch_related(talks)
-                   .filter(pk=session_id, trainer__user=user).first())
+        session = sessions.filter(pk=session_id, trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:
-        session = (Session.objects.prefetch_related(talks)
-                   .filter(pk=session_id, speaker__user=user).first())
+        session = sessions.filter(pk=session_id, speaker__user=user).first()
     else:
         session = None
     if session is None:

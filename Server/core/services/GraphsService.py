@@ -29,8 +29,9 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     """The graphs of `talk`, a talk from get_talk() (its partial voice results
     prefetched in time order), for a page's context or as JSON:
 
-    - `talk`: {"id", "number" (its place in the session, 1 to n, without
-      discarded talks), "started_at", "length" (seconds, pauses included)},
+    - `talk`: {"id", "number" (its place in the session, 1 to n, discarded
+      talks included, so a talk keeps its number when an earlier one is
+      discarded), "started_at", "length" (seconds, pauses included)},
       or None for no talk (then the graphs are empty)
     - `voice_config`: on the same 0 to 100 scale as stability, each partial
       result's voice_score (0 to 100, ScoresService) at the end of its
@@ -73,8 +74,7 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         speech_score = result.voice_score if result is not None else None
         meta = {
             "id": talk.id,
-            "number": (talk.session.talks.exclude(status=Talk.Status.DISCARDED)
-                       .filter(started_at__lte=talk.started_at).count()),
+            "number": talk.session.talks.filter(started_at__lte=talk.started_at).count(),
             "started_at": talk.started_at,
             "length": length,
         }

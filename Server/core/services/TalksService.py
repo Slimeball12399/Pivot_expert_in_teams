@@ -164,9 +164,11 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
     deleting: the row stays, but its audio is deleted, since a recording the
     trainer threw away isn't kept.
 
-    Only a talk that has ended (processing, completed or failed): a recording
-    or paused one is refused, since the live process is still recording it.
-    End it first, then discard it.
+    Only a talk that is completed or failed: a recording or paused one is
+    refused, since the live process is still recording it (end it first),
+    and so is one still processing (wait for its result, then discard it),
+    so a discarded talk keeps its score. It stays in the session's list
+    crossed out but doesn't count in it (get_session's talk_count).
 
     The audio is deleted after the commit, so a discard that is rolled back
     never loses the recording; so are the recordings End talk left on disk
@@ -178,6 +180,9 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
         raise ValidationError("This talk is already discarded.", code=INVALID_TRANSITION)
     if talk.status in (Talk.Status.RECORDING, Talk.Status.PAUSED):
         raise ValidationError("End the talk before discarding it.", code=INVALID_TRANSITION)
+    if talk.status == Talk.Status.PROCESSING:
+        raise ValidationError("Wait until the talk has been processed, then discard it.",
+                              code=INVALID_TRANSITION)
 
     talk.status = Talk.Status.DISCARDED
     talk.save(update_fields=["status"])

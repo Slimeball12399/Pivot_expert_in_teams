@@ -1,6 +1,7 @@
 // Confirm dialog (web/components/confirm_dialog.html), one per page.
 //
-// Any button with data-confirm-url opens it, with its data-confirm-title,
+// Any button with data-confirm-url opens it, also one drawn after the page
+// loaded (the talk rows: one listener on the document), with its data-confirm-title,
 // -body and -label (default "Delete"). The red button sends
 // data-confirm-method (default DELETE) to data-confirm-url with the CSRF
 // token in the X-CSRFToken header. A 2xx answer reloads the page (the view's
@@ -16,6 +17,9 @@
 // the dialog closes at once, so the page can show the result straight away
 // while the request goes on; success still reloads, and a failure goes to
 // button.confirmFailed(message) instead of the (closed) dialog.
+// A button with button.confirmDone() has it called on success instead of the
+// reload, and the dialog closes: discarding a talk redraws the talk list, so
+// the live screen keeps its connection.
 document.addEventListener("DOMContentLoaded", function () {
     var dialog = document.getElementById("confirm-dialog");
     if (!dialog) {
@@ -34,21 +38,23 @@ document.addEventListener("DOMContentLoaded", function () {
         error.hidden = false;
     }
 
-    document.querySelectorAll("[data-confirm-url]").forEach(function (button) {
-        button.addEventListener("click", function () {
-            request = {
-                url: button.dataset.confirmUrl,
-                method: button.dataset.confirmMethod || "DELETE",
-                button: button,
-            };
-            title.textContent = button.dataset.confirmTitle || "Are you sure?";
-            body.textContent = button.dataset.confirmBody || "";
-            confirm.textContent = button.dataset.confirmLabel || "Delete";
-            error.hidden = true;
-            dialog.showModal();
-            // Cancel first: the safe choice gets the focus.
-            document.getElementById("confirm-dialog-cancel").focus();
-        });
+    document.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-confirm-url]");
+        if (!button) {
+            return;
+        }
+        request = {
+            url: button.dataset.confirmUrl,
+            method: button.dataset.confirmMethod || "DELETE",
+            button: button,
+        };
+        title.textContent = button.dataset.confirmTitle || "Are you sure?";
+        body.textContent = button.dataset.confirmBody || "";
+        confirm.textContent = button.dataset.confirmLabel || "Delete";
+        error.hidden = true;
+        dialog.showModal();
+        // Cancel first: the safe choice gets the focus.
+        document.getElementById("confirm-dialog-cancel").focus();
     });
 
     form.addEventListener("submit", function (event) {
@@ -84,7 +90,10 @@ document.addEventListener("DOMContentLoaded", function () {
             })
             .then(function (response) {
                 if (response.ok) {
-                    if (button.dataset.confirmRedirect) {
+                    if (typeof button.confirmDone === "function") {
+                        dialog.close();
+                        button.confirmDone();
+                    } else if (button.dataset.confirmRedirect) {
                         window.location.href = button.dataset.confirmRedirect;
                     } else {
                         window.location.reload();

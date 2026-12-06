@@ -19,7 +19,11 @@
 //   refresh()      GET the session's JSON again and render it (the live
 //                  screen, when a talk starts or ends); resolves with the JSON
 // on the content element as content.session, for other scripts. The eye in a
-// row fetches that talk (web:talk) and shows it. The slider moves the
+// row fetches that talk (web:talk) and shows it. The trash in a completed
+// or failed talk's row discards it (DELETE web:talk, after the confirm
+// dialog), then refresh(): a discarded talk stays in the list crossed out,
+// with its scores and its number, but the header's talk count leaves it out.
+// The slider moves the
 // playhead of both charts and updates the time above it ("0:35 / 1:00").
 // Loaded after timeline-chart.js and score-ring.js, so the charts exist.
 document.addEventListener("DOMContentLoaded", function () {
@@ -92,20 +96,31 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function render(data) {
-        var count = data.talks.length;
+        // Discarded talks are listed but not counted.
+        var count = data.talks.filter(function (talk) {
+            return talk.status !== "DISCARDED";
+        }).length;
         document.querySelectorAll("[data-session-talk-count]").forEach(function (element) {
             element.textContent = count + (count === 1 ? " talk" : " talks");
         });
 
         rows.replaceChildren();
-        if (!count) {
+        if (!data.talks.length) {
             rows.append(emptyTemplate.content.cloneNode(true));
         }
         data.talks.forEach(function (talk) {
             var row = rowTemplate.content.cloneNode(true);
             var name = "Talk " + talk.number;
+            var discarded = talk.status === "DISCARDED";
             row.querySelector("[data-talk-row]").dataset.talkRow = talk.id;
+            row.querySelector("[data-talk-row]").classList.toggle("talk-table-row-discarded", discarded);
             row.querySelector("[data-field=name]").textContent = name;
+            if (discarded) {
+                var note = document.createElement("span");
+                note.className = "visually-hidden";
+                note.textContent = " (discarded)";
+                row.querySelector("[data-field=name]").append(note);
+            }
             row.querySelector("[data-field=started]").textContent = new Date(talk.started_at)
                 .toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
             row.querySelector("[data-field=length]").textContent =
@@ -125,7 +140,27 @@ document.addEventListener("DOMContentLoaded", function () {
                     label.textContent = score[1] + " score " + Math.round(score[2]) + " of 100";
                 }
             });
-            row.querySelector("[data-field=delete]").setAttribute("aria-label", "Delete " + name.toLowerCase());
+            // The trash: only once the talk has its result (completed or failed).
+            var trash = row.querySelector("[data-field=delete]");
+            if (talk.status === "COMPLETED" || talk.status === "FAILED") {
+                trash.setAttribute("aria-label", "Discard " + name.toLowerCase());
+                trash.dataset.confirmUrl = talk.url;
+                trash.dataset.confirmMethod = "DELETE";
+                trash.dataset.confirmTitle = "Discard " + name.toLowerCase() + "?";
+                trash.dataset.confirmBody = "It stays in the list crossed out, with its scores, "
+                    + "and no longer counts in the session.";
+                trash.dataset.confirmLabel = "Discard talk";
+                trash.confirmDone = function () {
+                    refresh().catch(function (error) {
+                        console.warn(error);
+                    });
+                };
+            } else {
+                // Kept in place (hidden), so the eye stays in its column.
+                trash.style.visibility = "hidden";
+                trash.setAttribute("aria-hidden", "true");
+                trash.tabIndex = -1;
+            }
             var show = row.querySelector("[data-field=show]");
             show.setAttribute("aria-label", "Show " + name.toLowerCase());
             show.dataset.talkUrl = talk.url;

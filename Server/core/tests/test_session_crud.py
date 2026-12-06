@@ -260,6 +260,25 @@ class GetSessionTests(SessionServiceTestCase):
                 self.assertEqual(get_session(user=self.trainer.user, session_id=session.pk), session)
                 self.assertEqual(get_session(user=self.speaker.user, session_id=session.pk), session)
 
+    def test_with_discarded_talks_and_the_talk_count(self):
+        session = self.make_session(Session.Status.FINISHED)
+        now = timezone.now()
+        first = Talk.objects.create(
+            session=session, status=Talk.Status.COMPLETED, started_at=now - timedelta(minutes=20))
+        discarded = Talk.objects.create(
+            session=session, status=Talk.Status.DISCARDED, started_at=now - timedelta(minutes=10))
+        last = Talk.objects.create(
+            session=session, status=Talk.Status.FAILED, started_at=now - timedelta(minutes=5))
+
+        with self.subTest("with_discarded: all its talks, oldest first, in the same two queries"):
+            with self.assertNumQueries(2):
+                found = get_session(user=self.trainer.user, session_id=session.pk, with_discarded=True)
+            with self.assertNumQueries(0):
+                self.assertEqual(list(found.talks.all()), [first, discarded, last])
+        with self.subTest("talk_count leaves discarded talks out, either way"):
+            self.assertEqual(found.talk_count, 2)
+            self.assertEqual(get_session(user=self.trainer.user, session_id=session.pk).talk_count, 2)
+
     def test_includes_the_talks_oldest_first_without_discarded_ones(self):
         session = self.make_session(Session.Status.FINISHED)
         now = timezone.now()

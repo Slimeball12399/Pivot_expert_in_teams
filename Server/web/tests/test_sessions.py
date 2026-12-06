@@ -317,6 +317,25 @@ class SessionPageTests(TestCase):
             self.assertEqual(data["voice_config"]["points"], [[30.0, 40.0]])
             self.assertEqual(data["speech_score"], 73)
 
+    def test_a_discarded_talk_is_listed_but_not_counted(self):
+        # The newest talk, with a result, discarded: crossed out on the page.
+        discarded = Talk.objects.create(
+            session=self.session, status=Talk.Status.DISCARDED,
+            started_at=timezone.now() - timedelta(minutes=51), duration=timedelta(seconds=20))
+        FullVoiceResult.objects.create(talk=discarded, voice_score=80.0)
+        self.client.force_login(self.trainer.user)
+
+        data = self.get_json(self.url).json()
+        with self.subTest("in the list with its status, number and score"):
+            self.assertEqual([talk["number"] for talk in data["talks"]], [1, 2, 3, 4])
+            self.assertEqual(data["talks"][3]["status"], "DISCARDED")
+            self.assertEqual(data["talks"][3]["speech"], 80.0)
+        with self.subTest("the graphs skip it: the latest talk with results that isn't discarded"):
+            self.assertEqual(data["talk"]["id"], str(self.talk.id))
+        with self.subTest("the header's talk count leaves it out"):
+            response = self.client.get(self.url)
+            self.assertContains(response, "<span data-session-talk-count>3 talks</span>", html=False)
+
     def test_the_talk_going_on_has_its_pauses(self):
         now = timezone.now()
         live = Session.objects.create(trainer=self.trainer, speaker=self.speaker.speaker_profile,
@@ -390,6 +409,14 @@ class SessionPageTests(TestCase):
             self.assertNotContains(response, "data-ended-at")
             self.assertContains(response, "Start talk 2", count=2)  # header and talks card
             self.assertContains(response, 'id="session-finish"')
+
+        Talk.objects.create(session=live, status=Talk.Status.DISCARDED,
+                            started_at=now - timedelta(minutes=2), duration=timedelta(seconds=30))
+
+        with self.subTest("a discarded talk keeps its number: Start talk 3, but still 1 talk"):
+            response = self.client.get(reverse("web:session", args=[live.id]))
+            self.assertContains(response, "Start talk 3", count=2)
+            self.assertContains(response, "<span data-session-talk-count>1 talk</span>", html=False)
 
     def test_a_session_without_talks(self):
         empty = Session.objects.create(trainer=self.trainer, speaker=self.speaker.speaker_profile)

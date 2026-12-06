@@ -163,7 +163,7 @@ document.addEventListener("DOMContentLoaded", function () {
         openTalk = data.talks.find(function (talk) {
             return talk.status === "RECORDING" || talk.status === "PAUSED";
         }) || null;
-        // "Start talk N": the next talk's number (discarded talks aren't in data.talks).
+        // "Start talk N": the next talk's number (discarded talks are in data.talks: they keep their numbers).
         var label = "Start talk " + (data.talks.length + 1);
         startButtons.forEach(function (button) {
             // The text after the icon (button.html); the icon stays.

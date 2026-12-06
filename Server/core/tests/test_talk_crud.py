@@ -338,7 +338,8 @@ class DiscardTalkTests(TalkServiceTestCase):
         self.addCleanup(folder.cleanup)
         recordings = Path(folder.name) / "recordings"
         recordings.mkdir()
-        talk = self.make_talk(Talk.Status.PROCESSING)
+        # A job that failed on its last attempt can leave them (it couldn't store one).
+        talk = self.make_talk(Talk.Status.FAILED)
         browser, pcm = recordings / f"{talk.id}.browser.webm", recordings / f"{talk.id}.pcm"
         browser.write_bytes(b"webm")
         pcm.write_bytes(b"\x01\x00")
@@ -347,12 +348,23 @@ class DiscardTalkTests(TalkServiceTestCase):
         self.assertFalse(browser.exists())
         self.assertFalse(pcm.exists())
 
-    def test_any_ended_talk_can_be_discarded(self):
-        for status in (Talk.Status.PROCESSING, Talk.Status.COMPLETED, Talk.Status.FAILED):
+    def test_a_completed_or_failed_talk_can_be_discarded_and_keeps_its_score(self):
+        for status in (Talk.Status.COMPLETED, Talk.Status.FAILED):
             with self.subTest(status):
                 talk = self.make_talk(status)
+                FullVoiceResult.objects.create(talk=talk, voice_score=64.0)
                 discarded = discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
                 self.assertEqual(discarded.status, Talk.Status.DISCARDED)
+                # The session page still shows it, crossed out, with its score.
+                self.assertEqual(FullVoiceResult.objects.get(talk=talk).voice_score, 64.0)
+
+    def test_a_talk_still_processing_cant_be_discarded(self):
+        # Wait for its result, so a discarded talk always keeps its score.
+        talk = self.make_talk(Talk.Status.PROCESSING)
+        self.assertRaisesCode(INVALID_TRANSITION, discard_talk,
+                              trainer=self.trainer.user, talk_id=talk.pk)
+        talk.refresh_from_db()
+        self.assertEqual(talk.status, Talk.Status.PROCESSING)
 
     def test_a_talk_going_on_cant_be_discarded(self):
         # The live process is still recording it: End talk first.

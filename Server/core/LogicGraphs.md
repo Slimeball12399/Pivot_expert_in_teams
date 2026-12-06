@@ -32,14 +32,13 @@ stateDiagram-v2
     PROCESSING --> COMPLETED : job done / audio stored, full voice result saved
     PROCESSING --> FAILED : job failed on its last attempt (3 in all)
     FAILED --> PROCESSING : retry [audio exists] (to do)
-    PROCESSING --> DISCARDED : discard
     COMPLETED --> DISCARDED : discard
     FAILED --> DISCARDED : discard
     COMPLETED --> [*]
     DISCARDED --> [*]
 ```
 
-Discarding needs the talk to have ended: a recording or paused talk is refused (End talk first, the live process is still recording it).
+Discarding needs the talk to have its result: a recording or paused talk is refused (End talk first, the live process is still recording it), and so is one still processing (wait for it), so a discarded talk keeps its score. It stays in the session's talk list crossed out, with its number and scores, but no longer counts in the session (the talk count, and later the session score); its audio is deleted.
 
 ## Flow
 

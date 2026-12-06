@@ -93,6 +93,12 @@ class TalkEndpointTests(APITestCase):
             self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
             self.assertEqual(response.json()["code"], "invalid_transition")
 
+        with self.subTest("a talk still processing: 409, wait for its result"):
+            Talk.objects.filter(pk=self.talk.pk).update(status=Talk.Status.PROCESSING)
+            response = self.client.delete(self.url)
+            self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+            self.assertEqual(response.json()["code"], "invalid_transition")
+
         with self.subTest("a talk going on: 409, end it first"):
             Talk.objects.filter(pk=self.talk.pk).update(status=Talk.Status.RECORDING)
             response = self.client.delete(self.url)

@@ -1,17 +1,18 @@
-"""Talks: one talk's graphs as JSON, for the session page's talks card, and
-ending the talk going on (End talk, on the live screen)."""
+"""Talks: one talk's graphs as JSON, for the session page's talks card,
+discarding a talk (its trash button), and ending the talk going on (End
+talk, on the live screen)."""
 
 import logging
 
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import User
 from core.models import File, Talk
 from core.services.FilesService import ALLOWED_TYPES
 from core.services.GraphsService import get_talk_graphs
-from core.services.TalksService import finish_talk, get_talk
+from core.services.TalksService import TALK_NOT_YOURS, discard_talk, finish_talk, get_talk
 from live.client import LiveClient, LiveError
 
 from ..decorators import role_required
@@ -19,15 +20,30 @@ from ..decorators import role_required
 logger = logging.getLogger(__name__)
 
 
-@require_GET
+@require_http_methods(["GET", "DELETE"])
 @role_required(User.Role.ADMIN)
 def talk(request, talk_id):
     """GET: the talk's graphs, as get_talk_graphs() gives them: {"talk": {"id",
     "number", "started_at", "length"}, "voice_config", "stability_config",
     "speech_score", "stability_score"}, the same keys as the graphs in the
-    session's JSON (web:session). session.js shows it with showTalk(). 404 for a talk that doesn't exist or isn't yours (the
-    same either way)."""
+    session's JSON (web:session). session.js shows it with showTalk().
+
+    DELETE: discard it (the trash button, after the confirm dialog): it stays
+    in the session's list crossed out, with its scores, and no longer counts.
+    200 {"id"}; 409 for a talk that isn't completed or failed yet, or is
+    already discarded. No toast: the page redraws the list instead of
+    reloading (the live screen would lose its connection).
+
+    404 for a talk that doesn't exist or isn't yours (the same either way)."""
     print(f"[web] talk {request.method} talk={talk_id} user={request.user.id}", flush=True)
+    if request.method == "DELETE":
+        try:
+            talk = discard_talk(trainer=request.user, talk_id=talk_id)
+        except ValidationError as error:
+            if error.code == TALK_NOT_YOURS:
+                raise Http404
+            return JsonResponse({"errors": {"__all__": error.messages}}, status=409)
+        return JsonResponse({"id": talk.id})
     try:
         # With its partial voice results in time order.
         talk = get_talk(user=request.user, talk_id=talk_id)

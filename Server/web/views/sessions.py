@@ -173,14 +173,17 @@ def session(request, session_id):
     """GET: the session as JSON, for the page's script (session.js) to draw:
     {"session": {"id", "status", "started_at", "ended_at"}, "talks": [{"id",
     "number", "status", "started_at", "duration" (seconds), "speech",
-    "stability", "url" (its graphs, web:talk), "finish_url" (End talk,
+    "stability", "url" (its graphs, web:talk; DELETE there discards it),
+    "finish_url" (End talk,
     web:talk_finish), "paused_seconds" and "paused_at" (the ended pauses'
     seconds and the start of the one going on, for a talk going on; else 0
     and null)}], and the graphs of its latest
-    talk with a full voice result (a talk still processing has none):
-    "talk", "voice_config", "stability_config", "speech_score",
-    "stability_score", as get_talk_graphs() gives them. The talks are oldest
-    first, without discarded ones. With Accept: application/json that is the
+    talk with a full voice result (a talk still processing has none) that
+    isn't discarded: "talk", "voice_config", "stability_config",
+    "speech_score", "stability_score", as get_talk_graphs() gives them. The
+    talks are oldest first, discarded ones included (status DISCARDED, with
+    their scores: the page crosses them out), numbered 1 to n with them, so
+    a talk keeps its number when an earlier one is discarded. With Accept: application/json that is the
     answer; else the session page, with the same JSON in it (json_script).
     Vary: Accept, so a cache keeps the two apart.
 
@@ -189,8 +192,8 @@ def session(request, session_id):
     print(f"[web] session {request.method} session={session_id} user={request.user.id}", flush=True)
     if request.method == "GET":
         try:
-            # With its talks, oldest first, without discarded ones (see get_session).
-            session = get_session(user=request.user, session_id=session_id)
+            # With its talks, oldest first, discarded ones included (see get_session).
+            session = get_session(user=request.user, session_id=session_id, with_discarded=True)
         except ValidationError:
             # Doesn't exist or isn't yours: the same 404 either way.
             raise Http404
@@ -198,7 +201,7 @@ def session(request, session_id):
         talks, latest = [], None
         for number, row in enumerate(session.talks.all(), start=1):
             result = getattr(row, "full_voice_result", None)
-            if result is not None:
+            if result is not None and row.status != Talk.Status.DISCARDED:
                 latest = row
             # For the talk going on, its pauses (the live screen's talk clock):
             # the seconds of the ended ones, and when the one going on began.
@@ -306,7 +309,8 @@ def session_live(request, session_id):
         return redirect("web:session_live", session_id=session_id)
 
     try:
-        session = get_session(user=request.user, session_id=session_id)
+        # Discarded talks included: "Start talk N" counts them (talks keep their numbers).
+        session = get_session(user=request.user, session_id=session_id, with_discarded=True)
     except ValidationError:
         raise Http404
     if session.status != Session.Status.LIVE:
