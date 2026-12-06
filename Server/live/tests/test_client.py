@@ -1,4 +1,5 @@
 import json
+import tempfile
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -104,6 +105,38 @@ class LiveClientTests(SimpleTestCase):
         path = self.live.stop_recording(self.talk_id)
         self.assertEqual(path, Path("/srv/files") / "recordings" / f"{self.talk_id}.pcm")
         self.assertEqual(self.last()["path"], f"/talks/{self.talk_id}/stop-recording/")
+
+    def test_stop_recording_when_nothing_records_the_talk(self):
+        # 404 not_recording: the live process isn't writing the talk's file (a
+        # restart, or a first End talk whose request failed after it closed
+        # the file), so the file at recordings/<talk id>.pcm, if there, is the
+        # live process's recording and safe to use.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        files = Path(folder.name)
+        self.server.reply = (404, {"code": "not_recording", "detail": "This talk isn't recording."})
+        with override_settings(FILES_DIR=files):
+            with self.subTest("no file left: no recording"):
+                self.assertIsNone(self.live.stop_recording(self.talk_id))
+            with self.subTest("its file left on disk: that file"):
+                (files / "recordings").mkdir()
+                pcm = files / "recordings" / f"{self.talk_id}.pcm"
+                pcm.write_bytes(b"\x01\x00" * 160)
+                self.assertEqual(self.live.stop_recording(self.talk_id), pcm)
+
+    def test_stop_recording_still_raises_for_anything_else(self):
+        # Unreachable or another error: the live process may still be writing
+        # the file, so it's left alone (the caller logs it and goes on).
+        cases = [
+            ("unauthorized", (401, {"code": "unauthorized", "detail": "Missing or wrong X-Live-Token."}), 401),
+            ("not the live process (a proxy's 502)", (502, b"<html>Bad gateway</html>"), None),
+        ]
+        for label, reply, status in cases:
+            with self.subTest(label):
+                self.server.reply = reply
+                with self.assertRaises(LiveError) as caught:
+                    self.live.stop_recording(self.talk_id)
+                self.assertEqual(caught.exception.status, status)
 
     def test_the_live_process_errors(self):
         cases = [

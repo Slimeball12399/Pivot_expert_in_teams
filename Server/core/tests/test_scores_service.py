@@ -5,7 +5,7 @@ from django.test import SimpleTestCase
 
 from core.models import FullVoiceResult, PartialVoiceResult
 from core.services import ScoresService
-from core.services.ScoresService import score_measure, score_result, signed_score
+from core.services.ScoresService import measure_level, pause_rhythm_bands, score_measure, score_result, signed_score
 
 # ScoresService: a measure's score from its bands (100 in good, 50 at the
 # medium edge, a bell curve in between and beyond), and a result's overall
@@ -101,6 +101,53 @@ class ScoreResultTests(SimpleTestCase):
 
     def test_nothing_scored(self):
         self.assertIsNone(score_result(PartialVoiceResult(), sex="men")["voice_score"])
+
+
+class PauseRhythmBandsTests(SimpleTestCase):
+    """The Pause Rhythm bands: the pause bands multiplied, whatever ranges file is configured."""
+
+    def test_the_pause_bands_multiplied_an_open_side_stays_open(self):
+        duration = {"both": {"good": {"low": 0.3, "high": 0.9}, "medium": {"low": 0.15, "high": None}}}
+        frequency = {"both": {"good": {"low": 8, "high": 20}, "medium": {"low": 2, "high": 26}}}
+        bands = pause_rhythm_bands(duration, frequency)["both"]
+        self.assertAlmostEqual(bands["good"]["low"], 2.4)
+        self.assertAlmostEqual(bands["good"]["high"], 18)
+        self.assertAlmostEqual(bands["medium"]["low"], 0.3)
+        self.assertIsNone(bands["medium"]["high"])
+
+    def test_only_the_groups_both_entries_have(self):
+        duration = {"men": {"good": {"low": 1, "high": 2}, "medium": {"low": 0, "high": 3}},
+                    "women": {"good": {"low": 1, "high": 2}, "medium": {"low": 0, "high": 3}}}
+        frequency = {"men": {"good": {"low": 5, "high": 6}, "medium": {"low": 4, "high": 7}}}
+        bands = pause_rhythm_bands(duration, frequency)
+        self.assertIn("men", bands)
+        self.assertNotIn("women", bands)
+        self.assertNotIn("both", bands)
+
+    def test_loaded_with_the_ranges_file(self):
+        self.assertIn("pause_seconds_per_minute", ScoresService.RANGES)
+
+
+@mock.patch.object(ScoresService, "RANGES", RANGES)
+class MeasureLevelTests(SimpleTestCase):
+    """The band a value is in, from the ranges: good, medium or bad."""
+
+    def test_two_sided(self):
+        cases = [(550, "good"), (500, "good"), (450, "medium"), (800, "medium"), (850, "bad"), (100, "bad")]
+        for value, level in cases:
+            with self.subTest(value=value):
+                self.assertEqual(measure_level("mean_f1", value, "men"), level)
+
+    def test_one_sided_and_partial(self):
+        self.assertEqual(measure_level("f0_range_q90_q10", 500), "good")
+        self.assertEqual(measure_level("f0_range_q90_q10", 40), "medium")
+        self.assertEqual(measure_level("f0_range_q90_q10", 40, partial=True), "good")
+        self.assertEqual(measure_level("mean_pause_duration", 1.5), "bad")
+
+    def test_what_cant_be_scored(self):
+        self.assertIsNone(measure_level("mean_f1", None, "men"))
+        self.assertIsNone(measure_level("mean_f1", 550))  # bands per sex, no sex
+        self.assertIsNone(measure_level("mean_f2", 1500, "men"))  # no bands
 
 
 @mock.patch.object(ScoresService, "RANGES", RANGES)

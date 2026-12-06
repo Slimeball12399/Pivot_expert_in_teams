@@ -6,6 +6,7 @@ from django.utils import timezone
 from accounts.tests.utils import make_speaker, make_trainer
 from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
 from core.services.GraphsService import USUAL_RANGE, get_talk_graphs
+from core.services.ScoresService import SPEAKER_SEX, measure_level, score_measure
 from core.services.TalksService import get_talk
 
 # get_talk_graphs(): a talk's graph config and its metadata. The session page
@@ -71,6 +72,25 @@ class GetTalkGraphsTests(TestCase):
         talk = self.make_talk(50, 120, score=60,
                               windows=[(0, 70.0), (5, 50.0), (10, 45.0), (15, 100.0), (20, 10.0)])
         self.assertEqual(self.graphs(talk)["voice_config"]["markers"], [[40.0, 45.0], [50.0, 10.0]])
+
+    def test_the_four_voice_tiles(self):
+        talk = self.make_talk(50, 120)
+        FullVoiceResult.objects.create(talk=talk, voice_score=70, f0_range_q90_q10=60, spl_dbfs=-20,
+                                       mean_pause_duration=0.6, pause_frequency=12, mean_speaking_rate=4.5)
+        tiles = self.graphs(talk)["voice_tiles"]
+        self.assertEqual([tile["key"] for tile in tiles], ["pitch_range", "loudness", "pause_rhythm", "pace"])
+        with self.subTest("the measured values; pause rhythm: 0.6 s x 12 a minute"):
+            self.assertEqual([tile["value"] for tile in tiles], [60.0, -20.0, 7.2, 4.5])
+            self.assertEqual([tile["unit"] for tile in tiles], ["Hz", "dB", "s/min", "syl/s"])
+        measures = ["f0_range_q90_q10", "spl_dbfs", "pause_seconds_per_minute", "mean_speaking_rate"]
+        for tile, measure in zip(tiles, measures):
+            with self.subTest(f"{tile['key']}: its score and band from the ranges file"):
+                self.assertEqual(tile["score"], round(score_measure(measure, tile["value"], SPEAKER_SEX)))
+                self.assertEqual(tile["level"], measure_level(measure, tile["value"], SPEAKER_SEX))
+
+    def test_no_full_result_no_tile_values(self):
+        tiles = self.graphs(self.make_talk(50, 90))["voice_tiles"]
+        self.assertEqual([(tile["value"], tile["score"], tile["level"]) for tile in tiles], [(None, None, None)] * 4)
 
     def test_a_pause_breaks_the_line(self):
         # Windows ending at 30 and 35 s, a pause from 40 to 50 s, one ending at 80 s after it.

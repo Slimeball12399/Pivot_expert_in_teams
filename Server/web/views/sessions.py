@@ -411,7 +411,9 @@ def session_finish(request, session_id):
         try:
             recording = client.stop_recording(talk_id)
         except LiveError as error:
-            # 404 not_recording: nothing was recording it (a live restart).
+            # Unreachable or another error: finished without the live process's file
+            # (left alone, it may still be written). A talk it isn't recording isn't an
+            # error: the client then returns the file left on disk, or None.
             if error.status != 404:
                 logger.warning("Stopping the recording of talk %s failed: %s (%s)",
                                talk_id, error.detail, error.code)

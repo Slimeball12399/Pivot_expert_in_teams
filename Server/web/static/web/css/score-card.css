@@ -37,8 +37,9 @@
 }
 
 /* Data boxes next to the score ring (Sway Area etc.): small tiles like the
-   design. "good" and "bad" tint them with a light green or light red, mixed
-   from --green and --red over the card colour (dark tints in dark mode). */
+   design. "good", "medium" and "bad" tint them with a light green, yellow or
+   red, mixed from --green, --yellow and --red over the card colour (dark tints
+   in dark mode). */
 .data {
     padding: 0.5rem;
     border-radius: 8px;
@@ -46,6 +47,10 @@
 
 .data.good {
     background: color-mix(in srgb, var(--green) 16%, var(--background-raised));
+}
+
+.data.medium {
+    background: color-mix(in srgb, var(--yellow) 18%, var(--background-raised));
 }
 
 .data.bad {

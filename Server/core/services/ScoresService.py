@@ -35,6 +35,35 @@ RANGES_FILE = Path(settings.VOICE_RANGES_FILE)
 RANGES = {key: entry for key, entry in json.loads(RANGES_FILE.read_text(encoding="utf-8")).items()
           if not key.startswith("_")}
 
+
+
+def pause_rhythm_bands(duration: dict, frequency: dict) -> dict:
+    """The ranges entry of pause rhythm, the seconds of each minute spent
+    pausing (the Pause Rhythm tile, GraphsService): mean pause duration times
+    pauses per minute, so the two entries' bands multiplied, low with low and
+    high with high, an open side (null) staying open; for each group both
+    entries have (both, men, women)."""
+    rhythm = {"label": "Pause time per minute", "unit": "s/min"}
+    for group in ("both", "men", "women"):
+        if group in duration and group in frequency:
+            rhythm[group] = {}
+            for level in ("good", "medium"):
+                rhythm[group][level] = {}
+                for side in ("low", "high"):
+                    a, b = duration[group][level][side], frequency[group][level][side]
+                    rhythm[group][level][side] = None if a is None or b is None else a * b
+    return rhythm
+
+
+# Not a field of the results, so not part of the voice score. A
+# "pause_seconds_per_minute" entry in the file takes the calculated one's place.
+if "pause_seconds_per_minute" not in RANGES and "mean_pause_duration" in RANGES and "pause_frequency" in RANGES:
+    RANGES["pause_seconds_per_minute"] = pause_rhythm_bands(RANGES["mean_pause_duration"], RANGES["pause_frequency"])
+
+# The bands every speaker is scored with (the ranges file: "men" or "women"),
+# until the speaker's sex is stored and used instead (core/tasks.py, GraphsService).
+SPEAKER_SEX = "men"
+
 # The score at the edge of the medium band.
 MEDIUM_EDGE_SCORE = 50
 # How many standard deviations the medium edge is from the good band, so that
@@ -79,6 +108,25 @@ def score_result(result, sex: str | None = None) -> dict:
                 for key in RANGES if hasattr(result, key)}
     scored = [score for score in measures.values() if score is not None]
     return {"measures": measures, "voice_score": sum(scored) / len(scored) if scored else None}
+
+
+def measure_level(key: str, value: float | None, sex: str | None = None, partial: bool = False) -> str | None:
+    """Which of the measure's bands the value is in: "good" (inside good),
+    "medium" (inside medium, outside good) or "bad" (outside both), straight
+    from the ranges file; None when it can't be scored (as score_measure)."""
+    entry = RANGES.get(key)
+    if entry is None or value is None:
+        return None
+    bands = entry.get("partial", entry) if partial else entry
+    band = bands.get("both") or (bands.get(sex) if sex else None)
+    if band is None:
+        return None
+    good, medium = band["good"], band["medium"]
+    if (good["low"] is None or value >= good["low"]) and (good["high"] is None or value <= good["high"]):
+        return "good"
+    if (medium["low"] is None or value >= medium["low"]) and (medium["high"] is None or value <= medium["high"]):
+        return "medium"
+    return "bad"
 
 
 def signed_score(key: str, value: float | None, sex: str | None = None, partial: bool = False) -> float | None:

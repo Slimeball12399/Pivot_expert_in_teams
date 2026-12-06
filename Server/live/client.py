@@ -7,7 +7,7 @@ the live process itself never imports it.
   offer = client.offer(session.id, user.id, Connection.Kind.TRAINER_AUDIO)  # for the browser
   client.answer(session.id, user.id, Connection.Kind.TRAINER_AUDIO, answer_sdp)
   client.close_session(session.id)                        # -> True if there were connections
-  path = client.stop_recording(talk.id)                   # -> the PCM under FILES_DIR
+  path = client.stop_recording(talk.id)                   # -> the PCM under FILES_DIR, or None
 
 The caller has already checked who the user is and that they may do it; the
 live process trusts the token, not the user. The browser's side of the
@@ -35,6 +35,9 @@ from live.turn import BROWSER_TTL_SECONDS, turn_credentials
 
 # The code of a LiveError when there is no answer from the live process's API.
 LIVE_UNAVAILABLE = "live_unavailable"
+# The live process's answer for a talk it isn't recording (live/views.py's
+# NOT_RECORDING; not imported, so Django never loads the live process's services).
+NOT_RECORDING = "not_recording"
 
 
 class LiveError(Exception):
@@ -101,11 +104,24 @@ class LiveClient:
         when there are none. Returns whether there were."""
         return self.post(f"/sessions/{session_id}/close/")["closed"]
 
-    def stop_recording(self, talk_id: uuid.UUID) -> Path:
+    def stop_recording(self, talk_id: uuid.UUID) -> Path | None:
         """Stops the talk's recording (finished or discarded) and returns
         where its PCM is: under this process's FILES_DIR (the live process
-        sends it relative to the shared folder). Error: not_recording (404)."""
-        data = self.post(f"/talks/{talk_id}/stop-recording/")
+        sends it relative to the shared folder).
+
+        When the live process says it isn't recording that talk (404
+        not_recording: it restarted, or a first End talk failed after it had
+        closed the file), nothing writes the talk's file any more, so the
+        file left at recordings/<talk id>.pcm is returned if it is there,
+        else None. Anything else raises LiveError: unreachable, the live
+        process may still be writing the file, so it's left alone."""
+        try:
+            data = self.post(f"/talks/{talk_id}/stop-recording/")
+        except LiveError as error:
+            if error.status != 404 or error.code != NOT_RECORDING:
+                raise
+            left = settings.FILES_DIR / "recordings" / f"{talk_id}.pcm"
+            return left if left.is_file() else None
         return settings.FILES_DIR / data["path"]
 
     def post(self, path: str, body: dict | None = None) -> dict | None:

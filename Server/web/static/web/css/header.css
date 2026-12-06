@@ -336,6 +336,36 @@
     --status-text: var(--success-text);
 }
 
+/* The microphone level on the live screen (live.js): three bars that jump with
+   the mic's volume (--level, 0 to 1, set many times a second). "off": grey and
+   flat, while the audio isn't reaching the server. */
+.mic-level {
+    flex: none;
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+    color: var(--green);
+}
+
+.mic-level[hidden] {
+    display: none;
+}
+
+.mic-level-bar {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+    transform: scaleY(var(--level, 0.15));
+    transform-origin: bottom;
+    transition: transform 80ms linear;
+}
+
+.mic-level[data-state="off"] {
+    color: var(--text-muted);
+}
+
 .session-header-actions {
     display: flex;
     flex-wrap: wrap;

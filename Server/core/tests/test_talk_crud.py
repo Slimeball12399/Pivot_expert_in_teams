@@ -269,6 +269,40 @@ class FinishTalkTests(TalkServiceTestCase):
         self.assertTrue(pcm.exists())
 
     @override_settings(STORAGES=IN_MEMORY_STORAGES)
+    def test_an_empty_pcm_counts_as_no_recording(self):
+        # Paused or ended before any audio came: a 0-byte file. Never stored
+        # (an empty WAV would only fail the analysis), always deleted.
+        with self.subTest("alone: no audio, no analysis, the file deleted"):
+            pcm = self.pcm_file(seconds=0)
+            talk = self.talk_of(seconds=3)
+            with mock.patch("core.services.TalksService.analyse_talk") as task, \
+                    self.captureOnCommitCallbacks(execute=True):
+                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, recording=pcm)
+            talk.refresh_from_db()
+            self.assertIsNone(talk.audio)
+            task.enqueue.assert_not_called()
+            self.assertFalse(pcm.exists())
+        with self.subTest("with an intact browser recording: the browser's, the file deleted"):
+            pcm = self.pcm_file(seconds=0)
+            talk = self.talk_of(seconds=3)
+            with self.captureOnCommitCallbacks(execute=True):
+                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=self.wav_upload(seconds=3),
+                            recording=pcm)
+            talk.refresh_from_db()
+            self.assertEqual(talk.audio.content_type, "audio/wav")
+            self.assertFalse(pcm.exists())
+        with self.subTest("with a broken browser recording: the browser's (the only copy), the file deleted"):
+            pcm = self.pcm_file(seconds=0)
+            talk = self.talk_of(seconds=3)
+            audio = SimpleUploadedFile("talk.webm", b"not webm", content_type="audio/webm")
+            with self.assertLogs("core.services.TalksService", "WARNING"), \
+                    self.captureOnCommitCallbacks(execute=True):
+                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=audio, recording=pcm)
+            talk.refresh_from_db()
+            self.assertEqual(talk.audio.content_type, "audio/webm")
+            self.assertFalse(pcm.exists())
+
+    @override_settings(STORAGES=IN_MEMORY_STORAGES)
     def test_the_browsers_recording_wins_and_nothing_means_no_audio(self):
         with self.subTest("a broken browser file and no PCM: the browser's, the only copy"):
             talk = self.make_talk()

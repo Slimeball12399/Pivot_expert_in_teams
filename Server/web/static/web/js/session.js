@@ -4,9 +4,11 @@
 //   {"session": {"id", "status", "started_at", "ended_at"},
 //    "talks": [{"id", "number", "status", "started_at", "duration" (seconds or
 //               null), "speech", "stability" (0 to 100 or null), "url"}],
-//    "talk", "voice_config", "stability_config", "speech_score", "stability_score"}
-// the last five are the graphs of the talk shown (get_talk_graphs), the same
-// as one talk's JSON (web:talk).
+//    "talk", "voice_config", "stability_config", "speech_score", "stability_score",
+//    "voice_tiles"}
+// the last six are the graphs of the talk shown (get_talk_graphs), the same
+// as one talk's JSON (web:talk); voice_tiles fill the four tiles next to the
+// Speech ring.
 //
 // On load it reads it from <script id="session-data"> if the page has it (the
 // session page); without it (the live screen) it waits for refresh(). Then:
@@ -62,6 +64,20 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("stability-chart").timeline.setConfig(graphs.stability_config);
         document.getElementById("voice-score").scoreRing.setValue(graphs.speech_score || 0);
         document.getElementById("stability-score").scoreRing.setValue(graphs.stability_score || 0);
+        // The four voice tiles: the measured value with its unit, coloured by the
+        // ranges file's band it is in (good green, medium yellow, bad red; no
+        // colour without bands for it). A dash without a result.
+        (graphs.voice_tiles || []).forEach(function (tile) {
+            var box = content.querySelector('[data-voice-tile="' + tile.key + '"]');
+            if (!box) {
+                return;
+            }
+            box.querySelector("h3").textContent = tile.value === null ? "\u2013" : String(tile.value);
+            box.querySelector("span").textContent = tile.value === null ? "" : tile.unit;
+            ["good", "medium", "bad"].forEach(function (level) {
+                box.classList.toggle(level, tile.level === level);
+            });
+        });
         slider.max = graphs.voice_config.x.max;
         slider.value = 0;
         updateTime();

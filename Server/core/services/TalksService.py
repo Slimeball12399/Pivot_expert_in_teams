@@ -127,7 +127,9 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
     once its audio is safely stored: after the commit, whichever of the two
     was stored. With audio stored, the analysis is enqueued after the commit
     too (core/tasks.py, the analysis queue). Without a `recording` (the live process didn't confirm it
-    closed the file) nothing is deleted.
+    closed the file) nothing is deleted. An empty PCM (0 bytes: paused or
+    ended before any audio came) counts as no recording: never stored, only
+    deleted after the commit.
 
     The caller checks the browser's file type (FilesService.ALLOWED_TYPES)
     before anything changes; a file that doesn't fit raises unsupported_type
@@ -142,6 +144,12 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
     # First: the duration the browser's recording is checked against.
     talk.close(Talk.Status.PROCESSING, timezone.now())
     pcm = recording if recording is not None and recording.exists() else None
+    # Paused or ended before any audio came: 0 bytes is no recording. An empty
+    # WAV would only fail the analysis, so it's just deleted after the commit.
+    empty_pcm = None
+    if pcm is not None and pcm.stat().st_size == 0:
+        empty_pcm, pcm = pcm, None
+        transaction.on_commit(lambda: empty_pcm.unlink(missing_ok=True), robust=True)
 
     # Is the browser's file intact? Decoded all the way, its length added up
     # from the audio frames (MediaRecorder's WebM carries no duration).

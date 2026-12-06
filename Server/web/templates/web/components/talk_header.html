@@ -26,6 +26,10 @@ POST web:session_finish. Styles in web/css/header.css.
         </span>
     </div>
     <span class="session-header-status session-header-status-recording" data-talk-status>Recording</span>
+    {# The microphone level (live screen only: live.js shows it): three bars that jump with the mic's volume, grey and flat while the audio isn't reaching the server. #}
+    <span class="mic-level" data-mic-level data-state="off" hidden title="Microphone level">
+        <span class="mic-level-bar"></span><span class="mic-level-bar"></span><span class="mic-level-bar"></span>
+    </span>
     <span class="talk-header-clock" data-talk-clock>0:00</span>
     <div class="session-header-actions">
         <button type="button" class="button button-quiet" id="talk-pause">

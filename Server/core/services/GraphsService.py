@@ -6,11 +6,23 @@ The caller has already checked the user may see the talk (get_talk).
 """
 
 from core.models import Talk
+from core.services.ScoresService import SPEAKER_SEX, measure_level, score_measure
 
 # The band on the 0 to 100 graph scale: a window score of 50 or more is good
 # or medium (ScoresService: 50 at the medium edge), under 50 bad. Until each
 # speaker has their own range from earlier talks.
 USUAL_RANGE = {"low": 50, "high": 100}
+
+# The four tiles next to the Speech ring (session_content.html), from the
+# talk's full voice result: (key, label, measure in the ranges file, unit).
+# pause_seconds_per_minute isn't a field: mean pause duration times pauses
+# per minute, the seconds of each minute spent pausing.
+VOICE_TILES = [
+    ("pitch_range", "Pitch Range", "f0_range_q90_q10", "Hz"),
+    ("loudness", "Loudness", "spl_dbfs", "dB"),
+    ("pause_rhythm", "Pause Rhythm", "pause_seconds_per_minute", "s/min"),
+    ("pace", "Pace", "mean_speaking_rate", "syl/s"),
+]
 
 
 def get_talk_graphs(talk: Talk | None) -> dict:
@@ -32,13 +44,18 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     - `stability_config`: empty for now, on the same time axis (the session
       page's talk slider takes its length from it)
     - `speech_score`: the talk's overall voice score, 0 to 100, rounded
+    - `voice_tiles`: the four tiles (VOICE_TILES), each {"key", "label",
+      "unit", "value" (the measured value, 1 decimal), "score" (its score,
+      0 to 100, rounded), "level" ("good", "medium" or "bad": the band of the
+      ranges file the value is in)}; value, score and level None without a
+      full voice result (or a measure it lacks, or no bands for it)
     - `stability_score`: None until there is stability data
 
     The time axis is the talk's real length (recorded time plus its pauses),
     shown one minute at a time (window 60 s, ticks every 10 s): the chart
     moves on to the next minute when the playhead crosses into it.
     """
-    meta, points, length, speech_score = None, [], 60, None
+    meta, points, length, speech_score, result = None, [], 60, None, None
     if talk is not None:
         points = [
             [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
@@ -63,6 +80,22 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         }
     x = {"min": 0, "max": length, "interval": 10, "window": 60}
 
+    tiles = []
+    for key, label, measure, unit in VOICE_TILES:
+        value = None
+        if result is not None and measure == "pause_seconds_per_minute":
+            if result.mean_pause_duration is not None and result.pause_frequency is not None:
+                value = result.mean_pause_duration * result.pause_frequency
+        elif result is not None:
+            value = getattr(result, measure)
+        score = score_measure(measure, value, SPEAKER_SEX)
+        tiles.append({
+            "key": key, "label": label, "unit": unit,
+            "value": round(value, 1) if value is not None else None,
+            "score": round(score) if score is not None else None,
+            "level": measure_level(measure, value, SPEAKER_SEX),
+        })
+
     return {
         "talk": meta,
         "voice_config": {
@@ -77,5 +110,6 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         },
         "stability_config": {"measure": "stability", "x": x, "points": [], "time": 0},
         "speech_score": round(speech_score) if speech_score is not None else None,
+        "voice_tiles": tiles,
         "stability_score": None,
     }

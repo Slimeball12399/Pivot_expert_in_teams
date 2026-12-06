@@ -28,6 +28,8 @@ GOOD_OUTPUT = {
     "pauseCount": 6, "RMSmean": 0.1,
 }
 AUDIO_SECONDS = 30
+# The mock extractor next to Server/ (the default VOICE_ANALYSIS_SCRIPT).
+MOCK_TOOL = Path(settings.BASE_DIR) / ".." / "VoiceMock" / "FeatureExtractor.py"
 
 # Fake tools: ProcessSingleFile(path, log_name, setup) like the real one, run
 # as a program (MAIN, appended to each) the way the server runs them.
@@ -194,10 +196,12 @@ class VoiceAnalysisTests(SimpleTestCase):
             with self.subTest(label):
                 self.assertFails(expected, self.analysis(tool).get_long_analysis, audio, self.talk)
 
-    @skipUnless(Path(settings.VOICE_ANALYSIS_SCRIPT).is_file(), "the voice analysis tool isn't there")
-    def test_the_configured_tool(self):
-        """The tool from settings (the mock for now), end to end."""
-        result = VoiceAnalysis().get_long_analysis(self.audio, self.talk)
+    @skipUnless(MOCK_TOOL.is_file(), "the mock voice analysis tool isn't there")
+    def test_the_mock_tool(self):
+        """The mock (VoiceMock/FeatureExtractor.py) end to end, run like the real
+        extractor. Not the tool from settings: the real one may reject this
+        synthetic tone, which says nothing about the server."""
+        result = VoiceAnalysis(script=MOCK_TOOL, python=sys.executable).get_long_analysis(self.audio, self.talk)
         for field in ("mean_f0", "f0_range_q90_q10", "mean_speaking_rate", "pause_frequency", "spl_dbfs"):
             with self.subTest(field):
                 self.assertTrue(math.isfinite(getattr(result, field)))

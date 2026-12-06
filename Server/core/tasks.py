@@ -14,11 +14,7 @@ from django.tasks import task
 
 from core.models import Talk
 from core.services.AnalysisService import analyse_talk as run_analysis
-from core.services.ScoresService import score_result
-
-# The bands every speaker is scored with (core/voice_ranges.json: "men" or
-# "women"), until the speaker's sex is stored and used instead.
-SPEAKER_SEX = "men"
+from core.services.ScoresService import SPEAKER_SEX, score_result
 
 
 @task(queue_name="analysis")

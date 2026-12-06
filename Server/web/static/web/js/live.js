@@ -65,6 +65,11 @@
 // request, with the talk's upload, goes on behind it. Success reloads the page
 // (the finished session); a failure shows its error and the real state again.
 //
+// The microphone level in both headers ([data-mic-level]): three bars that
+// jump with the mic's volume, read from the mic stream (the same audio the
+// live process gets) with a Web Audio analyser. Grey and flat while the audio
+// isn't reaching the server: not connected, the talk paused, or finishing.
+//
 // The status line says where it is: connecting, connected, reconnecting, or
 // a stop. A connection that fails or
 // drops, or a step that fails, starts over from 2 after a wait that grows
@@ -125,6 +130,8 @@ document.addEventListener("DOMContentLoaded", function () {
     var nextCommand = 1;
     var waiting = {};   // command id -> its callback, until the reply comes
     var finishing = false;  // Finish session confirmed, its request still going
+    var micLevels = document.querySelectorAll("[data-mic-level]");
+    var micAudio = null;    // the Web Audio context the mic level is read with
     var ending = false;     // End talk clicked, its request still going: the talk clock stays stopped
     var sessionStatus = sessionHeader.querySelector(".session-header-status");
     var sessionActions = sessionHeader.querySelector(".session-header-actions");
@@ -673,6 +680,52 @@ document.addEventListener("DOMContentLoaded", function () {
         };
     });
 
+    // The mic level: its loudness (RMS) many times a second, on a log scale so
+    // quiet speech shows too, as the height of the three bars, each a little
+    // different so they jump rather than move together. Flat and grey ("off")
+    // while the audio doesn't reach the server.
+    function startMicLevel() {
+        var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass || !micLevels.length) {
+            return;
+        }
+        micAudio = new AudioContextClass();
+        var analyser = micAudio.createAnalyser();
+        analyser.fftSize = 512;
+        micAudio.createMediaStreamSource(stream).connect(analyser);
+        var samples = new Float32Array(analyser.fftSize);
+        // Browsers may start it suspended until the page is used: resume on the first click too.
+        micAudio.resume().catch(function () {});
+        document.addEventListener("click", function () {
+            micAudio.resume().catch(function () {});
+        }, {once: true});
+        micLevels.forEach(function (element) {
+            element.hidden = false;
+        });
+
+        function draw() {
+            analyser.getFloatTimeDomainData(samples);
+            var sum = 0;
+            for (var i = 0; i < samples.length; i++) {
+                sum += samples[i] * samples[i];
+            }
+            var rms = Math.sqrt(sum / samples.length);
+            var on = live.state === "connected" && !finishing
+                && !(openTalk && openTalk.status === "PAUSED");
+            // -60 dB (silence) to -10 dB (loud speech) as 0 to 1.
+            var level = Math.min(1, Math.max(0, (20 * Math.log10(rms + 1e-6) + 60) / 50));
+            micLevels.forEach(function (element) {
+                element.dataset.state = on ? "on" : "off";
+                element.querySelectorAll(".mic-level-bar").forEach(function (bar, index) {
+                    var height = on ? Math.max(0.15, level * [0.7, 1, 0.85][index] * (0.85 + Math.random() * 0.3)) : 0.15;
+                    bar.style.setProperty("--level", Math.min(1, height));
+                });
+            });
+            requestAnimationFrame(draw);
+        }
+        draw();
+    }
+
     setState("connecting", "Connecting…");
     navigator.mediaDevices.getUserMedia({
         audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false},
@@ -680,6 +733,7 @@ document.addEventListener("DOMContentLoaded", function () {
     })
         .then(function (mic) {
             stream = mic;
+            startMicLevel();
             connect();
         })
         .catch(function (error) {
@@ -695,6 +749,9 @@ document.addEventListener("DOMContentLoaded", function () {
             stream.getTracks().forEach(function (track) {
                 track.stop();
             });
+        }
+        if (micAudio) {
+            micAudio.close();
         }
     });
 });
