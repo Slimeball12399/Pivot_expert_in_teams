@@ -36,6 +36,13 @@ DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() == 'true'
 ALLOWED_HOSTS = [h for h in os.environ.get(
     'DJANGO_ALLOWED_HOSTS', '').split(',') if h]
 
+# Behind NGINX, which ends HTTPS and passes the scheme on in X-Forwarded-Proto
+# (uni.conf: proxy_set_header X-Forwarded-Proto $scheme), so Django knows the
+# request was HTTPS: the CSRF origin check, redirects and absolute links.
+# Safe because only NGINX reaches the server (127.0.0.1:8000) and it always
+# sets this header. Locally, without NGINX, the header is never there.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 AUTH_USER_MODEL = "accounts.User"
 
 # Application definition
