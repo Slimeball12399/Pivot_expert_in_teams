@@ -62,8 +62,46 @@ INSTALLED_APPS = [
 
     'core',
     'web',
-    'api'
+    'api',
+    # The live process (python manage.py run_live): WebRTC connections. Needs aiortc.
+    'live',
+    # The background tasks' queue, in the database (python manage.py ox_worker runs them).
+    'django_ox',
 ]
+
+# Background tasks (Django's Tasks framework): enqueued in the database by
+# django-ox, run by its worker, python manage.py ox_worker (the "worker"
+# service in docker-compose.yml). Queues: core/tasks.py. A task that fails is
+# tried again, TASK_MAX_ATTEMPTS times in all, waiting BACKOFF_INITIAL seconds
+# and doubling up to BACKOFF_MAX; then it is FAILED. A worker that dies
+# mid-task loses its lease after LOCK_TIMEOUT, and the task goes back to the
+# queue (counting as an attempt). LOCK_TIMEOUT is longer than an analysis may
+# take (ANALYSIS_TIMEOUT_SECONDS, 5 minutes by default).
+TASK_MAX_ATTEMPTS = 3
+TASKS = {
+    "default": {
+        "BACKEND": "django_ox.backend.OxBackend",
+        "QUEUES": ["default", "analysis"],
+        "OPTIONS": {
+            "MAX_ATTEMPTS": TASK_MAX_ATTEMPTS,
+            "BACKOFF_INITIAL": 30,
+            "BACKOFF_MAX": 600,
+            "LOCK_TIMEOUT": 900,
+        },
+    },
+}
+
+# Logs: the app's own INFO lines (e.g. an analysis's results, core/tasks.py)
+# in the console of the process that writes them; Django's own stay as they are.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "core": {"handlers": ["console"], "level": "INFO"},
+        "live": {"handlers": ["console"], "level": "INFO"},
+    },
+}
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -179,6 +217,109 @@ USE_TZ = True
 STATIC_URL = 'static/'
 # collectstatic target; mounted to /opt/uni/static on the VPS so NGINX can serve it
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+
+# File storage
+# https://docs.djangoproject.com/en/6.1/ref/settings/#storages
+# Every stored file (talk audio, later exports) goes through the "files"
+# storage, an S3-compatible object store (MinIO in docker-compose);
+# core.models.File keeps the metadata and the key. Code only uses
+# django.core.files.storage.storages["files"], so another backend (e.g. a
+# local folder with FileSystemStorage) is only a settings change here.
+# "default" and "staticfiles" are Django's own defaults, repeated because
+# defining STORAGES replaces all of them.
+
+if not os.environ.get("S3_BUCKET", "").strip():
+    raise ImproperlyConfigured("File storage needs S3_BUCKET in .env.")
+
+FILES_STORAGE = {
+    "BACKEND": "storages.backends.s3.S3Storage",
+    "OPTIONS": {
+        "bucket_name": os.environ["S3_BUCKET"].strip(),
+        "endpoint_url": os.environ.get("S3_ENDPOINT", "http://localhost:9090"),
+        # Falls back to the MinIO root login; use a dedicated app user outside development.
+        "access_key": os.environ.get("S3_ACCESS_KEY") or os.environ.get("MINIO_USER"),
+        "secret_key": os.environ.get("S3_SECRET_KEY") or os.environ.get("MINIO_PASSWORD"),
+        "region_name": os.environ.get("S3_REGION", "us-east-1"),  # MinIO accepts any; used for signing
+        "signature_version": "s3v4",
+        "addressing_style": "path",  # MinIO serves http://host/bucket/key
+        "default_acl": None,  # objects stay private
+        "file_overwrite": False,  # keys are UUIDs, so a clash is a bug, not an overwrite
+        "querystring_auth": True,  # url() returns signed, expiring links
+        "querystring_expire": 3600,  # seconds
+    },
+}
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "files": FILES_STORAGE,
+}
+
+
+# Voice analysis
+# The tool core.services.VoiceAnalysis runs (the mock for now, the real
+# extractor later): ANALYSIS_HOST_DIR, its folder (relative to Server/, or
+# absolute), and VOICE_ANALYSIS_SCRIPT_NAME, its .py file in it. The Python
+# that runs it isn't in .env: docker-compose.yml sets it to the tool's own env
+# (entrypoint.sh) and the folder to its mount, /analysis.
+# Empty: the mock next to Server, and this Python.
+
+VOICE_ANALYSIS_SCRIPT = str(
+    BASE_DIR
+    / (os.environ.get("ANALYSIS_HOST_DIR", "").strip() or "../VoiceMock")
+    / (os.environ.get("VOICE_ANALYSIS_SCRIPT_NAME", "").strip() or "FeatureExtractor.py"))
+VOICE_ANALYSIS_PYTHON = os.environ.get("VOICE_ANALYSIS_PYTHON", "").strip() or sys.executable
+# Seconds the tool may take on a finished talk (the worker's analysis,
+# core/services/AnalysisService.py) before it is stopped and the talk FAILED.
+# Default 5 minutes.
+ANALYSIS_TIMEOUT_SECONDS = int(os.environ.get("ANALYSIS_TIMEOUT_SECONDS", "").strip() or 300)
+# The bands the voice scores are calculated from (core/services/ScoresService.py):
+# a JSON file shaped like core/voice_ranges.json. Relative to Server/, or an
+# absolute path. Empty: core/voice_ranges.json. Read once when a process starts.
+VOICE_RANGES_FILE = str(BASE_DIR / (
+    os.environ.get("VOICE_RANGES_FILE", "").strip() or "core/voice_ranges.json"))
+
+
+# Live (WebRTC)
+# STUN/TURN servers the live process and the browser use, comma-separated in
+# .env, e.g. "turn:203.0.113.7:3478". Empty (the default): none, which is fine
+# while the live process has a public address (the VPS) or runs on localhost.
+
+RTC_ICE_SERVERS = [url.strip() for url in os.environ.get("RTC_ICE_SERVERS", "").split(",")
+                   if url.strip()]
+# Signs the short-lived TURN credentials (live/turn.py); the coturn service has
+# the same secret. Empty: no credentials, so no TURN.
+TURN_SECRET = os.environ.get("TURN_SECRET", "").strip()
+# Only relayed connections, through the TURN server in RTC_ICE_SERVERS: on the
+# VPS, where the live process stays inside Docker's network and coturn is the
+# only way in from the internet. False (default): direct, as on localhost.
+RTC_RELAY_ONLY = os.environ.get("RTC_RELAY_ONLY", "False").lower() == "true"
+
+# Working files the web and live processes share (talk recordings while a talk
+# runs, later more). In Docker it is the "files" folder next to manage.py,
+# mounted from FILES_HOST_DIR on the host (docker-compose.yml); outside Docker
+# the same folder. FILES_DIR in .env points somewhere else.
+FILES_DIR = Path(os.environ.get("FILES_DIR", "").strip() or BASE_DIR / "files")
+
+# The live process's internal API (live/views.py, served by pivot/live_asgi.py):
+# where run_live listens, where Django reaches it, and the secret every request
+# carries. Localhost by default: both processes on the same machine, nothing
+# outside can reach it. In Docker, server reaches it as http://live:8100
+# (docker-compose.yml). The token is required to start the live process.
+LIVE_INTERNAL_HOST = os.environ.get("LIVE_INTERNAL_HOST", "").strip() or "127.0.0.1"
+LIVE_INTERNAL_PORT = int(os.environ.get("LIVE_INTERNAL_PORT", "").strip() or 8100)
+LIVE_INTERNAL_URL = (os.environ.get("LIVE_INTERNAL_URL", "").strip()
+                     or f"http://{LIVE_INTERNAL_HOST}:{LIVE_INTERNAL_PORT}")
+LIVE_INTERNAL_TOKEN = os.environ.get("LIVE_INTERNAL_TOKEN", "").strip()
+# Seconds a trainer whose connection dropped has to reconnect before the live
+# process finishes the session (and its open talk fails). Default 10 minutes.
+LIVE_RECONNECT_SECONDS = int(os.environ.get("LIVE_RECONNECT_SECONDS", "").strip() or 600)
+# The live voice windows (live/Services/FeedbackService.py): one every this
+# many seconds of a talk's clock (from its start or last resume), from the
+# minimum on: 10, 15, 20 s ... The ended talks' results are checked as often.
+LIVE_FEEDBACK_SECONDS = float(os.environ.get("LIVE_FEEDBACK_SECONDS", "").strip() or 5)
+LIVE_FEEDBACK_MIN_SECONDS = float(os.environ.get("LIVE_FEEDBACK_MIN_SECONDS", "").strip() or 10)
 
 
 # Email

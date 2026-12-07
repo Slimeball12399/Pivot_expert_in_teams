@@ -1,0 +1,33 @@
+{% extends "web/base.html" %}
+{% load static %}
+
+{% block title %}Session · Pivot{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<link rel="stylesheet" href="{% static 'web/css/timeline-chart.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/score-ring.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/score-card.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">{# the icon buttons #}
+<link rel="stylesheet" href="{% static 'web/css/session.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/dialog.css' %}">
+{% endblock %}
+
+{# The session's own app bar in place of the site header. #}
+{% block header %}
+{% include "web/components/session_header.html" with session=session %}
+{% endblock %}
+
+{% block content %}
+{% include "web/content/session_content.html" %}
+{# Finish session in the header (a live session). #}
+{% include "web/components/confirm_dialog.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'web/js/session-header.js' %}"></script>
+<script src="{% static 'web/js/confirm-dialog.js' %}"></script>
+{# session_content.html brings session.js. #}
+<script src="{% static 'web/js/timeline-chart.js' %}"></script>
+<script src="{% static 'web/js/score-ring.js' %}"></script>
+{% endblock %}
