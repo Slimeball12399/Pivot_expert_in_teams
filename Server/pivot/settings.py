@@ -259,12 +259,16 @@ STORAGES = {
 
 # Voice analysis
 # The tool core.services.VoiceAnalysis runs (the mock for now, the real
-# extractor later), and the Python that runs it, e.g. a separate venv when the
-# tool has its own packages. A relative script path is relative to Server/.
+# extractor later): ANALYSIS_HOST_DIR, its folder (relative to Server/, or
+# absolute), and VOICE_ANALYSIS_SCRIPT_NAME, its .py file in it. The Python
+# that runs it isn't in .env: docker-compose.yml sets it to the tool's own env
+# (entrypoint.sh) and the folder to its mount, /analysis.
 # Empty: the mock next to Server, and this Python.
 
-VOICE_ANALYSIS_SCRIPT = str(BASE_DIR / (
-    os.environ.get("VOICE_ANALYSIS_SCRIPT", "").strip() or "../VoiceMock/FeatureExtractor.py"))
+VOICE_ANALYSIS_SCRIPT = str(
+    BASE_DIR
+    / (os.environ.get("ANALYSIS_HOST_DIR", "").strip() or "../VoiceMock")
+    / (os.environ.get("VOICE_ANALYSIS_SCRIPT_NAME", "").strip() or "FeatureExtractor.py"))
 VOICE_ANALYSIS_PYTHON = os.environ.get("VOICE_ANALYSIS_PYTHON", "").strip() or sys.executable
 # Seconds the tool may take on a finished talk (the worker's analysis,
 # core/services/AnalysisService.py) before it is stopped and the talk FAILED.

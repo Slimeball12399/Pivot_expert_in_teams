@@ -92,7 +92,7 @@ again, 3 attempts in all with a growing wait, before the talk is Failed, and a
 task whose worker died goes back to the queue (settings.TASKS). For now it
 prints the results in the worker's terminal. Like `run_live` it doesn't reload on code
 changes: restart it after changing `core/tasks.py` or the analysis. It needs
-the voice analysis tool at `VOICE_ANALYSIS_SCRIPT` (`.env`).
+the voice analysis tool in `ANALYSIS_HOST_DIR` (`VOICE_ANALYSIS_SCRIPT_NAME`, `.env`).
 
 ## Common commands
 
