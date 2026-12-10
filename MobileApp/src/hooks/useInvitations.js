@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { me } from '../api/auth';
-import { acceptInvite, fetchInvites } from '../api/invites';
+import { acceptInvite, declineInvite, fetchInvites } from '../api/invites';
 import { useAuth } from '../providers/AuthProvider';
 
 export function useInvitations() {
@@ -11,6 +11,7 @@ export function useInvitations() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [acceptingId, setAcceptingId] = useState(null);
+  const [decliningId, setDecliningId] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -56,12 +57,30 @@ export function useInvitations() {
     }
   }
 
+  async function decline(invite) {
+    setDecliningId(invite.id);
+    try {
+      await declineInvite(invite.id);
+      setInvites((prev) => prev.filter((item) => item.id !== invite.id));
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        message: 'Check your connection and try again.',
+      };
+    } finally {
+      setDecliningId(null);
+    }
+  }
+
   return {
     invites,
     currentTrainer,
     loading,
     loadError,
     acceptingId,
+    decliningId,
     accept,
+    decline,
   };
 }

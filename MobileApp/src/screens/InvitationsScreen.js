@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '../components/BottomSheet';
 import { InviteRow } from '../components/InviteRow';
@@ -14,7 +14,16 @@ import { navy } from '../../assets/styles/colors';
 
 export function InvitationsScreen() {
   const { theme } = useTheme();
-  const { invites, currentTrainer, loading, loadError, acceptingId, accept } = useInvitations();
+  const {
+    invites,
+    currentTrainer,
+    loading,
+    loadError,
+    acceptingId,
+    decliningId,
+    accept,
+    decline,
+  } = useInvitations();
   const [selectedInvite, setSelectedInvite] = useState(null);
 
   function openInvite(invite) {
@@ -28,6 +37,15 @@ export function InvitationsScreen() {
       Alert.alert('Trainer updated', message);
     } else {
       Alert.alert('Could not accept invitation', message);
+    }
+  }
+
+  async function handleDecline() {
+    const { ok, message } = await decline(selectedInvite);
+    if (ok) {
+      setSelectedInvite(null);
+    } else {
+      Alert.alert('Could not decline invitation', message);
     }
   }
 
@@ -114,9 +132,13 @@ export function InvitationsScreen() {
               onPress={handleAccept}
               loading={acceptingId === selectedInvite.id}
             />
-            <Pressable onPress={() => setSelectedInvite(null)} style={styles.notNow}>
-              <Text style={[styles.notNowText, { color: theme.colors.text }]}>Not now</Text>
-            </Pressable>
+            <Button
+              title="Decline invitation"
+              variant="outline"
+              onPress={handleDecline}
+              loading={decliningId === selectedInvite.id}
+              style={styles.declineAction}
+            />
           </>
         )}
       </BottomSheet>
@@ -188,13 +210,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 20,
   },
-  notNow: {
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  notNowText: {
-    fontSize: 15,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
+  declineAction: {
+    marginTop: 12,
   },
 });

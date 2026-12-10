@@ -1,14 +1,14 @@
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { useAuth } from '../providers/AuthProvider';
+import { useInitialRoute } from '../hooks/useInitialRoute';
 import { useTheme } from '../providers/ThemeProvider';
 
 export default function Index() {
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const { ready, href } = useInitialRoute();
   const { theme } = useTheme();
 
-  if (isLoading) {
+  if (!ready) {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <ActivityIndicator color={theme.colors.primary} />
@@ -16,8 +16,7 @@ export default function Index() {
     );
   }
 
-  if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
-  return <Redirect href={user.role === 'admin' ? '/(admin)/boards' : '/progress'} />;
+  return <Redirect href={href} />;
 }
 
 const styles = StyleSheet.create({
