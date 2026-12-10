@@ -37,6 +37,7 @@ export default function RootLayout() {
         <Stack.Screen name="invitations" />
         <Stack.Screen name="change-password" />
         <Stack.Screen name="user/[id]" />
+        <Stack.Screen name="session/[id]" />
         <Stack.Screen name="(auth)" />
       </Stack>
       <StatusBar style="auto" />
