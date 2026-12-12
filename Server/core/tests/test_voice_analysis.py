@@ -118,9 +118,9 @@ class VoiceAnalysisTests(SimpleTestCase):
         """A VoiceAnalysis running one of the fake tools with this Python."""
         return VoiceAnalysis(**{"script": self.folder / f"{tool}.py", "python": sys.executable, **kwargs})
 
-    def runner(self, tool="Good"):
+    def runner(self, tool="Good", sex=None):
         """A VoiceRunner keeping one of the fake tools loaded, with this Python; closed after the test."""
-        runner = VoiceRunner(script=self.folder / f"{tool}.py", python=sys.executable)
+        runner = VoiceRunner(script=self.folder / f"{tool}.py", python=sys.executable, sex=sex)
         self.addCleanup(runner.close)
         return runner
 
@@ -246,6 +246,14 @@ class VoiceAnalysisTests(SimpleTestCase):
         self.assertIs(runner.start(), process)  # already running: the same one
         self.analysis(runner=runner).get_short_analysis(self.audio, self.talk, self.start_at)
         self.assertIs(runner.process, process)
+
+    def test_the_runner_gives_the_tool_the_speakers_sex(self):
+        """In VOICE_SEX when its process starts (the tool may read it once, on import)."""
+        for sex, mean_f0 in (("female", 210), ("male", 120), (None, 0)):
+            with self.subTest(sex=sex):
+                result = self.analysis(runner=self.runner("ReadsSex", sex=sex)).get_short_analysis(
+                    self.audio, self.talk, self.start_at)
+                self.assertEqual(result.mean_f0, mean_f0)
 
     def test_the_runner_runs_from_the_tools_folder(self):
         result = self.analysis(runner=self.runner("NeedsSetup")).get_short_analysis(
