@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board simulator</title>
+<style>
+  :root {
+    --bg: #14161a; --panel: #1c1f25; --line: #2c3038; --text: #e4e6ea; --muted: #8b919c;
+    --accent: #4f9cf0; --cop: #4f9cf0; --dist: #f0a04f; --ok: #3fb67a; --warn: #e0b03a; --bad: #e0584f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 12px 20px;
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  .pill { padding: 2px 10px; border-radius: 999px; background: var(--line); font-size: 12px; white-space: nowrap; }
+  .pill.ok { background: #1d3b2c; color: #7ee0aa; } .pill.warn { background: #3d3418; color: #f0d070; }
+  .pill.bad { background: #43201e; color: #f59a92; }
+  main { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; padding: 16px 20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+               margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  .col { display: flex; flex-direction: column; gap: 16px; }
+  canvas { width: 100%; aspect-ratio: 1; display: block; background: #111317; border-radius: 6px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1200px) { .grid2 { grid-template-columns: 1fr; } }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { background: none; border: 0; color: var(--muted); padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .row { display: grid; grid-template-columns: 90px 1fr 64px; gap: 10px; align-items: center; margin: 6px 0; }
+  .row label { color: var(--muted); }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=range]:disabled { opacity: .35; }
+  input[type=number], select { background: #111317; color: var(--text); border: 1px solid var(--line);
+                               border-radius: 4px; padding: 3px 6px; width: 100%; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btns button { background: #2a2e36; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+                 padding: 6px 12px; cursor: pointer; }
+  .btns button:hover { border-color: var(--accent); }
+  .btns button.danger:hover { border-color: var(--bad); }
+  .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  #log { height: 260px; overflow: auto; background: #111317; border-radius: 6px; padding: 8px;
+         font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  .manual-only.off { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Board simulator</h1>
+  <span id="h-build" class="pill">–</span>
+  <span id="h-conn" class="pill">–</span>
+  <span id="h-op" class="pill">–</span>
+  <span id="h-stream" class="pill">–</span>
+  <span id="h-server" class="pill" style="background:none;color:var(--muted)">–</span>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>Board, top view <span id="h-size" style="text-transform:none"></span></h2>
+      <canvas id="board" width="600" height="600"></canvas>
+      <div class="legend"><span><i style="background:var(--cop)"></i>Centre of pressure</span>
+        <span><i style="background:var(--dist)"></i>Disturbance vector</span>
+        <span>Front is up</span></div>
+    </section>
+    <section>
+      <h2>Values being sent</h2>
+      <dl>
+        <dt>CoP x / y</dt><dd id="v-cop">–</dd>
+        <dt>Roll / pitch</dt><dd id="v-imu">–</dd>
+        <dt>Disturbance x / y</dt><dd id="v-dist">–</dd>
+        <dt>Cell offsets</dt><dd id="v-off">–</dd>
+        <dt>Flags</dt><dd id="v-flags">–</dd>
+      </dl>
+    </section>
+  </div>
+
+  <div class="col">
+    <div class="grid2">
+      <section>
+        <h2>Centre of pressure <span class="seg" data-src="cop_source"><button data-v="sim">Simulated</button><button data-v="manual">Manual</button></span></h2>
+        <div class="sim-only" data-for="cop_source">
+          <div class="row"><label>Motion</label><select data-set="motion"><option value="sway">Sway</option><option value="still">Standing still</option></select><span></span></div>
+          <div class="row"><label>Sway</label><input type="range" min="0" max="120" step="1" data-set="sway_mm"><output data-out="sway_mm" data-unit=" mm"></output></div>
+        </div>
+        <div class="manual-only" data-for="cop_source">
+          <div class="row"><label>x (right)</label><input type="range" min="-200" max="200" step="0.5" data-set="manual_cop_x"><output data-out="manual_cop_x" data-unit=" mm"></output></div>
+          <div class="row"><label>y (front)</label><input type="range" min="-200" max="200" step="0.5" data-set="manual_cop_y"><output data-out="manual_cop_y" data-unit=" mm"></output></div>
+        </div>
+        <p class="note">Measured before the disturbance offsets. Click or drag on the board to place it (manual).</p>
+      </section>
+
+      <section>
+        <h2>IMU <span class="seg" data-src="imu_source"><button data-v="sim">Simulated</button><button data-v="manual">Manual</button></span></h2>
+        <div class="manual-only" data-for="imu_source">
+          <div class="row"><label>Roll</label><input type="range" min="-15" max="15" step="0.05" data-set="manual_roll"><output data-out="manual_roll" data-unit="°"></output></div>
+          <div class="row"><label>Pitch</label><input type="range" min="-15" max="15" step="0.05" data-set="manual_pitch"><output data-out="manual_pitch" data-unit="°"></output></div>
+        </div>
+        <p class="note">Simulated: the board tilts slightly with the CoP. Calibration adds a ±3° sweep on top.</p>
+      </section>
+
+      <section>
+        <h2>Disturbance <span class="seg" data-src="dist_source"><button data-v="sim">From mode</button><button data-v="manual">Manual</button></span></h2>
+        <dl class="sim-only" data-for="dist_source" style="margin-bottom:6px">
+          <dt>Mode</dt><dd id="d-mode">–</dd>
+          <dt>Difficulty</dt><dd id="d-diff">–</dd>
+          <dt>Offset limit</dt><dd id="d-limit">–</dd>
+        </dl>
+        <div class="manual-only" data-for="dist_source">
+          <div class="row"><label>Front left</label><input type="range" min="-25" max="25" step="0.1" data-off="0"><output data-offout="0"></output></div>
+          <div class="row"><label>Front right</label><input type="range" min="-25" max="25" step="0.1" data-off="1"><output data-offout="1"></output></div>
+          <div class="row"><label>Back left</label><input type="range" min="-25" max="25" step="0.1" data-off="2"><output data-offout="2"></output></div>
+          <div class="row"><label>Back right</label><input type="range" min="-25" max="25" step="0.1" data-off="3"><output data-offout="3"></output></div>
+        </div>
+        <p class="note">Offsets are % of body weight per load cell. The server sets mode and difficulty in STATE.</p>
+      </section>
+
+      <section>
+        <h2>Link</h2>
+        <div class="row"><label>UDP loss</label><input type="range" min="0" max="1" step="0.01" data-set="loss"><output data-out="loss" data-pct></output></div>
+        <div class="row"><label>ACK loss</label><input type="range" min="0" max="1" step="0.01" data-set="ack_loss"><output data-out="ack_loss" data-pct></output></div>
+        <div class="row"><label>LIVE batch</label><input type="range" min="1" max="10" step="1" data-set="live_per_packet"><output data-out="live_per_packet" data-unit=" / pkt"></output></div>
+        <div class="row"><label>Clock error</label><input type="range" min="-1000" max="1000" step="10" data-set="clock_offset_ms"><output data-out="clock_offset_ms" data-unit=" ms"></output></div>
+        <div class="row"><label>Body weight</label><input type="range" min="20" max="150" step="1" data-set="weight_kg"><output data-out="weight_kg" data-unit=" kg"></output></div>
+      </section>
+    </div>
+
+    <section>
+      <h2>Fault injection</h2>
+      <div class="btns">
+        <button data-act="wifi_drop" data-seconds="8">Wi-Fi drop 8 s</button>
+        <button data-act="wifi_drop" data-seconds="30">Wi-Fi drop 30 s (overflows 20 s buffer)</button>
+        <button data-act="drop_conn">Drop TCP connection</button>
+        <button data-act="reboot" class="danger">Reboot (new boot_id)</button>
+        <button data-act="fault" data-code="1" class="danger">Sensor fault</button>
+        <button data-act="clear_fault">Clear fault locally</button>
+      </div>
+    </section>
+
+    <div class="grid2">
+      <section>
+        <h2>Connection</h2>
+        <dl>
+          <dt>Boot id</dt><dd id="c-boot">–</dd>
+          <dt>Uptime</dt><dd id="c-up">–</dd>
+          <dt>Seq</dt><dd id="c-seq">–</dd>
+          <dt>Clock</dt><dd id="c-clock">–</dd>
+          <dt>Live key</dt><dd id="c-key">–</dd>
+          <dt>Batch every</dt><dd id="c-batch">–</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Traffic</h2>
+        <dl>
+          <dt>UDP sent / lost</dt><dd id="t-udp">–</dd>
+          <dt>Batches / ACKs</dt><dd id="t-batch">–</dd>
+          <dt>Buffer</dt><dd id="t-buf">–</dd>
+          <dt>Last ACK seq</dt><dd id="t-ack">–</dd>
+          <dt>PINGs / STATUS / CMDs</dt><dd id="t-misc">–</dd>
+          <dt>Connects</dt><dd id="t-conn">–</dd>
+        </dl>
+      </section>
+    </div>
+
+    <section>
+      <h2>Log</h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const HALF = 200;                     // mm, board half span
+let st = null, logSince = 0, editing = new Set(), trail = [];
+const FLAG_NAMES = ["SENSOR_FAULT", "CELL_SATURATED", "CLOCK_UNSYNCED", "QUEUE_DROPPED", "DISTURBANCE", "CALIBRATING"];
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (!r.ok) console.warn(await r.text());
+}
+const setSetting = (k, v) => { if (st) st.settings[k] = v; return post("/api/settings", {[k]: v}); };
+
+// Sliders / selects bound to a setting
+$$("[data-set]").forEach(el => {
+  const k = el.dataset.set;
+  el.addEventListener("pointerdown", () => editing.add(k));
+  el.addEventListener("pointerup", () => setTimeout(() => editing.delete(k), 400));
+  el.addEventListener("input", () => { setSetting(k, el.type === "range" ? +el.value : el.value); showOut(k, +el.value); });
+  el.addEventListener("change", () => setSetting(k, el.type === "range" ? +el.value : el.value));
+});
+$$("[data-off]").forEach(el => {
+  el.addEventListener("pointerdown", () => editing.add("off"));
+  el.addEventListener("pointerup", () => setTimeout(() => editing.delete("off"), 400));
+  el.addEventListener("input", () => {
+    const v = $$("[data-off]").map(e => +e.value);
+    setSetting("manual_offsets_pct", v);
+    $$("[data-offout]").forEach((o, i) => o.textContent = v[i].toFixed(1) + "%");
+  });
+});
+$$(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b =>
+  b.addEventListener("click", () => { setSetting(seg.dataset.src, b.dataset.v); render(); })));
+$$("[data-act]").forEach(b => b.addEventListener("click", () =>
+  post("/api/action", {action: b.dataset.act, seconds: +(b.dataset.seconds || 8), code: +(b.dataset.code || 1)})));
+
+function showOut(k, v) {
+  const o = document.querySelector(`[data-out="${k}"]`);
+  if (!o) return;
+  o.textContent = o.hasAttribute("data-pct") ? Math.round(v * 100) + "%" : (+v).toFixed(Number.isInteger(+v) ? 0 : 1) + (o.dataset.unit || "");
+}
+
+// Board canvas: drag to place manual CoP
+const cv = $("#board"), ctx = cv.getContext("2d");
+function canvasToMm(ev) {
+  const r = cv.getBoundingClientRect();
+  const px = (ev.clientX - r.left) / r.width, py = (ev.clientY - r.top) / r.height;
+  const pad = 0.08, span = 1 - 2 * pad;
+  const clamp = v => Math.max(-HALF, Math.min(HALF, v));
+  return [clamp(((px - pad) / span * 2 - 1) * HALF), clamp(-((py - pad) / span * 2 - 1) * HALF)];
+}
+let dragging = false;
+function dragTo(ev) {
+  if (!st || st.settings.cop_source !== "manual") return;
+  const [x, y] = canvasToMm(ev);
+  st.settings.manual_cop_x = +x.toFixed(1); st.settings.manual_cop_y = +y.toFixed(1);
+  post("/api/settings", {manual_cop_x: st.settings.manual_cop_x, manual_cop_y: st.settings.manual_cop_y});
+}
+cv.addEventListener("pointerdown", e => { dragging = true; editing.add("manual_cop_x"); editing.add("manual_cop_y"); cv.setPointerCapture(e.pointerId); dragTo(e); });
+cv.addEventListener("pointermove", e => dragging && dragTo(e));
+cv.addEventListener("pointerup", () => { dragging = false; setTimeout(() => { editing.delete("manual_cop_x"); editing.delete("manual_cop_y"); }, 400); });
+
+function draw() {
+  const W = cv.width, pad = W * 0.08, span = W - 2 * pad;
+  const toPx = (x, y) => [pad + (x / HALF + 1) / 2 * span, pad + (1 - (y / HALF + 1) / 2) * span];
+  ctx.clearRect(0, 0, W, W);
+  // board outline + grid
+  ctx.strokeStyle = "#2c3038"; ctx.lineWidth = 1;
+  for (let i = -4; i <= 4; i++) {
+    const [a] = toPx(i * 50, 0), [, b] = toPx(0, i * 50);
+    ctx.beginPath(); ctx.moveTo(a, pad); ctx.lineTo(a, W - pad); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, b); ctx.lineTo(W - pad, b); ctx.stroke();
+  }
+  ctx.strokeStyle = "#4a505c"; ctx.lineWidth = 2; ctx.strokeRect(pad, pad, span, span);
+  ctx.fillStyle = "#8b919c"; ctx.font = "20px system-ui"; ctx.textAlign = "center";
+  [["FL", -1, 1], ["FR", 1, 1], ["BL", -1, -1], ["BR", 1, -1]].forEach(([n, sx, sy]) => {
+    const [px, py] = toPx(sx * HALF, sy * HALF);
+    ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.fill();
+    ctx.fillText(n, px + sx * -26, py + sy * 30 * -1 + 7);
+  });
+  if (!st || !st.sample) return;
+  const s = st.sample;
+  // CoP trail
+  ctx.strokeStyle = "rgba(79,156,240,.35)"; ctx.lineWidth = 2; ctx.beginPath();
+  trail.forEach(([x, y], i) => { const [px, py] = toPx(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+  ctx.stroke();
+  // disturbance arrow
+  const [ox, oy] = toPx(0, 0), [dx, dy] = toPx(s.dist_x, s.dist_y);
+  if (Math.hypot(dx - ox, dy - oy) > 2) {
+    ctx.strokeStyle = ctx.fillStyle = "#f0a04f"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(dx, dy); ctx.stroke();
+    const a = Math.atan2(dy - oy, dx - ox);
+    ctx.beginPath(); ctx.moveTo(dx, dy);
+    ctx.lineTo(dx - 16 * Math.cos(a - .4), dy - 16 * Math.sin(a - .4));
+    ctx.lineTo(dx - 16 * Math.cos(a + .4), dy - 16 * Math.sin(a + .4)); ctx.fill();
+  }
+  // CoP dot
+  const [cx, cy] = toPx(s.cop_x, s.cop_y);
+  ctx.fillStyle = "#4f9cf0"; ctx.strokeStyle = "#14161a"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 7); ctx.fill(); ctx.stroke();
+}
+
+function pill(el, text, cls) { el.textContent = text; el.className = "pill " + (cls || ""); }
+const fmt = (v, d = 1) => (v >= 0 ? "+" : "") + v.toFixed(d);
+
+function render() {
+  if (!st) return;
+  const S = st.settings;
+  pill($("#h-build"), st.mode_build === "bench" ? "Bench build (no TLS)" : "Secure build (TLS + AES-GCM)", st.mode_build === "bench" ? "warn" : "ok");
+  pill($("#h-conn"), st.wifi_up ? st.conn_state : `Wi-Fi down (${st.wifi_back_in.toFixed(0)} s)`,
+       st.conn_state === "registered" ? "ok" : st.wifi_up ? "warn" : "bad");
+  pill($("#h-op"), st.op_state + (st.fault_code ? ` (fault ${st.fault_code})` : ""),
+       st.op_state === "FAULT" ? "bad" : st.op_state === "CALIBRATING" ? "warn" : "");
+  pill($("#h-stream"), st.stream_on ? "Streaming" : "Not streaming", st.stream_on ? "ok" : "");
+  $("#h-server").textContent = `device ${st.device_id} → ${st.server}`;
+  $("#h-size").textContent = "±200 mm";
+
+  $$(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", S[seg.dataset.src] === b.dataset.v)));
+  $$(".manual-only").forEach(el => el.classList.toggle("off", S[el.dataset.for] !== "manual"));
+  $$(".sim-only").forEach(el => el.style.display = S[el.dataset.for] === "sim" ? "" : "none");
+
+  $$("[data-set]").forEach(el => {
+    const k = el.dataset.set;
+    if (!editing.has(k) && document.activeElement !== el) el.value = S[k];
+    showOut(k, S[k]);
+  });
+  if (!editing.has("off")) $$("[data-off]").forEach((el, i) => el.value = S.manual_offsets_pct[i]);
+  $$("[data-offout]").forEach((o, i) => o.textContent = (+S.manual_offsets_pct[i]).toFixed(1) + "%");
+
+  $("#d-mode").textContent = st.mode + (st.stream_on ? "" : " (inactive while not streaming)");
+  $("#d-diff").textContent = st.difficulty || "not set";
+  $("#d-limit").textContent = st.max_offset_pct ? `±${st.max_offset_pct.toFixed(0)}% BW per cell` : "–";
+
+  const s = st.sample;
+  if (s) {
+    $("#v-cop").textContent = `${fmt(s.cop_x)} / ${fmt(s.cop_y)} mm`;
+    $("#v-imu").textContent = `${fmt(s.roll, 2)}° / ${fmt(s.pitch, 2)}°`;
+    $("#v-dist").textContent = `${fmt(s.dist_x)} / ${fmt(s.dist_y)} mm`;
+    $("#v-flags").textContent = FLAG_NAMES.filter((_, i) => s.flags & (1 << i)).join(", ") || "none";
+    trail.push([s.cop_x, s.cop_y]); if (trail.length > 60) trail.shift();
+  }
+  $("#v-off").textContent = ["FL", "FR", "BL", "BR"].map((n, i) => `${n} ${fmt(st.offsets_pct[i])}%`).join("  ");
+
+  $("#c-boot").textContent = st.boot_id;
+  $("#c-up").textContent = st.uptime_s.toFixed(0) + " s";
+  $("#c-seq").textContent = st.seq;
+  $("#c-clock").textContent = st.clock_synced ? "set from first PING" : "unsynced (waiting for PING)";
+  $("#c-key").textContent = st.mode_build === "bench" ? "not used (bench: HMAC)" : st.live_key ? "received in STATE" : "none yet";
+  $("#c-batch").textContent = st.batch_interval_s.toFixed(1) + " s";
+  const t = st.stats;
+  $("#t-udp").textContent = `${t.udp_sent} / ${t.udp_lost}`;
+  $("#t-batch").textContent = `${t.batches} / ${t.acks}`;
+  $("#t-buf").textContent = `${st.buffer} of ${st.buffer_max} (${st.unacked} unacked)`;
+  $("#t-ack").textContent = st.last_acked;
+  $("#t-misc").textContent = `${t.pings} / ${t.status_replies} / ${t.cmds}`;
+  $("#t-conn").textContent = t.connects;
+  draw();
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state?since=" + logSince);
+    const data = await r.json();
+    // keep values the user is dragging right now
+    if (st) for (const k of editing) if (k in st.settings) data.settings[k] = st.settings[k];
+    st = data;
+    if (data.log.length) {
+      const box = $("#log"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+      box.textContent += data.log.map(l => l.line).join("\n") + "\n";
+      if (box.textContent.length > 60000) box.textContent = box.textContent.slice(-40000);
+      logSince = data.log[data.log.length - 1].id;
+      if (atEnd) box.scrollTop = box.scrollHeight;
+    }
+    render();
+  } catch (e) {
+    pill($("#h-conn"), "simulator not reachable", "bad");
+  }
+  setTimeout(poll, 100);
+}
+poll();
+</script>
+</body>
+</html>
