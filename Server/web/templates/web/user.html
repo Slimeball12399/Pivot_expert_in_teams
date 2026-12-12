@@ -1,0 +1,46 @@
+{% extends "web/base.html" %}
+{% load static %}
+
+{% block title %}{{ speaker.first_name }} {{ speaker.last_name }} | Pivot{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">{# the icon buttons #}
+<link rel="stylesheet" href="{% static 'web/css/user.css' %}">
+{% endblock %}
+
+{# Back to the Users page, before the logo; the rest of the header is the usual one. #}
+{% block header_back %}
+<a class="icon-button site-header-back" href="{% url 'web:users' %}" aria-label="Back to users">
+    {% heroicon_outline "chevron-left" size=24 aria_hidden="true" %}
+</a>
+{% endblock %}
+
+{% block content %}
+{# One speaker's page, four sections; empty cards for now. Layout in web/css/user.css. #}
+<div class="user-page">
+    {# 1. Profile: one card (expandable later). #}
+    <section class="card user-profile" aria-label="Profile"></section>
+
+    {# 2. Data row: four cards, 2 by 2 when narrow. #}
+    <section class="user-data" aria-label="Data">
+        <div class="user-data-grid">
+            <div class="card user-data-card"></div>
+            <div class="card user-data-card"></div>
+            <div class="card user-data-card"></div>
+            <div class="card user-data-card"></div>
+        </div>
+    </section>
+
+    {# 3. Progress: the graph takes the free space, the side card is 300px; the side card goes under it when narrow. #}
+    <section class="user-progress" aria-label="Progress">
+        <div class="card user-progress-graph"></div>
+        <div class="card user-progress-side"></div>
+    </section>
+
+    {# 4. Detailed data: two cards side by side, under each other when narrow. #}
+    <section class="user-details" aria-label="Detailed data">
+        <div class="card user-details-card"></div>
+        <div class="card user-details-card"></div>
+    </section>
+</div>
+{% endblock %}

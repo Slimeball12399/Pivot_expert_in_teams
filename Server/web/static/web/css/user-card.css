@@ -10,6 +10,11 @@
     max-width: 330px;
 }
 
+/* With a url the card is a link to the speaker's page. */
+a.user-card {
+    text-decoration: none;
+}
+
 .user-card-person {
     display: flex;
     align-items: center;

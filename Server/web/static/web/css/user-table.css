@@ -52,6 +52,19 @@
     background: var(--background);
 }
 
+/* A speaker's row: the arrow link (.user-table-open) stretches over the whole
+   row, so a click anywhere on it opens their page. */
+.user-table-row-link {
+    position: relative;
+    cursor: pointer;
+}
+
+.user-table-open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
 .user-table-row > [role="cell"] {
     min-width: 0;
     padding: 0.75rem 0;

@@ -32,6 +32,8 @@
 <body>
     {% block header %}
     <header class="site-header">
+        {# Empty on most pages; a page that has a parent (a user's page) puts its back arrow here. #}
+        {% block header_back %}{% endblock %}
         <a class="site-header-logo" href="{% url 'web:home' %}">
             {# The design system shows one logo per theme. #}
             <img class="logo-light" src="{% static 'web/img/pivot-logo.svg' %}" alt="Pivot" height="40">
@@ -42,7 +44,7 @@
         {% with current=request.resolver_match.url_name %}
         <nav class="site-nav" id="site-nav" aria-label="Main">{% block nav %}
             <a href="{% url 'web:home' %}" {% if current == "home" %}aria-current="page"{% endif %}>{% heroicon_outline "home" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Home">Home</span></a>
-            <a href="{% url 'web:users' %}" {% if current == "users" %}aria-current="page"{% endif %}>{% heroicon_outline "users" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Users">Users</span></a>
+            <a href="{% url 'web:users' %}" {% if current == "users" or current == "user" %}aria-current="page"{% endif %}>{% heroicon_outline "users" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Users">Users</span></a>
             <a href="{% url 'web:sessions' %}" {% if current == "sessions" %}aria-current="page"{% endif %}>{% heroicon_outline "clock" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Trainings">Trainings</span></a>
             <a {% if current == "devices" %}aria-current="page"{% endif %}>{% heroicon_outline "wifi" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Devices">Devices</span></a>
         {% endblock %}</nav>

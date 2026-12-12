@@ -15,6 +15,7 @@
 }
 
 .site-header-logo,
+.site-header-back,
 .site-header-user,
 .site-header>.theme-toggle,
 .site-header>.logout-button-form {
@@ -266,9 +267,16 @@
     padding-block: 0.5rem;
 }
 
-.session-header-back {
+/* The back arrow: in the session header, and before the logo in the site
+   header on pages that have a parent (a user's page). */
+.session-header-back,
+.site-header-back {
     flex: none;
     color: var(--text);
+}
+
+.site-header-back {
+    margin-right: 0.25rem;
 }
 
 .session-header-text {

@@ -15,8 +15,12 @@ urlpatterns = [
     path("password-reset/", auth.password_reset, name="password_reset"),
 
     path("users/", users.user_list, name="users"),
+    path("users/<uuid:user_id>/", users.user_detail, name="user"),
     path("users/invite/", users.invite_create, name="invite_create"),
-    path("users/invite/suggestions/", users.invite_suggestions, name="invite_suggestions"),
-    path("users/invites/<uuid:invite_id>/resend/", users.invite_resend, name="invite_resend"),
-    path("users/invites/<uuid:invite_id>/cancel/", users.invite_cancel, name="invite_cancel"),
+    path("users/invite/suggestions/",
+         users.invite_suggestions, name="invite_suggestions"),
+    path("users/invites/<uuid:invite_id>/resend/",
+         users.invite_resend, name="invite_resend"),
+    path("users/invites/<uuid:invite_id>/cancel/",
+         users.invite_cancel, name="invite_cancel"),
 ]

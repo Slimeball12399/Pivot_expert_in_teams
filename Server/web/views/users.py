@@ -78,6 +78,17 @@ def user_list(request):
 
 
 @role_required(User.Role.ADMIN)
+def user_detail(request, user_id):
+    """One speaker's page, empty for now. Only the trainer's own speakers,
+    the same rows as the Users page (get_users); anyone else is a 404."""
+    speaker = get_users(request.user.admin_profile,
+                        "speakers").filter(id=user_id).first()
+    if speaker is None:
+        raise Http404
+    return render(request, "web/user.html", {"speaker": speaker})
+
+
+@role_required(User.Role.ADMIN)
 def invite_suggestions(request):
     """Emails for the invite dialog's dropdown, as JSON:
     {"suggestions": [{"email": ..., "already_linked": true, "already_invited": false}, ...]}.
@@ -95,7 +106,8 @@ def invite_suggestions(request):
     if request.GET.get("own") == "1":
         rows = get_users(trainer, "speakers", query)[:OWN_SUGGEST_LIMIT]
         return JsonResponse({"suggestions": [
-            {"id": row.id, "first_name": row.first_name, "last_name": row.last_name, "email": row.email}
+            {"id": row.id, "first_name": row.first_name,
+                "last_name": row.last_name, "email": row.email}
             for row in rows
         ]})
     return JsonResponse({
@@ -120,7 +132,8 @@ def invite_create(request):
     except ValidationError:
         return JsonResponse({"errors": {"email": ["Enter a valid email address."]}}, status=400)
     try:
-        invite, _ = create_invite(request.user.admin_profile, email, replace_confirmed)
+        invite, _ = create_invite(
+            request.user.admin_profile, email, replace_confirmed)
     except ValidationError as error:
         # A field error (from a dict) has no code.
         if getattr(error, "code", None) == HAS_TRAINER:
@@ -137,7 +150,8 @@ def invite_resend(request, invite_id):
     """Resend from a table row: a new invite to the same email (create_invite
     closes the older open one). Back to the page it came from (?next=)."""
     trainer = request.user.admin_profile
-    invite = UserInvite.objects.filter(pk=invite_id, invited_by=trainer).first()
+    invite = UserInvite.objects.filter(
+        pk=invite_id, invited_by=trainer).first()
     if invite is None:
         raise Http404
     try:

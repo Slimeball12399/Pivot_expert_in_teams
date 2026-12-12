@@ -15,8 +15,10 @@ badge.css.
   trend         the badge under the scores, e.g. "Improving", "Needs attention"
   tone          the badge's colour: "success" (green), "warning" (yellow),
                 "error" (red), "info" (blue); none gives a grey dot
+  url           optional: the speaker's page ({% url 'web:user' id %}); the
+                whole card becomes a link to it
 {% endcomment %}
-<div class="card user-card">
+{% if url %}<a class="card user-card" href="{{ url }}">{% else %}<div class="card user-card">{% endif %}
     <div class="user-card-person">
         <span class="avatar" aria-hidden="true">{{ initials }}</span>
         <span class="user-card-text">
@@ -44,4 +46,4 @@ badge.css.
             {% if trend %}{% include "web/components/badge.html" with text=trend tone=tone %}{% endif %}
         </span>
     </div>
-</div>
+{% if url %}</a>{% else %}</div>{% endif %}

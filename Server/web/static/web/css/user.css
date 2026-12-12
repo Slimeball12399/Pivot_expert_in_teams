@@ -1,0 +1,75 @@
+/* A speaker's page (web/user.html): profile, data row, progress and detailed
+   data, one under the other. The cards are the shared .card (components.css), as on the home page;
+   this file only lays them out. Full width inside main's padding, like the
+   home page. The min-heights only make the empty cards visible until they
+   have content. */
+
+.user-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+/* 1. Profile: one card. */
+.user-profile {
+    min-height: 120px;
+}
+
+/* 2. Data row: four equal cards that always fit the width; 2 by 2 below
+   700px (the section's own width, a container query). */
+.user-data {
+    container: user-data / inline-size;
+}
+
+.user-data-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5rem;
+}
+
+@container user-data (width < 700px) {
+    .user-data-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.user-data-card {
+    min-height: 100px;
+}
+
+/* 3. Progress: the graph card takes the free space and is never narrower
+   than 300px (like the session page's graphs; less only on a tiny screen);
+   the side card is 300px. When both don't fit, the side card wraps under the
+   graph and, alone on its line, grows to the full width. The graph's big
+   grow factor keeps the side card at 300px while they share a line. */
+.user-progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+
+.user-progress-graph {
+    flex: 999 1 300px;
+    min-width: min(300px, 100%);
+    min-height: 360px;
+}
+
+.user-progress-side {
+    flex: 1 1 300px;
+    min-width: min(300px, 100%);
+    min-height: 360px;
+}
+
+/* 4. Detailed data: equal cards, each at least 300px wide (the graph's
+   minimum); under each other when they don't fit. */
+.user-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+
+.user-details-card {
+    flex: 1 1 300px;
+    min-width: min(300px, 100%);
+    min-height: 240px;
+}
