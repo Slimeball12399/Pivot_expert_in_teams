@@ -24,8 +24,8 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
         {% heroicon_outline "chevron-left" size=24 aria_hidden="true" %}
     </a>
     <div class="session-header-text">
-        <span class="session-header-title">{{ session.speaker.user.get_full_name }} &middot; Session</span>
-        <span class="session-header-meta">
+        <span class="title-section session-header-title">{{ session.speaker.user.get_full_name }} &middot; Session</span>
+        <span class="text-meta session-header-meta">
             {# No boards yet. #}
             {% with talk_count=session.talk_count %}Board &ndash; &middot; <span data-session-talk-count>{{ talk_count }} talk{{ talk_count|pluralize }}</span>{% endwith %}
             {% if session.started_at %}&middot; <span data-session-elapsed data-started-at="{{ session.started_at|date:'c' }}"{% if session.ended_at %} data-ended-at="{{ session.ended_at|date:'c' }}"{% endif %}></span>{% endif %}

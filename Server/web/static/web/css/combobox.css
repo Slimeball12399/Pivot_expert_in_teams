@@ -12,7 +12,7 @@
     right: 0;
     z-index: 5;
     margin: 0;
-    padding: 4px;
+    padding: 0.25rem;
     list-style: none;
     background: var(--background-raised);
     border: 1px solid var(--line);
@@ -28,10 +28,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
     border-radius: 6px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     cursor: pointer;
 }
 
@@ -50,17 +50,16 @@
 /* "Already your speaker": a small pill, like the design system's Badge. */
 .combobox-tag {
     flex: none;
-    padding: 2px 8px;
+    padding: 0.125rem 0.5rem;
     border: 1px solid var(--line);
     border-radius: 12px;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--text-muted);
     white-space: nowrap;
 }
 
 /* Shown when nothing matches; not an option. */
 .combobox-empty {
-    padding: 10px 12px;
-    font-size: 14px;
+    padding: 0.625rem 0.75rem;
     color: var(--text-muted);
 }

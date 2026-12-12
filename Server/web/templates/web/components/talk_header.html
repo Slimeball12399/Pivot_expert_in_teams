@@ -19,9 +19,9 @@ POST web:session_finish. Styles in web/css/header.css.
         {% heroicon_outline "chevron-left" size=24 aria_hidden="true" %}
     </a>
     <div class="session-header-text">
-        <span class="session-header-title">{{ user.get_full_name }} &middot; <span data-talk-name>Talk</span></span>
+        <span class="title-section session-header-title">{{ user.get_full_name }} &middot; <span data-talk-name>Talk</span></span>
         {# No boards yet. #}
-        <span class="session-header-meta">
+        <span class="text-meta session-header-meta">
             Board &ndash; &middot; showing on this device{% if session.display == "BOTH" %} and {{ user.first_name }}&rsquo;s phone{% endif %}
         </span>
     </div>
@@ -30,7 +30,7 @@ POST web:session_finish. Styles in web/css/header.css.
     <span class="mic-level" data-mic-level data-state="off" hidden title="Microphone level">
         <span class="mic-level-bar"></span><span class="mic-level-bar"></span><span class="mic-level-bar"></span>
     </span>
-    <span class="talk-header-clock" data-talk-clock>0:00</span>
+    <span class="number-xl talk-header-clock" data-talk-clock>0:00</span>
     <div class="session-header-actions">
         <button type="button" class="button button-quiet" id="talk-pause">
             <span class="button-label" data-talk-pause-label="pause">

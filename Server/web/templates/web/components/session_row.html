@@ -9,16 +9,16 @@ stability. Dates and times are UTC.
     <div class="session-table-date" role="cell">
         <span class="session-date session-date-{{ row.status|lower }}">
             <span class="session-date-month">{{ row.date|date:"M" }}</span>
-            <span class="session-date-day">{{ row.date|date:"j" }}</span>
+            <span class="number-m session-date-day">{{ row.date|date:"j" }}</span>
         </span>
     </div>
     <div class="session-table-user" role="cell">
-        <span class="session-avatar" aria-hidden="true">
+        <span class="avatar" aria-hidden="true">
             {{ row.speaker.user.first_name|first }}{{ row.speaker.user.last_name|first }}
         </span>
         <span class="session-user">
-            <span class="session-user-name">{{ row.speaker.user.get_full_name }}</span>
-            <span class="session-user-time">{{ row.date|date:"H:i" }}</span>
+            <span class="text-name session-user-name">{{ row.speaker.user.get_full_name }}</span>
+            <span class="text-meta session-user-time">{{ row.date|date:"H:i" }}</span>
         </span>
     </div>
     {# No boards yet. #}

@@ -31,7 +31,7 @@
     display: flex;
     align-items: stretch;
     gap: 1rem;
-    margin-bottom: -1px;
+    margin-bottom: -0.0625rem;
     margin-left: 1rem;
 }
 
@@ -111,7 +111,6 @@
     font-weight: 400;
     color: var(--text-muted);
 }
-
 
 /* Menu button: only shown below 680px. Looks like the theme toggle. */
 .site-nav-toggle {
@@ -263,8 +262,8 @@
 .session-header {
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
-    padding-block: 8px;
+    gap: 0.5rem 1rem;
+    padding-block: 0.5rem;
 }
 
 .session-header-back {
@@ -282,19 +281,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: "Jost", sans-serif;
-    font-size: 20px;
-    line-height: 26px;
-    font-weight: 600;
+    line-height: 1.625rem;
 }
 
 .session-header-meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
@@ -307,7 +300,7 @@
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
     font-weight: 700;
     color: var(--status-text);
 }
@@ -343,7 +336,7 @@
     flex: none;
     display: inline-flex;
     align-items: flex-end;
-    gap: 2px;
+    gap: 0.125rem;
     height: 16px;
     color: var(--green);
 }
@@ -369,7 +362,7 @@
 .session-header-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.5rem;
     margin-left: auto;
 }
 
@@ -395,17 +388,13 @@
 
 .talk-header-clock {
     flex: none;
-    font-family: "Jost", sans-serif;
-    font-size: 30px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
 }
 
 /* Pause and Resume: one button, one of its two labels shown. */
 .button-label {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
 }
 
 .button-label[hidden] {

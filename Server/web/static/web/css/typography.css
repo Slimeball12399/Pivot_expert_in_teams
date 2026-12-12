@@ -1,0 +1,93 @@
+/* Shared text styles: the same kind of text looks the same on every page.
+   Use these classes instead of setting fonts in a page's or component's own
+   CSS; that CSS keeps only layout (and colours that carry meaning).
+   Units in the whole app: fonts, line heights, gaps, padding and margins in
+   rem; widths, heights, positions and radii in px; borders and shadows in px.
+   Jost (the Futura stand-in) for titles, names and numbers; Outfit (the
+   Garet stand-in) for everything else. Loaded in base.html after base.css. */
+
+/* Body text: 14px unless a style below says otherwise. */
+body {
+    font-size: 0.875rem;
+}
+
+/* Page title: the h1 of each page. */
+h1 {
+    font-size: 2rem;
+    font-weight: 600;
+}
+
+/* Section title, e.g. "Talks in this session". */
+.title-section {
+    font-family: "Jost", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+/* Card title, e.g. the live session card's name, a dialog's title. */
+.title-card {
+    font-family: "Jost", sans-serif;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+/* A name in a row or a card: a person, a board. */
+.text-name {
+    font-family: "Jost", sans-serif;
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+/* Text next to a name, e.g. a board's studio: one size smaller, regular, grey. */
+.text-secondary {
+    font-family: "Outfit", sans-serif;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* Small grey line under a name: a time, an email, details. */
+.text-meta {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    color: var(--text-muted);
+}
+
+/* Uppercase labels: table column headers and small titles (text-label), and
+   the tiny titles over values in cards and tiles (text-label-small). A header
+   row can take text-label itself; its cells inherit it. */
+.text-label {
+    font-family: "Outfit", sans-serif;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.text-label-small {
+    font-family: "Outfit", sans-serif;
+    font-size: 0.625rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* Numbers (scores, times, counts) in four sizes. tabular-nums: every digit is
+   as wide as the others, so a changing number doesn't jump. */
+.number-s,
+.number-m,
+.number-l,
+.number-xl {
+    font-family: "Jost", sans-serif;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.number-s { font-size: 0.9375rem; }   /* table scores */
+.number-m { font-size: 1.125rem; }    /* times, dates, score bars */
+.number-l { font-size: 1.5rem; }      /* values in cards */
+.number-xl { font-size: 2rem; }       /* clocks */

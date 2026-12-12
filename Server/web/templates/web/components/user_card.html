@@ -1,0 +1,47 @@
+{% comment %}
+User card, as on the design's home page: the speaker's initials and name,
+their last session, the speech score as a ring, the stability score and a
+trend as a badge. Styles in web/css/user-card.css; the box, avatar and text
+are the shared classes (components.css, typography.css); the page also loads
+badge.css.
+
+  {% include "web/components/user_card.html" with name="Maja Holm" initials="MH" last_session="25 Sep" speech=72 stability=64 trend="Improving" tone="success" %}
+
+  name          the speaker's full name (required)
+  initials      shown in the avatar, e.g. "MH"
+  last_session  when their last session was, e.g. "25 Sep"; none: "No sessions yet"
+  speech        speech score, 0 to 100; none: a dash and an empty ring
+  stability     stability score, 0 to 100; none: a dash
+  trend         the badge under the scores, e.g. "Improving", "Needs attention"
+  tone          the badge's colour: "success" (green), "warning" (yellow),
+                "error" (red), "info" (blue); none gives a grey dot
+{% endcomment %}
+<div class="card user-card">
+    <div class="user-card-person">
+        <span class="avatar" aria-hidden="true">{{ initials }}</span>
+        <span class="user-card-text">
+            <strong class="text-name">{{ name }}</strong>
+            <span class="text-meta">{% if last_session %}Last session {{ last_session }}{% else %}No sessions yet{% endif %}</span>
+        </span>
+    </div>
+    <div class="user-card-scores">
+        <span class="user-card-ring">
+            {# pathLength="100": the dash is the score itself, no maths needed. #}
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+                <circle class="user-card-ring-track" cx="32" cy="32" r="26" pathLength="100"></circle>
+                {% if speech is not None %}
+                <circle class="user-card-ring-value" cx="32" cy="32" r="26" pathLength="100" stroke-dasharray="{{ speech }} 100"></circle>
+                {% endif %}
+            </svg>
+            <span class="number-m user-card-ring-number">{% if speech is not None %}{{ speech|floatformat:0 }}{% else %}&ndash;{% endif %}</span>
+        </span>
+        <span class="user-card-details">
+            <span class="text-label-small">Speech score</span>
+            <span class="user-card-stability">
+                <span class="text-label-small user-card-label">Stability</span>
+                <span class="number-s">{% if stability is not None %}{{ stability|floatformat:0 }}{% else %}&ndash;{% endif %}</span>
+            </span>
+            {% if trend %}{% include "web/components/badge.html" with text=trend tone=tone %}{% endif %}
+        </span>
+    </div>
+</div>

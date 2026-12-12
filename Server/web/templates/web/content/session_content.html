@@ -24,7 +24,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
 {% if data %}{{ data|json_script:"session-data" }}{% endif %}
 <section class="talk-stats" data-session-content data-session-url="{% url 'web:session' session.id %}">
     <div class="graphs">
-        <section class="score-card voice">
+        <section class="panel score-card voice">
             <div class="graph">
                 <h3>Voice dynamics</h3>
                 <div class="graph-plot">
@@ -42,25 +42,25 @@ are plain: one per page. session.js only looks inside [data-session-content].
                 {# The talk's four measures (GraphsService.VOICE_TILES), filled in by session.js: the measured value with its unit, green inside the good band of the ranges file, yellow inside medium, red outside. #}
                 <div class="data-grid">
                     <div class="data" data-voice-tile="pitch_range">
-                        <h4>Pitch Range</h4>
+                        <h4 class="text-label-small">Pitch Range</h4>
                         <h3>&ndash;</h3><span></span>
                     </div>
                     <div class="data" data-voice-tile="loudness">
-                        <h4>Loudness</h4>
+                        <h4 class="text-label-small">Loudness</h4>
                         <h3>&ndash;</h3><span></span>
                     </div>
                     <div class="data" data-voice-tile="pause_rhythm">
-                        <h4>Pause Rhythm</h4>
+                        <h4 class="text-label-small">Pause Rhythm</h4>
                         <h3>&ndash;</h3><span></span>
                     </div>
                     <div class="data" data-voice-tile="pace">
-                        <h4>Pace</h4>
+                        <h4 class="text-label-small">Pace</h4>
                         <h3>&ndash;</h3><span></span>
                     </div>
                 </div>
             </div>
         </section>
-        <section class="score-card stability">
+        <section class="panel score-card stability">
             <div class="graph">
                 <h3>Stability over the talk</h3>
                 <div class="graph-plot">
@@ -77,19 +77,19 @@ are plain: one per page. session.js only looks inside [data-session-content].
                 {% include "web/components/score_ring.html" with id="stability-score" measure="stability" label="Stability" %}
                 <div class="data-grid">
                     <div class="data good">
-                        <h4>Sway Area</h4>
+                        <h4 class="text-label-small">Sway Area</h4>
                         <h3>10.1</h3><span>cm^2</span>
                     </div>
                     <div class="data bad">
-                        <h4>Sway Speed</h4>
+                        <h4 class="text-label-small">Sway Speed</h4>
                         <h3>12.4</h3><span>mm/s</span>
                     </div>
                     <div class="data good">
-                        <h4>Time Centered</h4>
+                        <h4 class="text-label-small">Time Centered</h4>
                         <h3>74</h3><span>%</span>
                     </div>
                     <div class="data bad">
-                        <h4>Max Lean</h4>
+                        <h4 class="text-label-small">Max Lean</h4>
                         <h3>2.6</h3><span>cm</span>
                     </div>
                 </div>
@@ -97,13 +97,13 @@ are plain: one per page. session.js only looks inside [data-session-content].
         </section>
 
     </div>
-    <div class="talk-timeline">
+    <div class="panel talk-timeline">
         <div class="talk-timeline-head">
             <span class="talk-timeline-label">
                 {% heroicon_outline "microphone" size=20 aria_hidden="true" %}
                 Talk timeline
             </span>
-            <span class="talk-time">
+            <span class="number-m talk-time">
                 <span id="talk-time"></span>
                 <span class="talk-time-total" id="talk-time-total"></span>
             </span>
@@ -112,9 +112,9 @@ are plain: one per page. session.js only looks inside [data-session-content].
     </div>
 
     {# The session's talks, drawn by session.js from the JSON. The eye shows that talk in the graphs above (web:talk); the one shown is aria-current. #}
-    <section class="session-talks" aria-labelledby="session-talks-title">
+    <section class="panel session-talks" aria-labelledby="session-talks-title">
         <div class="session-talks-head">
-            <h2 class="session-talks-title" id="session-talks-title">Talks in this session</h2>
+            <h2 class="title-section session-talks-title" id="session-talks-title">Talks in this session</h2>
             {# The same as in the header: while live. Does nothing yet. #}
             {% if session.status == "LIVE" %}
             {% with number=session.talks.all|length|add:1|stringformat:"d" %}{% with label="Start talk "|add:number %}
@@ -123,7 +123,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
             {% endif %}
         </div>
         <div class="talk-table" role="table" aria-label="Talks">
-            <div class="talk-table-row talk-table-head" role="row">
+            <div class="text-label talk-table-row talk-table-head" role="row">
                 <div role="columnheader">Talk</div>
                 <div class="talk-table-started" role="columnheader">Started</div>
                 <div class="talk-table-length" role="columnheader">Length</div>
@@ -147,14 +147,14 @@ are plain: one per page. session.js only looks inside [data-session-content].
             <div class="talk-table-speech" role="cell">
                 <span class="score-bar score-bar-speech" data-score="speech">
                     <span class="visually-hidden" data-field="label"></span>
-                    <span class="score-bar-num" aria-hidden="true" data-field="value"></span>
+                    <span class="number-m score-bar-num" aria-hidden="true" data-field="value"></span>
                     <span class="score-bar-track" aria-hidden="true"><span class="score-bar-fill"></span></span>
                 </span>
             </div>
             <div class="talk-table-stability" role="cell">
                 <span class="score-bar score-bar-stability" data-score="stability">
                     <span class="visually-hidden" data-field="label"></span>
-                    <span class="score-bar-num" aria-hidden="true" data-field="value"></span>
+                    <span class="number-m score-bar-num" aria-hidden="true" data-field="value"></span>
                     <span class="score-bar-track" aria-hidden="true"><span class="score-bar-fill"></span></span>
                 </span>
             </div>

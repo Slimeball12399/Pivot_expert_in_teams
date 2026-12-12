@@ -3,7 +3,7 @@
 
 .dialog {
     box-sizing: border-box;
-    width: min(460px, calc(100% - 2rem));
+    width: min(460px, calc(100% - 32px));
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 20px;
@@ -12,7 +12,7 @@
     box-shadow: var(--shadow-dialog);
     /* At most the height of the window; anything taller (a dropdown
        included) scrolls inside the dialog. */
-    max-height: calc(100dvh - 2rem);
+    max-height: calc(100dvh - 32px);
     overflow-y: auto;
 }
 
@@ -27,7 +27,7 @@
     flex-direction: column;
     align-items: flex-start;
     margin: 0;
-    padding: 32px;
+    padding: 2rem;
 }
 
 .dialog-close {
@@ -64,7 +64,7 @@
     place-items: center;
     width: 56px;
     height: 56px;
-    margin-bottom: 24px;
+    margin-bottom: 1.5rem;
     border-radius: 16px;
     background: var(--rose);
     color: var(--navy);
@@ -78,28 +78,26 @@
 
 .dialog-title {
     margin: 0;
-    font-size: 26px;
-    line-height: 32px;
-    font-weight: 700;
+    line-height: 2rem;
 }
 
 .dialog-body {
-    margin: 8px 0 0;
-    line-height: 24px;
+    margin: 0.5rem 0 0;
+    line-height: 1.5rem;
     color: var(--text-muted);
 }
 
 .dialog-field {
     align-self: stretch;
-    margin-top: 24px;
+    margin-top: 1.5rem;
 }
 
 /* Icon with the title and text next to it (new session dialog), instead of the icon above. */
 .dialog-head {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding-right: 44px;  /* room for the close cross */
+    gap: 1rem;
+    padding-right: 2.75rem;  /* room for the close cross */
 }
 
 .dialog-head .dialog-icon {
@@ -114,7 +112,7 @@
 }
 
 .dialog-head .dialog-body {
-    margin-top: 4px;
+    margin-top: 0.25rem;
 }
 
 .dialog-actions {
@@ -122,13 +120,13 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 32px;
+    gap: 0.5rem;
+    margin-top: 2rem;
 }
 
 @media (max-width: 599px) {
     .dialog-panel {
-        padding: 24px;
+        padding: 1.5rem;
     }
 
     .dialog-actions {
@@ -155,7 +153,7 @@
 }
 
 .session-search .input {
-    padding-left: 40px;
+    padding-left: 2.5rem;
 }
 
 .session-search[hidden],
@@ -167,24 +165,11 @@
 .session-speaker {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 0.75rem;
     min-height: 44px;
-    padding: 8px 12px;
+    padding: 0.5rem 0.75rem;
     border: 1px solid var(--line);
     border-radius: 8px;
-}
-
-.session-speaker-initials {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
-    background: var(--rose);
-    color: var(--navy);
-    font-size: 12px;
-    font-weight: 700;
 }
 
 .session-speaker-text {
@@ -198,8 +183,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
-    color: var(--text-muted);
 }
 
 /* A search result: initials, then name and email. */
@@ -214,14 +197,14 @@
 }
 
 .session-start legend {
-    margin-bottom: 8px;
+    margin-bottom: 0.5rem;
     padding: 0;
 }
 
 /* Segmented toggle: radio buttons that look like two joined buttons. */
 .segmented {
     display: inline-flex;
-    padding: 4px;
+    padding: 0.25rem;
     border: 1px solid var(--line);
     border-radius: 8px;
 }
@@ -242,9 +225,9 @@
     place-items: center;
     min-width: 88px;
     height: 36px;
-    padding: 0 16px;
+    padding: 0 1rem;
     border-radius: 6px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 500;
     cursor: pointer;
 }

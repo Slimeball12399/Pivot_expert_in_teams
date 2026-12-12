@@ -21,44 +21,44 @@ Styles in web/css/sessions.css. Times are UTC, like the table's.
 {% with user=session.speaker.user %}
 {% url 'web:session_live' session.id as live_url %}
 {% if kind == "live" %}
-<section class="session-card session-card-live" aria-labelledby="session-card-{{ session.id }}">
-    <span class="session-avatar session-card-avatar" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
+<section class="card session-card session-card-live" aria-labelledby="session-card-{{ session.id }}">
+    <span class="avatar avatar-large" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
     <span class="session-card-text">
-        <span class="session-card-label">
+        <span class="text-label session-card-label">
             <span class="session-card-dot" aria-hidden="true"></span>
             Live now &middot; {{ session.talk_count }} talk{{ session.talk_count|pluralize }}
         </span>
-        <h2 class="session-card-name" id="session-card-{{ session.id }}">{{ user.get_full_name }}</h2>
+        <h2 class="title-card session-card-name" id="session-card-{{ session.id }}">{{ user.get_full_name }}</h2>
         {# No boards yet. #}
-        <span class="session-card-meta">
+        <span class="text-meta session-card-meta">
             Board &ndash; &middot; started {{ session.started_at|date:"H:i" }} &middot;
             {% if session.display == "BOTH" %}on this device and {{ user.first_name }}&rsquo;s phone{% else %}on this device{% endif %}
         </span>
     </span>
     {% if session.started_at %}
-    <span class="session-card-clock" data-session-elapsed data-elapsed-plain
+    <span class="number-xl session-card-clock" data-session-elapsed data-elapsed-plain
         data-started-at="{{ session.started_at|date:'c' }}"></span>
     {% endif %}
     {% include "web/components/button.html" with text="Reconnect" icon="arrow-path" href=live_url %}
 </section>
 {% else %}
-<div class="session-card session-card-upcoming">
+<div class="card session-card session-card-upcoming">
     <span class="session-card-when">
         {% if session.scheduled_at %}
-        <span class="session-card-time">{{ session.scheduled_at|date:"H:i" }}</span>
-        <span class="session-card-soon">
+        <span class="number-l session-card-time">{{ session.scheduled_at|date:"H:i" }}</span>
+        <span class="text-meta session-card-soon">
             {% if session.scheduled_at <= now %}Due now{% elif session.scheduled_at|date:"Ymd" == now|date:"Ymd" %}in {{ session.scheduled_at|timeuntil:now }}{% else %}{{ session.scheduled_at|date:"D j M" }}{% endif %}
         </span>
         {% else %}
-        <span class="session-card-time">&ndash;</span>
-        <span class="session-card-soon">No time set</span>
+        <span class="number-l session-card-time">&ndash;</span>
+        <span class="text-meta session-card-soon">No time set</span>
         {% endif %}
     </span>
-    <span class="session-avatar session-card-avatar-small" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
+    <span class="avatar" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
     <span class="session-card-text">
-        <strong class="session-card-person">{{ user.get_full_name }}</strong>
+        <strong class="text-name session-card-person">{{ user.get_full_name }}</strong>
         {# No boards yet. #}
-        <span class="session-card-meta">Board &ndash;</span>
+        <span class="text-meta session-card-meta">Board &ndash;</span>
     </span>
     <form method="post" action="{{ live_url }}">
         {% csrf_token %}

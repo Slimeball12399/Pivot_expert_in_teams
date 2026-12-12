@@ -173,7 +173,7 @@ document.addEventListener("DOMContentLoaded", function () {
             item.setAttribute("aria-selected", "false");
 
             var badge = document.createElement("span");
-            badge.className = "session-speaker-initials";
+            badge.className = "avatar session-speaker-initials";
             badge.setAttribute("aria-hidden", "true");
             badge.textContent = initials(speaker);
             var text = document.createElement("span");
@@ -181,7 +181,7 @@ document.addEventListener("DOMContentLoaded", function () {
             var name = document.createElement("strong");
             name.textContent = speaker.first_name + " " + speaker.last_name;
             var email = document.createElement("span");
-            email.className = "session-speaker-email";
+            email.className = "text-meta session-speaker-email";
             email.textContent = speaker.email;
             text.append(name, email);
             item.append(badge, text);

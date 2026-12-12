@@ -1,0 +1,44 @@
+{% comment %}
+Device card, as on the design's home page: a board's name and studio, its
+status as a badge (the card's top edge in the badge's colour), and its Wi-Fi
+with one line that depends on the status: in session, its trainer and how
+long it has run; ready, its last calibration; offline, when it was last
+online. Styles in web/css/device-card.css; the page also loads badge.css.
+
+  {% include "web/components/device_card.html" with device=device %}
+
+  device  a Device (core/models/devices.py). For an IN_SESSION one, its live
+          session in device.live_sessions, loaded with the devices so each
+          card needs no query of its own:
+
+          Device.objects.prefetch_related(Prefetch(
+              "sessions", to_attr="live_sessions",
+              queryset=Session.objects.filter(status=Session.Status.LIVE).select_related("trainer__user")))
+{% endcomment %}
+<div class="card device-card device-card-{{ device.status|lower }}">
+    <div class="device-card-title">
+        <strong class="text-name">{{ device.name }}</strong>
+        <span class="text-secondary">{{ device.studio }}</span>
+    </div>
+    {# Badge tones as the session rows' status column: ready green, in session blue, offline grey. #}
+    {% if device.status == "READY" %}
+    {% include "web/components/badge.html" with text=device.get_status_display tone="success" %}
+    {% elif device.status == "IN_SESSION" %}
+    {% include "web/components/badge.html" with text=device.get_status_display tone="info" %}
+    {% else %}
+    {% include "web/components/badge.html" with text=device.get_status_display %}
+    {% endif %}
+    <span class="text-meta device-card-meta">
+        {{ device.wifi }} &middot;
+        {% if device.status == "IN_SESSION" %}
+        {% with session=device.live_sessions.0 %}
+        {% if session.trainer %}with {{ session.trainer.user.get_full_name }} &middot;{% endif %}
+        {% if session.started_at %}{{ session.started_at|timesince }}{% else %}just started{% endif %}
+        {% endwith %}
+        {% elif device.status == "OFFLINE" %}
+        {% if device.last_online_at %}last online {{ device.last_online_at|timesince }} ago{% else %}never online{% endif %}
+        {% else %}
+        {% if device.calibrated_at %}calibrated {{ device.calibrated_at|date:"j M" }}{% else %}not calibrated yet{% endif %}
+        {% endif %}
+    </span>
+</div>

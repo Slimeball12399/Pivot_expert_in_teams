@@ -27,7 +27,7 @@ The search asks web:invite_suggestions with own=1; Start / Save post the form to
         <div class="dialog-head">
             <div class="dialog-icon">{% heroicon_outline "microphone" size=24 aria_hidden="true" %}</div>
             <div class="dialog-head-text">
-                <h2 class="dialog-title" id="new-session-title">New session</h2>
+                <h2 class="title-card dialog-title" id="new-session-title">New session</h2>
                 <p class="dialog-body" id="new-session-intro">Choose the user and when the session starts.</p>
             </div>
         </div>
@@ -44,10 +44,10 @@ The search asks web:invite_suggestions with own=1; Start / Save post the form to
             </div>
             {# The picked user, shown instead of the search field. #}
             <div class="session-speaker" id="new-session-picked" hidden>
-                <span class="session-speaker-initials" id="new-session-picked-initials" aria-hidden="true"></span>
+                <span class="avatar session-speaker-initials" id="new-session-picked-initials" aria-hidden="true"></span>
                 <span class="session-speaker-text">
                     <strong id="new-session-picked-name"></strong>
-                    <span class="session-speaker-email" id="new-session-picked-email"></span>
+                    <span class="text-meta session-speaker-email" id="new-session-picked-email"></span>
                 </span>
                 {% include "web/components/button.html" with text="Change" variant="text" id="new-session-change" %}
             </div>

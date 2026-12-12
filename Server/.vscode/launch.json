@@ -9,24 +9,31 @@
         {
             // Pages and the API: http://127.0.0.1:8000/, and from a phone on the
             // same Wi-Fi at http://<this PC's IP>:8000/ (0.0.0.0: every network
-            // card; the IP must be in DJANGO_ALLOWED_HOSTS). --noreload so the
-            // breakpoints stay attached; restart it (Ctrl+Shift+F5) after a change.
+            // card; the IP must be in DJANGO_ALLOWED_HOSTS). Reloads by itself when
+            // a .py file or a template changes (runserver's autoreloader starts a
+            // new child process; subProcess keeps the debugger and breakpoints on
+            // it). Static JS and CSS are read from disk on every request: a normal
+            // browser refresh shows them (Ctrl+F5 if the browser cached them).
             "name": "Web (runserver)",
             "type": "debugpy",
             "request": "launch",
             "python": "${workspaceFolder}/.venv/Scripts/python.exe",
             "program": "${workspaceFolder}/manage.py",
-            "args": ["runserver", "0.0.0.0:8000", "--noreload"],
+            "args": ["runserver", "0.0.0.0:8000"],
             "cwd": "${workspaceFolder}",
             "django": true,
-            "justMyCode": true
+            "justMyCode": true,
+            "subProcess": true
         },
         {
             // The live process: WebRTC, recordings, live voice windows. uvicorn
             // in this process, not through run_live (which starts uvicorn as a
             // child process the debugger wouldn't be in). Same address as
             // run_live's defaults; change both if LIVE_INTERNAL_HOST/PORT are
-            // set in .env.
+            // set in .env. --reload restarts it when a .py file in the apps it
+            // uses changes (not .venv or files/); a restart drops the live
+            // connections, so a running talk has to reconnect. uvicorn ignores
+            // --workers with --reload; it is one process either way.
             "name": "Live (uvicorn)",
             "type": "debugpy",
             "request": "launch",
@@ -34,13 +41,16 @@
             "module": "uvicorn",
             "args": [
                 "pivot.live_asgi:application",
-                "--host", "127.0.0.1", "--port", "8100",
-                "--workers", "1", "--lifespan", "on"
+                "--host", "127.0.0.1", "--port", "8100", "--lifespan", "on",
+                "--reload",
+                "--reload-dir", "pivot", "--reload-dir", "live", "--reload-dir", "core",
+                "--reload-dir", "accounts"
             ],
             "cwd": "${workspaceFolder}",
             "env": {"DJANGO_SETTINGS_MODULE": "pivot.settings_live"},
             "django": true,
-            "justMyCode": true
+            "justMyCode": true,
+            "subProcess": true
         },
         {
             // The background worker: each finished talk's analysis (core/tasks.py).

@@ -37,7 +37,7 @@ as query parameters named after the groups (?status=active).
         {% for group in groups %}
         <div class="filter-group" role="group" aria-labelledby="{{ id }}-{{ group.name }}"
             data-filter-group="{{ group.name }}" data-multiple="{{ group.multiple|yesno:'true,false' }}">
-            <p class="filter-group-label" id="{{ id }}-{{ group.name }}">{{ group.label }}</p>
+            <p class="text-label filter-group-label" id="{{ id }}-{{ group.name }}">{{ group.label }}</p>
             <div class="filter-group-tags">
                 {% for option in group.options %}
                 <button type="button" class="filter-tag" data-value="{{ option.value }}"

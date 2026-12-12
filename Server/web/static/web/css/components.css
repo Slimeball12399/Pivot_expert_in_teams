@@ -1,0 +1,46 @@
+/* Shared elements: cards, panels and avatars. A component adds its own class
+   for its layout and only overrides what it really needs (e.g. padding).
+   Loaded in base.html after typography.css. */
+
+/* Card: a small white box (user card, device card, session cards, voice measures). */
+.card {
+    box-sizing: border-box;
+    padding: 0.875rem 1rem;
+    border-radius: 12px;
+    background: var(--background-raised);
+    color: var(--text);
+}
+
+/* Panel: a big white box with a line and a shadow (score cards, the talks
+   list, the talk timeline). */
+.panel {
+    box-sizing: border-box;
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--background-raised);
+    color: var(--text);
+    box-shadow: var(--shadow-menu);
+}
+
+/* Avatar: a person's initials in a rose circle, 32px; avatar-large is 52px. */
+.avatar {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--rose);
+    color: var(--navy);
+    font-family: "Jost", sans-serif;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.avatar-large {
+    width: 52px;
+    height: 52px;
+    font-size: 1rem;
+}

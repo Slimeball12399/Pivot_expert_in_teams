@@ -21,10 +21,10 @@ Other code updates it without a redraw:
 {% endcomment %}
 {% load l10n %}
 {# unlocalize: CSS needs 1.6, never a localized 1,6 #}
-<div class="voice-measure {{ line }}" id="{{ id }}" style="--score: {{ score|unlocalize }}">
-    <span class="voice-measure-name">{{ name }}</span>
+<div class="card voice-measure {{ line }}" id="{{ id }}" style="--score: {{ score|unlocalize }}">
+    <span class="text-label-small voice-measure-name">{{ name }}</span>
     <span class="voice-measure-value">
-        <span class="voice-measure-score">{% if score > 0 %}+{% endif %}{{ score }}</span>
+        <span class="number-l voice-measure-score">{% if score > 0 %}+{% endif %}{{ score }}</span>
         <span class="voice-measure-raw">{{ raw }}</span>
     </span>
     <span class="voice-measure-bar" aria-hidden="true"></span>

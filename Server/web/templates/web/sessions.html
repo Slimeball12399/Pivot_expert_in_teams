@@ -47,7 +47,7 @@
         {% include "web/components/session_card.html" with session=live kind="live" %}
     {% elif upcoming %}
         <section class="session-cards-next" aria-labelledby="session-cards-next-title">
-            <h2 class="session-cards-title" id="session-cards-next-title">Up next</h2>
+            <h2 class="title-section session-cards-title" id="session-cards-next-title">Up next</h2>
             <div class="session-cards">
                 {% for next in upcoming %}
                 {% include "web/components/session_card.html" with session=next kind="upcoming" %}
@@ -61,7 +61,7 @@
 
     {# Sessions table, the columns as in the design. Search and filter go through the URL (?q=, ?status=). #}
     <div class="session-table" role="table" aria-label="Sessions">
-        <div class="session-table-row session-table-head" role="row">
+        <div class="text-label session-table-row session-table-head" role="row">
             <div class="session-table-date" role="columnheader">Date</div>
             <div class="session-table-user" role="columnheader">User</div>
             <div class="session-table-board" role="columnheader">Board</div>

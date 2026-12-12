@@ -23,7 +23,7 @@
 .live-screen[data-has-content] .live-loading {
     flex-direction: row;
     min-height: 0;
-    gap: 8px;
+    gap: 0.5rem;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--line);
     background: var(--background-raised);

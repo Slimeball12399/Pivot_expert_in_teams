@@ -12,22 +12,22 @@ narrow list layout a meta line under it stands in for the hidden columns.
 <div class="user-table-row" role="row">
     <div class="user-table-name" role="cell">
         {% if row.kind == "speaker" %}
-        <span class="user-avatar" aria-hidden="true">
+        <span class="avatar user-avatar" aria-hidden="true">
             {{ row.first_name|first }}{{ row.last_name|first }}
         </span>
         {% else %}
-        <span class="user-avatar user-avatar-invite" aria-hidden="true">
+        <span class="avatar user-avatar user-avatar-invite" aria-hidden="true">
             {% heroicon_outline "envelope" size=16 %}
         </span>
         {% endif %}
         <span class="user-name">
             {% if row.kind == "speaker" %}
-            <span class="user-name-text">{{ row.first_name }} {{ row.last_name }}</span>
+            <span class="text-name user-name-text">{{ row.first_name }} {{ row.last_name }}</span>
             {% else %}
-            <span class="user-name-text user-name-none">Not joined yet</span>
+            <span class="user-name-text text-secondary">Not joined yet</span>
             {% endif %}
-            <span class="user-email">{{ row.email }}</span>
-            <span class="user-meta">
+            <span class="text-meta user-email">{{ row.email }}</span>
+            <span class="text-meta user-meta">
                 {% if layout == "speakers" %}
                 {{ row.sessions }} session{{ row.sessions|pluralize }}
                 {% if row.last_session %}&middot; last {{ row.last_session|date:"j M" }}{% endif %}

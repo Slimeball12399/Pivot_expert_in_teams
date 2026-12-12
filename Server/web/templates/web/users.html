@@ -44,7 +44,7 @@
 
     {# Users table: speakers and invites in one list ("mixed"), or only speakers with their session numbers ("speakers"). Sample rows for now. #}
     <div class="user-table" role="table" aria-label="Users" data-layout="{{ layout }}">
-        <div class="user-table-row user-table-head" role="row">
+        <div class="text-label user-table-row user-table-head" role="row">
             <div class="user-table-name" role="columnheader">Name</div>
             {% if layout == "speakers" %}
             <div class="user-table-sessions" role="columnheader">Sessions</div>
@@ -81,7 +81,7 @@
             {% heroicon_outline "x-mark" size=20 aria_hidden="true" %}
         </button>
         <div class="dialog-icon">{% heroicon_outline "user-plus" size=24 aria_hidden="true" %}</div>
-        <h2 class="dialog-title" id="invite-dialog-title">Invite a user</h2>
+        <h2 class="title-card dialog-title" id="invite-dialog-title">Invite a user</h2>
         <p class="dialog-body">They get an email with a link to train with you in Pivot.</p>
 
         <div class="input-field dialog-field" id="invite-email-field">

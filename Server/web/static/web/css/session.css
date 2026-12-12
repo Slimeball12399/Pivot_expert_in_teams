@@ -24,7 +24,7 @@
    keeps its own width. */
 .graphs > .score-card {
     /* graph 300px + gap 1.5rem + score (160px + 3rem) + padding 2 x 1.5rem + border 2px = 582px */
-    flex: 1 1 calc(300px + 1.5rem + 160px + 3rem + 3rem + 2px);
+    flex: 1 1 calc(300px + 24px + 160px + 48px + 48px + 2px);
     min-width: 0;
     display: flex;
     flex-direction: row;
@@ -51,13 +51,12 @@
     margin: 0;
 }
 
-
 /* Right column: the score ring with the data grid under it, 0.5rem apart,
    centred vertically next to the graph. */
 .score-card > .score {
     flex: none;
     align-self: center;
-    width: calc(160px + 3rem);   /* the score ring (160px) plus 1.5rem on each side */
+    width: calc(160px + 48px);   /* the score ring (160px) plus 1.5rem on each side */
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -76,7 +75,6 @@
     overflow: hidden;   /* while the window shrinks, the chart can't poke out before it redraws */
 }
 
-
 /* Card heading ("Stability over the talk"): capitals. */
 .score-card > .graph > h3 {
     text-transform: uppercase;
@@ -94,15 +92,10 @@
 /* The talk slider in a card of its own, like the score cards above it (white
    in light mode, raised navy in dark mode), without their coloured top edge. */
 .talk-timeline {
-    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     padding: 1rem 1.5rem 1.25rem;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--background-raised);
-    box-shadow: var(--shadow-menu);
 }
 
 /* Above the slider: microphone icon and label on the left, the time on the right. */
@@ -118,7 +111,7 @@
     align-items: center;
     gap: 0.5rem;
     font-family: "Jost", sans-serif;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
     text-transform: uppercase;   /* like the card headings */
     color: var(--text);
@@ -128,10 +121,6 @@
     display: inline-flex;
     align-items: baseline;
     gap: 0.25rem;
-    font-family: "Jost", sans-serif;
-    font-size: 18px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
     color: var(--text);
 }
 
@@ -174,7 +163,7 @@
     box-sizing: border-box;
     width: 20px;
     height: 20px;
-    margin-top: -7px;   /* centres the 20px handle on the 6px track */
+    margin-top: -0.4375rem;   /* centres the 20px handle on the 6px track */
     border: 3px solid var(--background-raised);
     border-radius: 50%;
     background: var(--text);
@@ -198,15 +187,10 @@
 /* Talks in this session: a card like the talk slider's, with a small table
    (a grid per row, the same column widths in every row so they line up). */
 .session-talks {
-    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem 1.5rem 1.25rem;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--background-raised);
-    box-shadow: var(--shadow-menu);
 }
 
 /* The title on the left, Start talk on the right. */
@@ -220,15 +204,11 @@
 
 .session-talks-title {
     margin: 0;
-    font-family: "Jost", sans-serif;
-    font-size: 20px;
-    font-weight: 600;
 }
 
 .talk-table {
     container: talk-table / inline-size;
-    font-size: 14px;
-    line-height: 20px;
+    line-height: 1.25rem;
 }
 
 .talk-table-row {
@@ -236,8 +216,8 @@
     display: grid;
     grid-template-columns: 88px 80px 80px minmax(140px, 1fr) minmax(140px, 1fr) 76px;
     align-items: center;
-    column-gap: 16px;
-    padding: 0 8px;
+    column-gap: 1rem;
+    padding: 0 0.5rem;
     border-top: 1px solid var(--line);
     border-radius: 8px;
 }
@@ -248,19 +228,13 @@
 
 /* Column headers: the design system's caption style, on one line. */
 .talk-table-head > [role="columnheader"] {
-    padding: 8px 0;
-    font-size: 12px;
-    line-height: 16px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    padding: 0.5rem 0;
     white-space: nowrap;
-    color: var(--text-muted);
 }
 
 .talk-table-row > [role="cell"] {
     min-width: 0;
-    padding: 8px 0;
+    padding: 0.5rem 0;
 }
 
 .talk-table-row:not(.talk-table-head):hover {
@@ -287,7 +261,7 @@
 .talk-table-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 4px;
+    gap: 0.25rem;
 }
 
 /* A discarded talk: crossed out and greyed, its scores still there, the eye still works. */
@@ -352,7 +326,7 @@
 
 .talk-table-empty {
     margin: 0;
-    padding: 16px 8px;
+    padding: 1rem 0.5rem;
     color: var(--text-muted);
 }
 
@@ -363,7 +337,7 @@
     --score-bar-color: var(--speech);
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 0.625rem;
 }
 
 .score-bar-stability {
@@ -372,11 +346,7 @@
 
 .score-bar-num {
     flex: none;
-    width: 2.25rem;
-    font-family: "Jost", sans-serif;
-    font-size: 18px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    width: 36px;
 }
 
 .score-bar-none {

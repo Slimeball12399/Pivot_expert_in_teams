@@ -17,10 +17,10 @@ timeline-chart.js and polar-chart.js.
 {% load static %}
 <section class="talk-graphs">
     <div class="charts">
-        <section class="score-card stability stability-now" aria-labelledby="live-stability-now-title">
+        <section class="panel score-card stability stability-now" aria-labelledby="live-stability-now-title">
             <div class="stability-now-head">
                 <div class="stability-now-score-block">
-                    <h2 id="live-stability-now-title">Stability now</h2>
+                    <h2 class="text-label" id="live-stability-now-title">Stability now</h2>
                     <span class="stability-now-score" id="live-stability-score">66</span>
                 </div>
                 <div class="stability-now-summary">
@@ -33,22 +33,22 @@ timeline-chart.js and polar-chart.js.
             </div>
             <div class="data-grid">
                 <div class="data">
-                    <h4>Sway area</h4>
+                    <h4 class="text-label-small">Sway area</h4>
                     <h3 id="live-sway-area">10.1</h3><span>cm²</span>
                 </div>
                 <div class="data">
-                    <h4>Sway speed</h4>
+                    <h4 class="text-label-small">Sway speed</h4>
                     <h3 id="live-sway-speed">11.8</h3><span>mm/s</span>
                 </div>
                 <div class="data">
-                    <h4>Time centred</h4>
+                    <h4 class="text-label-small">Time centred</h4>
                     <h3 id="live-time-centred">76</h3><span>%</span>
                 </div>
             </div>
         </section>
-        <section class="score-card live-talk" aria-labelledby="live-voice-title">
+        <section class="panel score-card live-talk" aria-labelledby="live-voice-title">
             <div class="voice-head">
-                <h2 id="live-voice-title">Voice</h2>
+                <h2 class="text-label" id="live-voice-title">Voice</h2>
                 {# live.js: "Updated 3 s ago", from when the last window was recorded. #}
                 <span class="live-voice-updated" id="live-voice-updated">No voice data yet</span>
             </div>

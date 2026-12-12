@@ -4,14 +4,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 0.5rem;
     box-sizing: border-box;
     height: 44px;
-    padding: 0 24px;
+    padding: 0 1.5rem;
     border: 2px solid transparent;
     border-radius: 8px;
     font-family: "Jost", sans-serif;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 500;
     line-height: 1;
     text-decoration: none;
@@ -90,7 +90,7 @@
     background: transparent;
     color: var(--text);
     font-family: "Outfit", sans-serif;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 3px;

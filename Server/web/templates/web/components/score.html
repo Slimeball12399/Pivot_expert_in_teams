@@ -18,7 +18,7 @@ Score: a number out of 100 with its change over the last month next to it
         {% if change is not None %}, {{ change|stringformat:"+d" }} this month{% endif %}
     </span>
     <span class="score-row" aria-hidden="true">
-        <span class="score-num">{{ value }}</span>
+        <span class="number-s score-num">{{ value }}</span>
         {% if change is not None %}
         <span class="score-change{% if change > 0 %} score-up{% elif change < 0 %} score-down{% endif %}">
             {% if change == 0 %}0{% else %}{{ change|stringformat:"+d" }}{% endif %}

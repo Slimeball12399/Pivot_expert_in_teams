@@ -1,5 +1,17 @@
 {% extends "web/base.html" %}
+{% load static %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'web/css/user-card.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/device-card.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
+{% endblock %}
 
 {% block content %}
 <h1>Hello world</h1>
+{# Example cards, until the home page itself is built: the devices come from the view, one per status. #}
+{% for device in devices %}
+{% include "web/components/device_card.html" with device=device %}
+{% endfor %}
+{% include "web/components/user_card.html" with name="Maja Holm" initials="MH" last_session="25 Sep" speech=72 stability=64 trend="Improving" tone="success" %}
 {% endblock %}

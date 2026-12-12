@@ -28,6 +28,7 @@
     --stability: #2695ac;
     /* Feedback colours as text (darker in light mode, lighter in dark mode, 4.5:1 or better). */
     --success-text: #2a7550;
+    --warning-text: #7f6100;
     --error-text: #c2262a;
     color-scheme: light;
 }
@@ -45,6 +46,7 @@
     --stability: #1d97a3;
     --blue: #8faae8;  /* design system: info blue in the dark theme (#183b89 is too dark on navy) */
     --success-text: #6fcc9c;
+    --warning-text: #e0c25a;
     --error-text: #ff8a8b;
     color-scheme: dark;
 }
@@ -69,7 +71,7 @@ a {
 h1, h2, h3, h4, h5, h6 {
     font-family: "Jost", sans-serif;
     /* Browser defaults are 0.67em-2.33em above and below, which leaves big gaps. */
-    margin: 0 0 8px;
+    margin: 0 0 0.5rem;
     line-height: 1.15;
 }
 
@@ -84,7 +86,7 @@ h1, h2, h3, h4, h5, h6 {
     position: absolute;
     width: 1px;
     height: 1px;
-    margin: -1px;
+    margin: -0.0625rem;
     padding: 0;
     overflow: hidden;
     clip: rect(0 0 0 0);

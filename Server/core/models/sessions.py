@@ -37,6 +37,15 @@ class Session(UUIDModel):
         on_delete=models.CASCADE,
         related_name="sessions",
     )
+    # The board the session runs on. SET_NULL: deleting a board keeps the
+    # session history; null for sessions without a board.
+    device = models.ForeignKey(
+        "core.Device",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sessions",
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.NOT_STARTED)
     # Where the live feedback is shown to the speaker.
     display = models.CharField(max_length=8, choices=Display.choices, default=Display.WEB)
