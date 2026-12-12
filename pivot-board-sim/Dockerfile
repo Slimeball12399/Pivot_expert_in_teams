@@ -1,6 +1,9 @@
 # Board simulator, wire format v2.
-#   docker build -t pivot-board-sim simulator
-#   docker run --rm -p 8088:8088 -e SIM_HOST=host.docker.internal -e SIM_BENCH=1 pivot-board-sim
+# Settings (board id, token, server) come from .env, see .env.example.
+#   docker compose up --build
+# or without compose, from this folder:
+#   docker build -t pivot-board-sim .
+#   docker run --rm -p 8088:8088 --env-file .env pivot-board-sim
 FROM python:3.13-slim
 WORKDIR /sim
 COPY requirements.txt .

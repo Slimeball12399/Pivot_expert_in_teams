@@ -328,6 +328,15 @@ LIVE_RECONNECT_SECONDS = int(os.environ.get("LIVE_RECONNECT_SECONDS", "").strip(
 LIVE_FEEDBACK_SECONDS = float(os.environ.get("LIVE_FEEDBACK_SECONDS", "").strip() or 5)
 LIVE_FEEDBACK_MIN_SECONDS = float(os.environ.get("LIVE_FEEDBACK_MIN_SECONDS", "").strip() or 10)
 
+# Boards: bench mode (plain TCP, HMAC on UDP) for every board instead of
+# TLS + AES-GCM. One switch for the whole server, for the simulator and
+# boards on the bench. Never on the VPS.
+BOARD_ALLOW_INSECURE = os.environ.get("BOARD_ALLOW_INSECURE", "False").strip().lower() == "true"
+# Fernet key the board tokens are stored encrypted with (BoardsService).
+# Required. Never change it once boards exist: their tokens could not be
+# read any more and every board would have to be set up again.
+BOARD_TOKEN_KEY = os.environ["BOARD_TOKEN_KEY"]
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
