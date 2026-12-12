@@ -25,6 +25,8 @@ FEEDBACK = FeedbackService(
     AUDIO, CONNECTIONS.connections, interval=settings.LIVE_FEEDBACK_SECONDS,
     min_seconds=settings.LIVE_FEEDBACK_MIN_SECONDS)
 AUDIO.on_written = FEEDBACK.audio_written
+# A finished session's tool process (FeedbackService's runner) ends with it.
+CONNECTIONS.on_session_closed = FEEDBACK.close_session
 
 
 async def close():

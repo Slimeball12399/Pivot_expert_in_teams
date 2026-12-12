@@ -48,7 +48,11 @@ class AudioService:
         # Where the recordings go: <files_dir>/recordings/<talk id>.pcm
         # (settings.FILES_DIR, the folder the web and live processes share).
         self.recordings_dir = files_dir / "recordings"
-        # How much audio the rolling window keeps, for the live voice windows.
+        # How long a live voice window is: the analysed chunks kept per
+        # recording (Recording.add_chunk, FeedbackService).
+        self.window = timedelta(seconds=window_seconds)
+        # The most audio a recording keeps that wasn't analysed yet (the next
+        # chunk). Normally about 5 s; this much only when marks are skipped.
         self.window_bytes = int(window_seconds * SAMPLE_RATE * BYTES_PER_SAMPLE)
         # How often a recording is synced to the disk: what a crash can lose at most.
         self.sync_interval = timedelta(seconds=sync_seconds)
