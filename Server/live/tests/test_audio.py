@@ -3,6 +3,7 @@ import uuid
 from datetime import timedelta
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import av
 from aiortc.mediastreams import MediaStreamError
@@ -60,10 +61,12 @@ class RecordingTests(FilesTestCase):
         now = timezone.now()
         recording.write(b"ab", now)
 
-        with self.subTest("paused: nothing written, the window emptied"):
+        with self.subTest("paused: nothing written, the audio and the chunks emptied"):
+            recording.chunks.append(object())
             recording.pause()
             recording.write(b"cd", now)
-            self.assertIsNone(recording.current_window())
+            self.assertIsNone(recording.take_chunk())
+            self.assertEqual(len(recording.chunks), 0)
         with self.subTest("resumed: the same file goes on, the clock starts again"):
             recording.marks_taken = 3
             resumed = now + timedelta(seconds=7)
@@ -85,15 +88,38 @@ class RecordingTests(FilesTestCase):
         second.close()
         self.assertEqual(second.path.read_bytes(), b"abcd")
 
-    def test_the_window_keeps_the_last_window_bytes(self):
+    def test_a_chunk_is_the_audio_since_the_last_one(self):
         recording = self.make_recording(window_bytes=6)
         start = timezone.now()
         for second, pcm in enumerate([b"aa", b"bb", b"cc", b"dd"]):
             recording.write(pcm, start + timedelta(seconds=second))
-        # 8 bytes written, 6 kept: the oldest frame dropped, the window starts at the second one.
-        self.assertEqual(recording.current_window(), (start + timedelta(seconds=1), b"bbccdd"))
+        with self.subTest("at most window_bytes: the oldest frame dropped, the chunk starts at the second one"):
+            self.assertEqual(recording.take_chunk(), (start + timedelta(seconds=1), b"bbccdd"))
+        with self.subTest("taken: the next chunk starts empty"):
+            self.assertIsNone(recording.take_chunk())
+            recording.write(b"ee", start + timedelta(seconds=4))
+            self.assertEqual(recording.take_chunk(), (start + timedelta(seconds=4), b"ee"))
         recording.close()
-        self.assertEqual(recording.path.read_bytes(), b"aabbccdd")  # the file keeps everything
+        self.assertEqual(recording.path.read_bytes(), b"aabbccddee")  # the file keeps everything
+
+    def test_the_chunks_kept_cover_the_window(self):
+        recording = self.make_recording()
+        start = timezone.now()
+
+        def chunk(second, seconds=5):
+            return SimpleNamespace(start_at=start + timedelta(seconds=second),
+                                   window_length=timedelta(seconds=seconds))
+
+        for second in range(0, 40, 5):
+            recording.add_chunk(chunk(second), timedelta(seconds=30))
+        # Eight 5 s chunks: the last six, 30 s.
+        self.assertEqual([kept.start_at for kept in recording.chunks],
+                         [start + timedelta(seconds=second) for second in range(10, 40, 5)])
+        with self.subTest("a longer chunk (marks skipped) pushes out as much"):
+            recording.add_chunk(chunk(40, seconds=10), timedelta(seconds=30))
+            self.assertEqual(sum((kept.window_length for kept in recording.chunks), timedelta()),
+                             timedelta(seconds=30))
+        recording.close()
 
 
 class AudioServiceTests(FilesTestCase):
