@@ -82,6 +82,9 @@ class ConnectionService:
         self.connections: dict[tuple[uuid.UUID, Connection.Kind], Connection] = {}
         # The running reconnect timers (time_out), by the dropped connection's key.
         self.timeouts: dict[tuple[uuid.UUID, Connection.Kind], asyncio.Task] = {}
+        # Awaited when a session is closed: on_session_closed(session_id)
+        # (FeedbackService.close_session, live/runtime.py). None: nothing.
+        self.on_session_closed = None
 
     async def create_offer(self, session_id: uuid.UUID, user_id: uuid.UUID,
                            kind: Connection.Kind) -> str:
@@ -253,4 +256,6 @@ class ConnectionService:
         for connection in connections:
             del self.connections[connection.key]
             await connection.close()
+        if self.on_session_closed is not None:
+            await self.on_session_closed(session_id)
         return bool(connections)

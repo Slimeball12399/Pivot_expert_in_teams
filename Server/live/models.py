@@ -7,7 +7,7 @@ import asyncio
 import os
 import uuid
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 
@@ -86,9 +86,10 @@ class Connection:
 
 class Recording:
     """One talk's audio as the live process receives it: raw PCM appended to
-    a file, and the last window_seconds of it in memory for the live voice
-    windows. Its methods only change the recording itself; AudioService
-    decides when (which talk, when to start, pause and finish).
+    a file and, for the live voice windows, the audio not analysed yet (the
+    next chunk) in memory, with the results of the chunks analysed so far
+    (FeedbackService). Its methods only change the recording itself;
+    AudioService decides when (which talk, when to start, pause and finish).
 
     The file is raw PCM, 16-bit little-endian, mono, at the AudioService's
     rate, with no header: append-only, so a restart of the live process loses
@@ -110,11 +111,15 @@ class Recording:
         # 5 s marks have passed since then.
         self.resumed_at = now
         self.marks_taken = 0
-        # The rolling window: (receive time, PCM) per frame, oldest first,
-        # at most window_bytes of PCM in total.
+        # The audio since the last chunk was taken (take_chunk): (receive
+        # time, PCM) per frame, oldest first, at most window_bytes of PCM in
+        # total (only reached when marks are skipped for a long time).
         self.window: deque[tuple[datetime, bytes]] = deque()
         self.window_bytes = window_bytes
         self.buffered_bytes = 0
+        # The analysed chunks of the live window, oldest first: an unsaved
+        # PartialVoiceResult each, about one window long together (add_chunk).
+        self.chunks: deque = deque()
         # When the last frame was written (UTC): where a pause after a drop
         # really started.
         self.last_frame_at: datetime | None = None
@@ -134,11 +139,12 @@ class Recording:
         self.last_frame_at = now
 
     def pause(self):
-        """Stops writing. The window is emptied: no window may hold audio from
-        both sides of a pause."""
+        """Stops writing. The audio and the chunks are emptied: no window may
+        hold audio from both sides of a pause."""
         self.state = Recording.State.PAUSED
         self.window.clear()
         self.buffered_bytes = 0
+        self.chunks.clear()
 
     def resume(self, now: datetime):
         """Writes again, into the same file; the window fills up from empty
@@ -147,14 +153,25 @@ class Recording:
         self.resumed_at = now
         self.marks_taken = 0
 
-    def current_window(self) -> tuple[datetime, bytes] | None:
-        """The window as it is now: when its first frame arrived (UTC, the
-        PartialVoiceResult's start_at) and its PCM. None while it is empty.
-        Shorter than window_bytes until that much has been recorded since
-        the start or the last pause."""
+    def take_chunk(self) -> tuple[datetime, bytes] | None:
+        """The audio since the last chunk was taken, as the next chunk to
+        analyse: when its first frame arrived (UTC) and its PCM. The memory
+        starts empty again. None while there is none."""
         if not self.window:
             return None
-        return (self.window[0][0], b"".join(pcm for _, pcm in self.window))
+        chunk = (self.window[0][0], b"".join(pcm for _, pcm in self.window))
+        self.window.clear()
+        self.buffered_bytes = 0
+        return chunk
+
+    def add_chunk(self, chunk, window: timedelta):
+        """Adds an analysed chunk (a PartialVoiceResult) to the live window,
+        then drops the oldest ones while the others still cover `window`: the
+        chunks kept are `window` long, up to one chunk more."""
+        self.chunks.append(chunk)
+        while (len(self.chunks) > 1 and
+               sum((kept.window_length for kept in list(self.chunks)[1:]), timedelta()) >= window):
+            self.chunks.popleft()
 
     def flush(self, now: datetime) -> int:
         """Hands what was written to the operating system and returns the
