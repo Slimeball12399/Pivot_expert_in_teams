@@ -13,7 +13,7 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 from core.models import FullVoiceResult, PartialVoiceResult, Talk
-from core.services.VoiceAnalysis import VoiceAnalysis, VoiceAnalysisError
+from core.services.VoiceAnalysis import VoiceAnalysis, VoiceAnalysisError, VoiceRunner, combine_chunks
 
 # VoiceAnalysis: running the tool in its own process, reading its output into
 # the result models, and that every failure raises VoiceAnalysisError instead
@@ -118,6 +118,12 @@ class VoiceAnalysisTests(SimpleTestCase):
         """A VoiceAnalysis running one of the fake tools with this Python."""
         return VoiceAnalysis(**{"script": self.folder / f"{tool}.py", "python": sys.executable, **kwargs})
 
+    def runner(self, tool="Good", sex=None):
+        """A VoiceRunner keeping one of the fake tools loaded, with this Python; closed after the test."""
+        runner = VoiceRunner(script=self.folder / f"{tool}.py", python=sys.executable, sex=sex)
+        self.addCleanup(runner.close)
+        return runner
+
     def assertFails(self, expected, func, *args):
         """func(*args) raises VoiceAnalysisError, with `expected` in its message."""
         with self.assertRaises(VoiceAnalysisError) as ctx:
@@ -221,3 +227,96 @@ class VoiceAnalysisTests(SimpleTestCase):
         for field in ("mean_f0", "f0_range_q90_q10", "mean_speaking_rate", "pause_frequency", "spl_dbfs"):
             with self.subTest(field):
                 self.assertTrue(math.isfinite(getattr(result, field)))
+
+    def test_the_runner_keeps_the_tool_loaded(self):
+        """A live session's runner: every window in the same process, with the same results as a run of its own."""
+        runner = self.runner()
+        analysis = self.analysis(runner=runner)
+        first = analysis.get_short_analysis(self.audio, self.talk, self.start_at)
+        process = runner.process
+        second = analysis.get_short_analysis(self.audio, self.talk, self.start_at)
+        self.assertIs(runner.process, process)
+        self.assertIsNone(process.poll())
+        for result in (first, second):
+            self.assertEqual((result.mean_f0, result.f0_range_q90_q10, result.mean_speaking_rate), (120, 50, 5))
+
+    def test_the_runner_can_start_before_the_first_window(self):
+        runner = self.runner()
+        process = runner.start()
+        self.assertIs(runner.start(), process)  # already running: the same one
+        self.analysis(runner=runner).get_short_analysis(self.audio, self.talk, self.start_at)
+        self.assertIs(runner.process, process)
+
+    def test_the_runner_gives_the_tool_the_speakers_sex(self):
+        """In VOICE_SEX when its process starts (the tool may read it once, on import)."""
+        for sex, mean_f0 in (("female", 210), ("male", 120), (None, 0)):
+            with self.subTest(sex=sex):
+                result = self.analysis(runner=self.runner("ReadsSex", sex=sex)).get_short_analysis(
+                    self.audio, self.talk, self.start_at)
+                self.assertEqual(result.mean_f0, mean_f0)
+
+    def test_the_runner_runs_from_the_tools_folder(self):
+        result = self.analysis(runner=self.runner("NeedsSetup")).get_short_analysis(
+            self.audio, self.talk, self.start_at)
+        self.assertEqual(result.mean_f0, 120)
+
+    def test_runner_failures_raise(self):
+        cases = [
+            ("the tool raises (the runner goes on)", "Crashes", "tool exploded"),
+            ("the tool skips the file", "Skips", "wrote no output"),
+            ("output without the needed keys", "LeavesOutKeys", "is missing"),
+        ]
+        for label, tool, expected in cases:
+            with self.subTest(label):
+                runner = self.runner(tool)
+                self.assertFails(expected, self.analysis(runner=runner).get_short_analysis,
+                                 self.audio, self.talk, self.start_at)
+                if tool == "Crashes":
+                    self.assertIsNone(runner.process.poll())
+
+    def test_a_hanging_tool_is_stopped_and_the_next_window_starts_a_new_runner(self):
+        runner = self.runner("Hangs")
+        analysis = self.analysis(runner=runner, timeout=1)
+        self.assertFails("took longer than 1 s", analysis.get_short_analysis, self.audio, self.talk, self.start_at)
+        self.assertIsNone(runner.process)
+
+    def test_a_closed_runner_doesnt_start_again(self):
+        runner = self.runner()
+        analysis = self.analysis(runner=runner)
+        analysis.get_short_analysis(self.audio, self.talk, self.start_at)
+        process = runner.process
+        runner.close()
+        self.assertIsNotNone(process.poll())
+        self.assertFails("is closed", analysis.get_short_analysis, self.audio, self.talk, self.start_at)
+        self.assertIsNone(runner.process)
+
+
+class CombineChunksTests(SimpleTestCase):
+    """combine_chunks: a live window from its analysed chunks."""
+
+    start = datetime(2026, 12, 12, 14, 0, tzinfo=timezone.utc)
+
+    def chunk(self, second, seconds=5, **measures):
+        return PartialVoiceResult(talk=Talk(id=uuid.uuid4()), start_at=self.start + timedelta(seconds=second),
+                                  window_length=timedelta(seconds=seconds), **measures)
+
+    def test_the_window_spans_its_chunks(self):
+        window = combine_chunks([self.chunk(0, mean_f0=100.0), self.chunk(5, seconds=10, mean_f0=130.0)])
+        self.assertEqual((window.start_at, window.window_length), (self.start, timedelta(seconds=15)))
+        self.assertEqual(window.mean_f0, 120.0)  # weighted by length: (100*5 + 130*10) / 15
+
+    def test_speaking_rate_is_syllables_over_the_whole_time(self):
+        window = combine_chunks([
+            self.chunk(0, mean_f0=100.0, mean_speaking_rate=4.0),
+            self.chunk(5, mean_f0=110.0, mean_speaking_rate=6.0),
+            self.chunk(10),  # the tool couldn't analyse it
+        ])
+        self.assertEqual(window.mean_speaking_rate, 50 / 15)  # 20 + 30 syllables in 15 s
+        self.assertEqual(window.mean_f0, 105.0)  # only the analysed chunks
+
+    def test_f0_range_is_the_mean_q90_minus_the_mean_q10(self):
+        window = combine_chunks([self.chunk(0, f0_range_q90_q10=40.0), self.chunk(5, f0_range_q90_q10=60.0)])
+        self.assertEqual(window.f0_range_q90_q10, 50.0)
+
+    def test_no_analysed_chunk_no_window(self):
+        self.assertIsNone(combine_chunks([self.chunk(0), self.chunk(5)]))

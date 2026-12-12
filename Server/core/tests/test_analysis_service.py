@@ -60,7 +60,7 @@ class AnalyseTalkTests(TestCase):
         talk = self.talk_with(wav_bytes(48000, 2, channels=2))
         seen = {}
 
-        def long_analysis(wav_path, given_talk):
+        def long_analysis(wav_path, given_talk, sex):
             with wave.open(str(wav_path), "rb") as wav:
                 seen["format"] = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
                 seen["seconds"] = wav.getnframes() / wav.getframerate()
@@ -84,7 +84,7 @@ class AnalyseTalkTests(TestCase):
         talk = self.talk_with(wav_bytes(16000, 1))
         FullVoiceResult.objects.create(talk=talk, mean_f0=99.0)
         with mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool:
-            tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(
+            tool.return_value.get_long_analysis.side_effect = lambda path, t, sex: FullVoiceResult(
                 talk=t, mean_f1=525, mean_speaking_rate=4.0)
             analyse_talk(talk.id, sex="male")
         saved = FullVoiceResult.objects.get(talk=talk)  # one, the new one
@@ -95,7 +95,7 @@ class AnalyseTalkTests(TestCase):
         talk = self.talk_with(wav_bytes(16000, 1))
         Talk.objects.filter(pk=talk.pk).update(status=Talk.Status.DISCARDED)
         with mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool:
-            tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(talk=t)
+            tool.return_value.get_long_analysis.side_effect = lambda path, t, sex: FullVoiceResult(talk=t)
             self.assertIsNone(analyse_talk(talk.id))
         self.assertFalse(FullVoiceResult.objects.exists())
 
@@ -114,7 +114,7 @@ class AnalyseTalkTests(TestCase):
         talk = self.talk_with(wav_bytes(16000, 1))
         with override_settings(ANALYSIS_TIMEOUT_SECONDS=42), \
                 mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool:
-            tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(talk=t)
+            tool.return_value.get_long_analysis.side_effect = lambda path, t, sex: FullVoiceResult(talk=t)
             analyse_talk(talk.id)
         tool.assert_called_once_with(timeout=42)
         talk.refresh_from_db()
@@ -176,7 +176,7 @@ class AnalyseTalkTaskTests(TestCase):
     def test_a_success_counts_the_run_and_completes_the_talk(self):
         with mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool, \
                 redirect_stdout(io.StringIO()):
-            tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(talk=t)
+            tool.return_value.get_long_analysis.side_effect = lambda path, t, sex: FullVoiceResult(talk=t)
             analyse_talk_task.func(SimpleNamespace(attempt=1), str(self.talk.id))
         self.talk.refresh_from_db()
         self.assertEqual(self.talk.status, Talk.Status.COMPLETED)
