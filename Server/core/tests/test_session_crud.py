@@ -260,6 +260,25 @@ class GetSessionTests(SessionServiceTestCase):
                 self.assertEqual(get_session(user=self.trainer.user, session_id=session.pk), session)
                 self.assertEqual(get_session(user=self.speaker.user, session_id=session.pk), session)
 
+    def test_with_discarded_talks_and_the_talk_count(self):
+        session = self.make_session(Session.Status.FINISHED)
+        now = timezone.now()
+        first = Talk.objects.create(
+            session=session, status=Talk.Status.COMPLETED, started_at=now - timedelta(minutes=20))
+        discarded = Talk.objects.create(
+            session=session, status=Talk.Status.DISCARDED, started_at=now - timedelta(minutes=10))
+        last = Talk.objects.create(
+            session=session, status=Talk.Status.FAILED, started_at=now - timedelta(minutes=5))
+
+        with self.subTest("with_discarded: all its talks, oldest first, in the same two queries"):
+            with self.assertNumQueries(2):
+                found = get_session(user=self.trainer.user, session_id=session.pk, with_discarded=True)
+            with self.assertNumQueries(0):
+                self.assertEqual(list(found.talks.all()), [first, discarded, last])
+        with self.subTest("talk_count leaves discarded talks out, either way"):
+            self.assertEqual(found.talk_count, 2)
+            self.assertEqual(get_session(user=self.trainer.user, session_id=session.pk).talk_count, 2)
+
     def test_includes_the_talks_oldest_first_without_discarded_ones(self):
         session = self.make_session(Session.Status.FINISHED)
         now = timezone.now()
@@ -394,6 +413,15 @@ class EndSessionTests(SessionServiceTestCase):
         self.assertIsNotNone(ended.ended_at)
         session.refresh_from_db()
         self.assertEqual(session.status, Session.Status.FINISHED)
+
+    def test_fails_the_open_talk_when_asked(self):
+        # The live process, when the trainer's connection didn't come back in time.
+        session = self.make_session(Session.Status.LIVE, started_at=timezone.now())
+        talk = Talk.objects.create(session=session, status=Talk.Status.PAUSED, started_at=timezone.now())
+        end_session(trainer=self.trainer.user, session_id=session.pk, open_talk_status=Talk.Status.FAILED)
+        talk.refresh_from_db()
+        self.assertEqual(talk.status, Talk.Status.FAILED)
+        self.assertIsNotNone(talk.duration)
 
     def test_finishes_the_open_talk_at_the_same_moment(self):
         for status in (Talk.Status.RECORDING, Talk.Status.PAUSED):

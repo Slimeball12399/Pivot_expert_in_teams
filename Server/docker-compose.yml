@@ -5,12 +5,16 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"   # containers talk to db on its internal port
+      S3_ENDPOINT: http://minio:9000   # MinIO by its service name; .env keeps the address for Django outside Docker
+      LIVE_INTERNAL_URL: http://live:8100   # the live process's internal API, by its service name
     ports:
       - "127.0.0.1:8000:8000"   # HTTP / API (only via NGINX on the VPS)
       - "9000:9000/udp"     # live board telemetry (SCRUM-178)
       - "9001:9001"         # TCP batch ingestion (SCRUM-183)
     volumes:
       - ${STATIC_HOST_DIR:-./staticfiles}:/Server/staticfiles   # collectstatic output, served by NGINX
+      - ${FILES_HOST_DIR:-./files}:/Server/files   # working files shared with live (FILES_DIR)
+      - ${ANALYSIS_HOST_DIR:-../VoiceMock}:/analysis:ro   # the tool's folder, only read here (VOICE_RANGES_FILE)
     depends_on:
       db:
         condition: service_healthy
@@ -18,6 +22,73 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+
+  # The live process (python manage.py run_live): WebRTC connections of live
+  # sessions. Same image as server, its own process, so deploying the web
+  # server never drops a live talk.
+  # Nothing published: nothing outside Docker's network reaches it. Django
+  # calls its internal API as live:8100; the browsers' WebRTC traffic comes in
+  # through coturn (RTC_RELAY_ONLY=True with a turn: URL in RTC_ICE_SERVERS),
+  # which relays it to here.
+  live:
+    build: .
+    # One worker, always: the connections live in this process's memory.
+    # 0.0.0.0 is Docker's network (for server); nothing is published, so not
+    # the internet.
+    command: python -m uvicorn pivot.live_asgi:application --host 0.0.0.0 --port 8100 --workers 1 --lifespan on
+    # Root only for entrypoint.sh (ffmpeg, the tool's env); the command runs as appuser.
+    user: root
+    entrypoint: ["sh", "/Server/entrypoint.sh"]
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: pivot.settings_live
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      S3_ENDPOINT: http://minio:9000   # MinIO by its service name; .env keeps the address for Django outside Docker
+      # Inside the container the tool's folder is the mount; it runs on the
+      # env entrypoint.sh makes from its requirements.txt
+      ANALYSIS_HOST_DIR: /analysis
+      VOICE_ANALYSIS_PYTHON: /opt/analysis/bin/python
+    volumes:
+      - ${FILES_HOST_DIR:-./files}:/Server/files   # the same working files as server
+      - ${ANALYSIS_HOST_DIR:-../VoiceMock}:/analysis   # the voice analysis tool: code, setup file, requirements.txt
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  # The background worker (python manage.py ox_worker, django-ox): runs the
+  # tasks of core/tasks.py, e.g. the analysis of each finished talk, with
+  # retries (settings.TASKS). Same image as server; the queue is a table in
+  # db, so nothing else to run.
+  worker:
+    build: .
+    command: python manage.py ox_worker --queues analysis
+    # Root only for entrypoint.sh (ffmpeg, the tool's env); the command runs as appuser.
+    user: root
+    entrypoint: ["sh", "/Server/entrypoint.sh"]
+    env_file: .env
+    volumes:
+      - ${FILES_HOST_DIR:-./files}:/Server/files   # the recordings End talk leaves for the job (FILES_DIR)
+      - ${ANALYSIS_HOST_DIR:-../VoiceMock}:/analysis   # the voice analysis tool: code, setup file, requirements.txt
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      S3_ENDPOINT: http://minio:9000   # MinIO by its service name; .env keeps the address for Django outside Docker
+      # Inside the container the tool's folder is the mount; it runs on the
+      # env entrypoint.sh makes from its requirements.txt
+      ANALYSIS_HOST_DIR: /analysis
+      VOICE_ANALYSIS_PYTHON: /opt/analysis/bin/python
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
 
   db:
     image: postgres:17
@@ -61,7 +132,70 @@ services:
       - "127.0.0.1:9090:9000"   # S3 API (localhost only)
       - "127.0.0.1:9091:9091"   # web console (localhost only)
 
+  # One-off: creates the bucket the app stores files in (S3_BUCKET) if it isn't
+  # there yet, e.g. after a fresh miniodata volume, then exits; server waits
+  # for it. Running it again changes nothing (--ignore-existing). `mc ready`
+  # first waits until MinIO answers (it may still be starting). mc takes the
+  # server and login from MC_HOST_<alias>. The -dev variant, for its shell.
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    environment:
+      MC_HOST_pivot: http://${MINIO_USER}:${MINIO_PASSWORD}@minio:9000
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["mc ready pivot && mc mb --ignore-existing pivot/${S3_BUCKET}"]
+    depends_on:
+      minio:
+        condition: service_started
+
+  # TURN/STUN server for WebRTC (coturn): the only way in from the internet
+  # to the live process. Both sides use it as a relay: the browser sends its
+  # audio here, the live process (inside Docker's network, RTC_RELAY_ONLY)
+  # picks it up here. Needed on the VPS, so start it there with
+  # `docker compose --profile turn up -d`; a plain `docker compose up` (local
+  # development, where the browser reaches run_live directly) leaves it out.
+  # Credentials are short-lived, made from TURN_SECRET (use-auth-secret,
+  # live/turn.py), so strangers can't use it as a free relay.
+  # Firewall (ufw) on the VPS: 3478 udp+tcp, 5349 tcp, 61000:65535 udp.
+  coturn:
+    image: coturn/coturn:latest
+    profiles: ["turn"]
+    # Host networking: it must see the VPS's public IP and the relay ports
+    # directly (Docker's port mapping can't map a range this big well).
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      # Let's Encrypt for TURN over TLS (5349); without a certificate, TLS is off.
+      # The whole folder: live/<domain>/ only holds symlinks into archive/.
+      - ${TURN_CERT_DIR:-./certs}:/certs:ro
+    command:
+      - -n                                   # no config file: everything is here
+      - --listening-port=3478
+      - --tls-listening-port=5349
+      - --external-ip=${TURN_EXTERNAL_IP}
+      - --realm=${TURN_REALM}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --cert=/certs/live/${TURN_REALM}/fullchain.pem
+      - --pkey=/certs/live/${TURN_REALM}/privkey.pem
+      # Relay ports, above Ubuntu's ephemeral range (32768-60999) that the
+      # live process's aiortc picks its own ports from, so they never clash.
+      - --min-port=61000
+      - --max-port=65535
+      - --fingerprint
+      - --no-cli
+      - --no-multicast-peers
+      # Never relay into private or local networks (the VPS's own Docker
+      # network included): a TURN server must not be a way into them.
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+
 volumes:
   pgdata:
   tsdata:
   miniodata:
+  

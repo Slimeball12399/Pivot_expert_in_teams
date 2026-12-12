@@ -184,7 +184,7 @@ def get_sessions(trainer, status="past", query="", period="all"):
             .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
             .order_by("-created_at"))
 
-def get_session(user: User, session_id: uuid.UUID) -> Session:
+def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False) -> Session:
     """Returns the session with its talks if `user` may access it; raises
     otherwise, so the caller stops right there.
     - admin: the sessions they are the trainer of
@@ -194,23 +194,22 @@ def get_session(user: User, session_id: uuid.UUID) -> Session:
     Callers check the status they need themselves.
 
     The talks come in the same call (two queries in total):
-    session.talks.all() holds them oldest first, without discarded ones, each
-    with its full voice result. A talk without one yet raises on
+    session.talks.all() holds them oldest first, without discarded ones
+    unless `with_discarded` (the session page, which shows them crossed out),
+    each with its full voice result. A talk without one yet raises on
     talk.full_voice_result, so read it with getattr(talk, "full_voice_result", None).
     session.talks.filter(...) still runs its own query over all talks.
+    session.talk_count: its talks without discarded ones, either way.
     """
-    talks = Prefetch(
-        "talks",
-        queryset=(Talk.objects
-                  .exclude(status=Talk.Status.DISCARDED)
-                  .select_related("full_voice_result")
-                  .order_by("started_at")))
+    talks = Talk.objects.select_related("full_voice_result").order_by("started_at")
+    if not with_discarded:
+        talks = talks.exclude(status=Talk.Status.DISCARDED)
+    sessions = (Session.objects.prefetch_related(Prefetch("talks", queryset=talks))
+                .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED))))
     if user.role == User.Role.ADMIN:
-        session = (Session.objects.prefetch_related(talks)
-                   .filter(pk=session_id, trainer__user=user).first())
+        session = sessions.filter(pk=session_id, trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:
-        session = (Session.objects.prefetch_related(talks)
-                   .filter(pk=session_id, speaker__user=user).first())
+        session = sessions.filter(pk=session_id, speaker__user=user).first()
     else:
         session = None
     if session is None:
@@ -288,10 +287,13 @@ def start_session(trainer: User, session_id: uuid.UUID) -> Session:
 
 
 @transaction.atomic
-def end_session(trainer: User, session_id: uuid.UUID) -> Session:
+def end_session(trainer: User, session_id: uuid.UUID,
+                open_talk_status: str = Talk.Status.PROCESSING) -> Session:
     """Ends a live session (LIVE -> FINISHED), sets ended_at and returns it.
-    A talk still recording or paused is finished at the same moment
-    (-> PROCESSING, with its duration), as if the trainer had finished it."""
+    A talk still recording or paused is closed at the same moment, with its
+    duration: -> PROCESSING, as if the trainer had finished it, or
+    open_talk_status: FAILED when the live process ends the session because
+    the trainer's connection didn't come back in time."""
     if trainer.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage sessions.", code=NOT_ADMIN)
     session = get_session(user=trainer, session_id=session_id)
@@ -305,7 +307,7 @@ def end_session(trainer: User, session_id: uuid.UUID) -> Session:
     # From get_session's prefetch, so the returned session shows the change.
     for talk in session.talks.all():
         if talk.status in (Talk.Status.RECORDING, Talk.Status.PAUSED):
-            talk.close(Talk.Status.PROCESSING, now)
+            talk.close(open_talk_status, now)
     session.status = Session.Status.FINISHED
     session.ended_at = now
     session.save(update_fields=["status", "ended_at"])

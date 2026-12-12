@@ -72,7 +72,9 @@ class Talk(UUIDModel):
         PAUSED = "PAUSED", "Paused"  # each pause is a TalkPause row
         PROCESSING = "PROCESSING", "Processing"  # audio uploaded, STT/analysis running
         COMPLETED = "COMPLETED", "Completed"
-        FAILED = "FAILED", "Failed"  # upload lost or analysis crashed
+        # Upload lost, analysis crashed, or cut off: the trainer's connection
+        # didn't come back in time (its audio up to the drop is kept).
+        FAILED = "FAILED", "Failed"
         DISCARDED = "DISCARDED", "Discarded"  # trainer threw the talk away
 
     session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="talks")
@@ -81,7 +83,8 @@ class Talk(UUIDModel):
     started_at = models.DateTimeField()
     # Null while recording, set when recording stops.
     duration = models.DurationField(null=True, blank=True)
-    # Automatic retries of the current processing step; FAILED after the limit.
+    # How many times the analysis has run for this talk, failed runs included
+    # (core/tasks.py counts each one). Automatic retries come later.
     analysis_attempts = models.PositiveSmallIntegerField(default=0)
     # SET_NULL: the File row goes away only together with its MinIO object.
     audio = models.OneToOneField(

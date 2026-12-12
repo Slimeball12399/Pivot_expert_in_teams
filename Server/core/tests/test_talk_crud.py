@@ -1,5 +1,7 @@
 import uuid
+from unittest import mock
 from datetime import timedelta
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -9,7 +11,7 @@ from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
 from core.models import File, FullVoiceResult, PartialVoiceResult, Session, Talk
-from core.services.FilesService import FilesService
+from core.services.FilesService import EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, SESSION_NOT_YOURS
 from core.services.TalksService import (
     SESSION_NOT_LIVE,
@@ -150,11 +152,133 @@ class PauseAndResumeTalkTests(TalkServiceTestCase):
 
 
 class FinishTalkTests(TalkServiceTestCase):
+    """End talk keeps the recordings on disk (FILES_DIR/recordings) for the
+    job, which stores and analyses them (test_analysis_service.py)."""
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.recordings = Path(folder.name) / "recordings"
+        self.enterContext(override_settings(FILES_DIR=Path(folder.name)))
+
+    def pcm_file(self, seconds=1):
+        """A PCM file as the live process writes it: 16 kHz mono 16-bit."""
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        pcm = Path(folder.name) / "talk.pcm"
+        pcm.write_bytes(b"\x01\x00" * 16000 * seconds)
+        return pcm
+
+    def wav_upload(self, seconds):
+        """A WAV the way a browser file comes in: decodable audio, `seconds` long."""
+        import io
+        import wave
+
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(16000)
+            wav.writeframes(b"\x00\x00" * 16000 * seconds)
+        return SimpleUploadedFile("talk.wav", buffer.getvalue(), content_type="audio/wav")
+
+    def talk_of(self, seconds):
+        """A talk going on for `seconds` seconds."""
+        return Talk.objects.create(session=self.live, status=Talk.Status.RECORDING,
+                                   started_at=timezone.now() - timedelta(seconds=seconds))
+
+    def finish(self, talk, **kwargs):
+        """finish_talk with the commit's callbacks run and the job mocked: (the talk, the mocked job)."""
+        with mock.patch("core.services.TalksService.analyse_talk") as job, \
+                self.captureOnCommitCallbacks(execute=True):
+            finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk, **kwargs)
+        return finished, job
+
+    def test_keeps_the_browsers_recording_for_the_job(self):
+        talk = self.talk_of(seconds=3)
+        audio = SimpleUploadedFile("talk.webm", b"webm bytes", content_type="audio/webm")
+        finished, job = self.finish(talk, audio=audio)
+        self.assertEqual(finished.status, Talk.Status.PROCESSING)
+        self.assertEqual((self.recordings / f"{talk.id}.browser.webm").read_bytes(), b"webm bytes")
+        talk.refresh_from_db()
+        self.assertIsNone(talk.audio)  # stored by the job, not by End talk
+        job.enqueue.assert_called_once_with(str(talk.id), False)  # no PCM confirmed
+
+    def test_a_confirmed_pcm_goes_to_the_job_untouched(self):
+        pcm = self.pcm_file()
+        talk = self.talk_of(seconds=3)
+        finished, job = self.finish(talk, recording=pcm)
+        self.assertEqual(finished.status, Talk.Status.PROCESSING)
+        job.enqueue.assert_called_once_with(str(talk.id), True)
+        self.assertTrue(pcm.exists())  # the job deletes it once stored
+
+    def test_the_job_is_queued_after_the_commit(self):
+        talk = self.talk_of(seconds=3)
+        with mock.patch("core.services.TalksService.analyse_talk") as job:
+            with self.captureOnCommitCallbacks(execute=False) as callbacks:
+                finish_talk(trainer=self.trainer.user, talk_id=talk.pk, audio=self.wav_upload(seconds=3))
+            job.enqueue.assert_not_called()  # not before the commit
+            for callback in callbacks:
+                callback()
+        job.enqueue.assert_called_once_with(str(talk.id), False)
+
+    def test_an_earlier_browser_file_of_the_talk_is_replaced(self):
+        # Left by an End talk that was rolled back.
+        talk = self.talk_of(seconds=3)
+        self.recordings.mkdir(parents=True)
+        (self.recordings / f"{talk.id}.browser.ogg").write_bytes(b"old")
+        self.finish(talk, audio=SimpleUploadedFile("talk.webm", b"new", content_type="audio/webm"))
+        self.assertFalse((self.recordings / f"{talk.id}.browser.ogg").exists())
+        self.assertEqual((self.recordings / f"{talk.id}.browser.webm").read_bytes(), b"new")
+
+    def test_no_audio_at_all_fails_the_talk(self):
+        talk = self.talk_of(seconds=3)
+        finished, job = self.finish(talk)
+        job.enqueue.assert_not_called()
+        talk.refresh_from_db()
+        self.assertEqual((finished.status, talk.status), (Talk.Status.FAILED, Talk.Status.FAILED))
+        self.assertIsNotNone(talk.duration)
+
+    def test_an_empty_pcm_counts_as_no_recording(self):
+        # Paused or ended before any audio came: a 0-byte file, never used, always deleted.
+        with self.subTest("alone: FAILED, no job, the file deleted"):
+            pcm = self.pcm_file(seconds=0)
+            talk = self.talk_of(seconds=3)
+            finished, job = self.finish(talk, recording=pcm)
+            self.assertEqual(finished.status, Talk.Status.FAILED)
+            job.enqueue.assert_not_called()
+            self.assertFalse(pcm.exists())
+        with self.subTest("with a browser recording: the job, without the PCM; the file deleted"):
+            pcm = self.pcm_file(seconds=0)
+            talk = self.talk_of(seconds=3)
+            finished, job = self.finish(talk, audio=self.wav_upload(seconds=3), recording=pcm)
+            self.assertEqual(finished.status, Talk.Status.PROCESSING)
+            job.enqueue.assert_called_once_with(str(talk.id), False)
+            self.assertFalse(pcm.exists())
+            self.assertTrue((self.recordings / f"{talk.id}.browser.wav").exists())
+
+    def test_a_browser_file_that_doesnt_fit_finishes_nothing(self):
+        talk = self.talk_of(seconds=3)
+        cases = [
+            ("not audio we take", SimpleUploadedFile("notes.txt", b"text", content_type="text/plain"), UNSUPPORTED_TYPE),
+            ("empty", SimpleUploadedFile("talk.webm", b"", content_type="audio/webm"), EMPTY_FILE),
+        ]
+        for label, upload, code in cases:
+            with self.subTest(label):
+                self.assertRaisesCode(code, finish_talk, trainer=self.trainer.user, talk_id=talk.pk, audio=upload)
+                talk.refresh_from_db()
+                self.assertEqual(talk.status, Talk.Status.RECORDING)
+
     def test_duration_leaves_out_the_pauses(self):
         with self.subTest("recording: the whole time since the start"):
             talk = self.make_talk(minutes_ago=10)
             finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk)
-            self.assertEqual(finished.status, Talk.Status.PROCESSING)
+            self.assertEqual(finished.status, Talk.Status.FAILED)  # no audio in this test
             self.assertAlmostEqual(finished.duration.total_seconds(), 10 * 60, delta=5)
 
         with self.subTest("paused: a 2 minute pause and the 1 minute one going on are left out"):
@@ -165,7 +289,7 @@ class FinishTalkTests(TalkServiceTestCase):
 
             finished = finish_talk(trainer=self.trainer.user, talk_id=talk.pk)
 
-            self.assertEqual(finished.status, Talk.Status.PROCESSING)
+            self.assertEqual(finished.status, Talk.Status.FAILED)  # no audio in this test
             self.assertAlmostEqual(finished.duration.total_seconds(), 7 * 60, delta=5)
             self.assertFalse(talk.pauses.filter(resumed_at__isnull=True).exists())
 
@@ -207,16 +331,51 @@ class DiscardTalkTests(TalkServiceTestCase):
         talk.refresh_from_db()
         self.assertIsNone(talk.audio)
 
-    def test_discarding_an_open_talk_closes_it(self):
-        talk = self.make_talk(Talk.Status.PAUSED)
-        talk.pauses.create(paused_at=timezone.now() - timedelta(minutes=1))
+    def test_the_recordings_left_for_the_job_are_deleted(self):
+        import tempfile
 
-        discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        recordings = Path(folder.name) / "recordings"
+        recordings.mkdir()
+        # A job that failed on its last attempt can leave them (it couldn't store one).
+        talk = self.make_talk(Talk.Status.FAILED)
+        browser, pcm = recordings / f"{talk.id}.browser.webm", recordings / f"{talk.id}.pcm"
+        browser.write_bytes(b"webm")
+        pcm.write_bytes(b"\x01\x00")
+        with override_settings(FILES_DIR=Path(folder.name)), self.captureOnCommitCallbacks(execute=True):
+            discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
+        self.assertFalse(browser.exists())
+        self.assertFalse(pcm.exists())
 
-        with self.subTest("its pause is closed"):
-            self.assertFalse(talk.pauses.filter(resumed_at__isnull=True).exists())
-        with self.subTest("a new talk can start"):
-            start_talk(trainer=self.trainer.user, session_id=talk.session_id)
+    def test_a_completed_or_failed_talk_can_be_discarded_and_keeps_its_score(self):
+        for status in (Talk.Status.COMPLETED, Talk.Status.FAILED):
+            with self.subTest(status):
+                talk = self.make_talk(status)
+                FullVoiceResult.objects.create(talk=talk, voice_score=64.0)
+                discarded = discard_talk(trainer=self.trainer.user, talk_id=talk.pk)
+                self.assertEqual(discarded.status, Talk.Status.DISCARDED)
+                # The session page still shows it, crossed out, with its score.
+                self.assertEqual(FullVoiceResult.objects.get(talk=talk).voice_score, 64.0)
+
+    def test_a_talk_still_processing_cant_be_discarded(self):
+        # Wait for its result, so a discarded talk always keeps its score.
+        talk = self.make_talk(Talk.Status.PROCESSING)
+        self.assertRaisesCode(INVALID_TRANSITION, discard_talk,
+                              trainer=self.trainer.user, talk_id=talk.pk)
+        talk.refresh_from_db()
+        self.assertEqual(talk.status, Talk.Status.PROCESSING)
+
+    def test_a_talk_going_on_cant_be_discarded(self):
+        # The live process is still recording it: End talk first.
+        for status in (Talk.Status.RECORDING, Talk.Status.PAUSED):
+            with self.subTest(status):
+                talk = self.make_talk(status)
+                self.assertRaisesCode(INVALID_TRANSITION, discard_talk,
+                                      trainer=self.trainer.user, talk_id=talk.pk)
+                talk.refresh_from_db()
+                self.assertEqual(talk.status, status)
+                talk.delete()  # one open talk per session: room for the next case
 
     def test_rejects(self):
         recording = self.make_talk()
@@ -253,6 +412,20 @@ class GetTalkTests(TalkServiceTestCase):
                     starts = [p.start_at - talk.started_at
                               for p in found.partial_voice_results.all()]
                 self.assertEqual(starts, [timedelta(seconds=s) for s in (0, 5, 10)])
+
+    def test_the_windows_come_in_the_order_they_end(self):
+        # A talk's first windows share their start and grow (10, 15, 20 ... s);
+        # saved out of order, they come back by their end.
+        talk = self.make_talk(Talk.Status.COMPLETED)
+        for seconds in (25, 10, 30, 15, 20):
+            PartialVoiceResult.objects.create(talk=talk, start_at=talk.started_at,
+                                              window_length=timedelta(seconds=seconds))
+        PartialVoiceResult.objects.create(talk=talk, start_at=talk.started_at + timedelta(seconds=5),
+                                          window_length=timedelta(seconds=30))
+        found = get_talk(user=self.trainer.user, talk_id=talk.pk)
+        ends = [(p.start_at + p.window_length - talk.started_at).total_seconds()
+                for p in found.partial_voice_results.all()]
+        self.assertEqual(ends, [10, 15, 20, 25, 30, 35])
 
     def test_a_talk_without_results(self):
         found = get_talk(user=self.trainer.user, talk_id=self.make_talk().pk)
