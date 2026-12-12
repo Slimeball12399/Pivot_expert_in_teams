@@ -2,16 +2,53 @@
 {% load static %}
 
 {% block head %}
+<link rel="stylesheet" href="{% static 'web/css/home.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/user-card.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/device-card.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
+{# The in-session device cards' clock. #}
+<script src="{% static 'web/js/session-header.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
-<h1>Hello world</h1>
-{# Example cards, until the home page itself is built: the devices come from the view, one per status. #}
-{% for device in devices %}
-{% include "web/components/device_card.html" with device=device %}
-{% endfor %}
-{% include "web/components/user_card.html" with name="Maja Holm" initials="MH" last_session="25 Sep" speech=72 stability=64 trend="Improving" tone="success" %}
+<div class="home">
+    <h1>Hello {{ user.first_name|default:user.email }}</h1>
+
+    {# Devices: one row from the left, as many boards as fit (home.css), then Start new coaching (always shown). #}
+    <section class="home-section" aria-labelledby="home-devices-title">
+        <div class="home-section-head">
+            <h2 class="title-section home-section-title" id="home-devices-title">{% heroicon_outline "wifi" size=24 aria_hidden="true" %}Devices</h2>
+            <span class="text-meta">Boards are added and set up in the Pivot mobile app</span>
+        </div>
+        <div class="home-devices">
+            {% for device in devices %}
+            {% include "web/components/device_card.html" with device=device %}
+            {% endfor %}
+            <div class="card home-coaching">
+                <strong class="text-name">Start new coaching</strong>
+                <span class="text-meta">Pick a speaker, a ready board and where to show feedback</span>
+                {# Does nothing yet. #}
+                {% include "web/components/button.html" with text="Start" icon="play" %}
+            </div>
+        </div>
+    </section>
+
+    {# Users: search and See all both open the Users page (the search runs there, ?q=). #}
+    <section class="home-section" aria-labelledby="home-users-title">
+        <div class="home-section-head">
+            <h2 class="title-section home-section-title home-section-title-grow" id="home-users-title">{% heroicon_outline "users" size=24 aria_hidden="true" %}Users</h2>
+            <form class="search" method="get" action="{% url 'web:users' %}" role="search">
+                {% heroicon_outline "magnifying-glass" size=20 aria_hidden="true" %}
+                <input class="input" type="search" name="q" placeholder="Search users" aria-label="Search users">
+            </form>
+            {% url 'web:users' as users_url %}
+            {% include "web/components/button.html" with text="See all" variant="text" href=users_url %}
+        </div>
+        <div class="home-users">
+            {% for speaker in speakers %}
+            {% include "web/components/user_card.html" with name=speaker.name initials=speaker.initials last_session=speaker.last_session speech=speaker.speech stability=speaker.stability trend=speaker.trend tone=speaker.tone %}
+            {% endfor %}
+        </div>
+    </section>
+</div>
 {% endblock %}

@@ -18,9 +18,9 @@ def page_not_found(request, exception):
 def home(request):
     """Placeholder home page; also where a login goes without ?next=.
 
-    For now three example devices, one per status, only to show the device
-    card (never saved), until the boards exist. The one in session gets an
-    example live session with its trainer, where the card reads them
+    For now example devices and users, only to show the cards (never saved),
+    until the boards and the users' scores exist. The device in session gets
+    an example live session with its trainer, where the card reads them
     (device.live_sessions, see device_card.html)."""
     now = datetime.now(timezone.utc)
     devices = [
@@ -34,4 +34,22 @@ def home(request):
     devices[1].live_sessions = [Session(
         status=Session.Status.LIVE, started_at=now - timedelta(minutes=25),
         trainer=AdminProfile(user=User(first_name="Jonas", last_name="Berg")))]
-    return render(request, "web/home.html", {"devices": devices})
+    speakers = [
+        {"name": "Maja Holm", "initials": "MH", "last_session": "25 Sep", "speech": 72, "stability": 64,
+         "trend": "Improving", "tone": "success"},
+        {"name": "Ahmed Karimi", "initials": "AK", "last_session": "today", "speech": 66, "stability": 58,
+         "trend": "Improving", "tone": "success"},
+        {"name": "Sofie Lund", "initials": "SL", "last_session": "23 Sep", "speech": 59, "stability": 61,
+         "trend": "Needs attention", "tone": "warning"},
+        {"name": "Peter Nielsen", "initials": "PN", "last_session": "23 Sep", "speech": 78, "stability": 70,
+         "trend": "Improving", "tone": "success"},
+        {"name": "Laura Veres", "initials": "LV", "last_session": "22 Sep", "speech": 61, "stability": 52,
+         "trend": "Needs attention", "tone": "warning"},
+        {"name": "Tobias Bach", "initials": "TB", "last_session": "19 Sep", "speech": 70, "stability": 67,
+         "trend": "Improving", "tone": "success"},
+        {"name": "Emma Jensen", "initials": "EJ", "last_session": "9 Sep", "speech": 63, "stability": 55,
+         "trend": "No session in 2 weeks", "tone": None},
+        {"name": "Rasmus M\u00f8rk", "initials": "RM", "last_session": "2 Sep", "speech": 68, "stability": 60,
+         "trend": "No session in 2 weeks", "tone": None},
+    ]
+    return render(request, "web/home.html", {"devices": devices, "speakers": speakers})

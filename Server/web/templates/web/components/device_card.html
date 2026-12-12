@@ -1,9 +1,10 @@
 {% comment %}
 Device card, as on the design's home page: a board's name and studio, its
-status as a badge (the card's top edge in the badge's colour), and its Wi-Fi
-with one line that depends on the status: in session, its trainer and how
-long it has run; ready, its last calibration; offline, when it was last
-online. Styles in web/css/device-card.css; the page also loads badge.css.
+status as a badge (the card's top edge in the badge's colour), and one line
+that depends on the status: in session, its trainer and how long it has run
+(a live 10:30 clock; the page loads web/js/session-header.js);
+ready, its Wi-Fi and last calibration; offline, its Wi-Fi and when it was
+last online. Styles in web/css/device-card.css; the page also loads badge.css.
 
   {% include "web/components/device_card.html" with device=device %}
 
@@ -29,15 +30,17 @@ online. Styles in web/css/device-card.css; the page also loads badge.css.
     {% include "web/components/badge.html" with text=device.get_status_display %}
     {% endif %}
     <span class="text-meta device-card-meta">
-        {{ device.wifi }} &middot;
         {% if device.status == "IN_SESSION" %}
         {% with session=device.live_sessions.0 %}
-        {% if session.trainer %}with {{ session.trainer.user.get_full_name }} &middot;{% endif %}
-        {% if session.started_at %}{{ session.started_at|timesince }}{% else %}just started{% endif %}
+        {% if session.trainer %}With {{ session.trainer.user.get_full_name }} &middot;{% endif %}
+        {# Counts up as 10:30 (web/js/session-header.js, which the page loads). #}
+        {% if session.started_at %}<span data-session-elapsed data-elapsed-plain data-started-at="{{ session.started_at|date:'c' }}"></span>{% else %}Just started{% endif %}
         {% endwith %}
         {% elif device.status == "OFFLINE" %}
+        {{ device.wifi }} &middot;
         {% if device.last_online_at %}last online {{ device.last_online_at|timesince }} ago{% else %}never online{% endif %}
         {% else %}
+        {{ device.wifi }} &middot;
         {% if device.calibrated_at %}calibrated {{ device.calibrated_at|date:"j M" }}{% else %}not calibrated yet{% endif %}
         {% endif %}
     </span>

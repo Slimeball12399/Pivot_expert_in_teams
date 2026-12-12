@@ -1,6 +1,7 @@
 /* Badge component (web/components/badge.html): a dot and a label in a pill,
    like the design system's Badge. The dot carries the colour; the label stays
-   in the text colour, so it never depends on colour alone. */
+   in the text colour (inside a card it takes the colour too, see below), and
+   the word is always there, so it never depends on colour alone. */
 
 .badge {
     display: inline-flex;
@@ -40,3 +41,10 @@
 .badge-warning::before { background: var(--yellow); }
 .badge-error::before { background: var(--red); }
 .badge-info::before { background: var(--blue); }
+
+/* Inside a card the word takes its dot's colour too, in the text colours from
+   base.css (readable on the card in both themes). */
+.card .badge-success { color: var(--success-text); }
+.card .badge-warning { color: var(--warning-text); }
+.card .badge-error { color: var(--error-text); }
+.card .badge-info { color: var(--blue); }

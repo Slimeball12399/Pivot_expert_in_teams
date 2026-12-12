@@ -2,8 +2,9 @@
 // data-ended-at; with no end yet (live) to now, every second, with "so far"
 // after it unless the element has data-elapsed-plain. Every
 // [data-session-elapsed] on the page: the session header
-// (web/components/session_header.html) and the live session card
-// (session_card.html). The times are ISO 8601 with
+// (web/components/session_header.html), the live session card
+// (session_card.html) and the in-session device card (device_card.html,
+// on the home page). The times are ISO 8601 with
 // their offset, so the browser's time zone doesn't matter. data-ended-at is
 // read every second, so a script can stop the clock by setting it (the live
 // screen's Finish session, live.js) and start it again by taking it away.

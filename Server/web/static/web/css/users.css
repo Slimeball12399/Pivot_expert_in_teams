@@ -48,29 +48,6 @@
     gap: 0.75rem;
 }
 
-/* Search field with the magnifying glass inside its left end. */
-.users-search {
-    position: relative;
-    display: flex;
-    align-items: center;
-    margin: 0;
-}
-
-.users-search svg {
-    position: absolute;
-    left: 12px;
-    color: var(--text-muted);
-    pointer-events: none;
-}
-
-.users-search .input {
-    width: 260px;
-    padding-left: 2.5rem;
-    /* White in light mode, a lighter muted navy in dark mode (the design
-       system's surface-raised, as on its text fields). */
-    background: var(--background-raised);
-}
-
 /* Narrow screens: search and invite each take the full width. */
 @media (max-width: 599px) {
     .users-actions,

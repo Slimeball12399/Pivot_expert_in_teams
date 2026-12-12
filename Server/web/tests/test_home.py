@@ -26,4 +26,4 @@ class HomeViewTests(TestCase):
             self.client.force_login(admin)
             response = self.client.get(URL)
             self.assertEqual(response.status_code, 200)
-            self.assertContains(response, "Hello world")
+            self.assertContains(response, "Hello Anna")

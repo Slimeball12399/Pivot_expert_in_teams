@@ -1,0 +1,163 @@
+/* Home page (web/home.html): the greeting, the Devices row and the Users
+   grid. The cards, search box and text are shared (components.css,
+   typography.css, device-card.css, user-card.css); this file only lays them out. */
+
+.home {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.home h1 {
+    margin: 0;
+}
+
+.home-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+/* Section head: icon and title, then the note (Devices) or the search box and
+   See all (Users) on the same line; wraps on narrow screens. */
+.home-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.home-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin: 0;
+}
+
+/* Pushes the search box and See all to the right end. */
+.home-section-title-grow {
+    flex-grow: 1;
+}
+
+/* Devices: one row from the left, the board cards and then Start new
+   coaching, every card 260px wide. Only as many boards as fit are shown
+   (whole cards, never half), so Start new coaching always stays in the row,
+   right after the last board: the container queries at the end of this file
+   hide the boards that don't fit. */
+.home-devices {
+    container: home-devices / inline-size;
+    display: flex;
+    /* Never wraps on wide screens (the boards that don't fit are hidden);
+       only on very narrow ones, see the end of this file. */
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.75rem;
+}
+
+.home-devices > .card {
+    flex: none;
+    width: 260px;
+}
+
+/* In the users grid the cards fill their column (their 330px cap is for
+   cards on their own). */
+.home-users > .user-card {
+    max-width: none;
+}
+
+/* Start new coaching: shaped like a device card, its top edge in rose. */
+.home-coaching {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    border-top: 4px solid var(--rose);
+}
+
+.home-coaching .button {
+    margin-top: auto;
+}
+
+/* Users: a grid of user cards, as many columns as fit. */
+.home-users {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.75rem;
+}
+
+/* Narrow screens: the search box takes the full width. */
+@media (max-width: 599px) {
+    .home-section-head .search,
+    .home-section-head .search .input {
+        width: 100%;
+    }
+}
+
+/* How many boards fit next to Start new coaching: k boards need
+   (k + 1) x 260px + k x 12px gaps. Below each width the boards from the next
+   one on are hidden; up to 8 boards are shown. */
+@container home-devices (width < 2436px) {
+    .home-devices > .device-card:nth-child(n + 8) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 2164px) {
+    .home-devices > .device-card:nth-child(n + 7) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 1892px) {
+    .home-devices > .device-card:nth-child(n + 6) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 1620px) {
+    .home-devices > .device-card:nth-child(n + 5) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 1348px) {
+    .home-devices > .device-card:nth-child(n + 4) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 1076px) {
+    .home-devices > .device-card:nth-child(n + 3) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 804px) {
+    .home-devices > .device-card:nth-child(n + 2) {
+        display: none;
+    }
+}
+
+@container home-devices (width < 532px) {
+    .home-devices > .device-card:nth-child(n + 1) {
+        display: none;
+    }
+}
+
+/* More than 8 boards: never shown beyond the 8th. */
+.home-devices > .device-card:nth-child(n + 9) {
+    display: none;
+}
+
+/* Too narrow for a board next to Start new coaching: one board, above it,
+   both cards the full width. */
+@container home-devices (width < 532px) {
+    .home-devices > .device-card:nth-child(1) {
+        display: flex;
+    }
+
+    .home-devices > .card {
+        width: 100%;
+        max-width: none;
+    }
+}
