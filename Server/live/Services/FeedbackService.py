@@ -79,7 +79,7 @@ class FeedbackService:
     """The live voice windows of every talk being recorded."""
 
     def __init__(self, audio: AudioService, connections: dict, interval: float = 5,
-                 min_seconds: float = 10, sex: str | None = "men"):
+                 min_seconds: float = 10):
         # The recordings, with their rolling windows.
         self.audio = audio
         # ConnectionService.connections: where the trainer's channel is, by (session id, kind).
@@ -89,9 +89,6 @@ class FeedbackService:
         self.interval = interval
         # Seconds a window needs before it is analysed.
         self.min_seconds = min_seconds
-        # The bands for the measures that have them per sex (ScoresService):
-        # every speaker as a man until the speaker's sex is stored.
-        self.sex = sex
         # The analysis running for each session, if one is.
         self.running: dict[uuid.UUID, asyncio.Task] = {}
         # Each live session's tool, kept loaded: made with its first window,
@@ -99,6 +96,9 @@ class FeedbackService:
         self.runners: dict[uuid.UUID, VoiceRunner] = {}
         # Each talk's start (UTC), for the windows' t; read once per talk.
         self.started_at: dict[uuid.UUID, datetime] = {}
+        # Each talk's speaker's sex (SpeakerProfile.sex), for the tool and the
+        # scoring bands; read with the start.
+        self.sex: dict[uuid.UUID, str] = {}
         # Talks that have ended and wait for their final result (the worker's
         # analysis): stop_recording (live/views.py) adds each; check_results
         # tells the trainer's screen once it is there.
@@ -134,10 +134,8 @@ class FeedbackService:
         sent too. The session's first frame starts its runner."""
         if session_id not in self.runners:
             runner = self.runners[session_id] = VoiceRunner()
-            # The tool loads meanwhile. A failure to start shows again with
-            # the first chunk (run), so it is only read here, not logged twice.
-            warm_up = asyncio.create_task(asyncio.to_thread(runner.start))
-            warm_up.add_done_callback(lambda task: task.cancelled() or task.exception())
+            # The tool loads meanwhile, with the speaker's sex (start_runner).
+            asyncio.create_task(self.start_runner(runner, recording.talk_id))
         mark = int((now - recording.resumed_at).total_seconds() // self.interval)
         if mark <= recording.marks_taken:
             return
@@ -155,6 +153,22 @@ class FeedbackService:
         task = asyncio.create_task(self.analyse(session_id, recording.talk_id, start_at, pcm, send=send))
         self.running[session_id] = task
         task.add_done_callback(lambda _, session_id=session_id: self.running.pop(session_id, None))
+
+    async def start_runner(self, runner: VoiceRunner, talk_id: uuid.UUID):
+        """Starts a session's runner with its first frame, so the tool has
+        loaded by the first chunk: first the talk's start and speaker's sex
+        (read once per talk, like analyse does), then the process, with the
+        sex in VOICE_SEX. If it fails, the first chunk starts it again (run),
+        so here it is only logged."""
+        try:
+            if talk_id not in self.started_at:
+                self.started_at[talk_id], self.sex[talk_id] = await Talk.objects.values_list(
+                    "started_at", "session__speaker__sex").aget(pk=talk_id)
+            runner.sex = self.sex[talk_id]
+            await asyncio.to_thread(runner.start)
+        except Exception as error:
+            logger.warning("Starting the voice analysis runner early failed (the first chunk tries again): %s",
+                           error)
 
     def watch(self, talk_id: uuid.UUID):
         """A talk ended (stop_recording, live/views.py): wait for its final
@@ -194,6 +208,7 @@ class FeedbackService:
             self.watching.discard(talk_id)
             # The talk is over: its start isn't needed for windows any more.
             self.started_at.pop(talk_id, None)
+            self.sex.pop(talk_id, None)
             if status == Talk.Status.DISCARDED:
                 continue
             connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
@@ -217,8 +232,12 @@ class FeedbackService:
             return
         try:
             if talk_id not in self.started_at:
-                self.started_at[talk_id] = await Talk.objects.values_list("started_at", flat=True).aget(pk=talk_id)
-            chunk = await asyncio.to_thread(self.analyse_chunk, runner, talk_id, start_at, pcm)
+                self.started_at[talk_id], self.sex[talk_id] = await Talk.objects.values_list(
+                    "started_at", "session__speaker__sex").aget(pk=talk_id)
+            sex = self.sex[talk_id]
+            # The runner starts with the speaker's sex, if it hasn't started yet.
+            runner.sex = sex
+            chunk = await asyncio.to_thread(self.analyse_chunk, runner, talk_id, start_at, pcm, sex)
             recording = self.audio.recordings.get(session_id)
             if (recording is None or recording.talk_id != talk_id
                     or recording.state != Recording.State.RECORDING or start_at < recording.resumed_at):
@@ -230,10 +249,9 @@ class FeedbackService:
             if result is None:
                 # No chunk of the window could be analysed.
                 return
-            result.voice_score = score_result(result, sex=self.sex)["voice_score"]
-            result.pace_score = signed_score("mean_speaking_rate", result.mean_speaking_rate, self.sex,
-                                             partial=True)
-            result.pitch_variation_score = signed_score("f0_range_q90_q10", result.f0_range_q90_q10, self.sex,
+            result.voice_score = score_result(result, sex=sex)["voice_score"]
+            result.pace_score = signed_score("mean_speaking_rate", result.mean_speaking_rate, sex, partial=True)
+            result.pitch_variation_score = signed_score("f0_range_q90_q10", result.f0_range_q90_q10, sex,
                                                         partial=True)
 
             def save():
@@ -276,13 +294,13 @@ class FeedbackService:
               f"(speaking rate {result.mean_speaking_rate}, F0 range {result.f0_range_q90_q10})", flush=True)
 
     def analyse_chunk(self, runner: VoiceRunner, talk_id: uuid.UUID, start_at: datetime,
-                      pcm: bytes) -> PartialVoiceResult:
+                      pcm: bytes, sex: str | None) -> PartialVoiceResult:
         """The chunk's PCM as a WAV in a temporary folder (deleted after),
-        through the session's tool (`runner`): an unsaved, unscored
-        PartialVoiceResult. One the tool can't analyse (VoiceAnalysisError:
-        silent, or the tool failed) is logged and comes back without
-        measures, only its start and length. Runs in a thread: it waits on
-        the tool's process."""
+        through the session's tool (`runner`, started with the speaker's
+        `sex`): an unsaved, unscored PartialVoiceResult. One the tool can't
+        analyse (VoiceAnalysisError: silent, or the tool failed) is logged
+        and comes back without measures, only its start and length. Runs in a
+        thread: it waits on the tool's process."""
         with tempfile.TemporaryDirectory() as work:
             wav_path = Path(work) / f"{talk_id}.wav"
             with wave.open(str(wav_path), "wb") as wav:
@@ -292,7 +310,7 @@ class FeedbackService:
                 wav.writeframes(pcm)
             # Talk(pk=...): the chunk only needs the talk's id.
             try:
-                return VoiceAnalysis(runner=runner).get_short_analysis(wav_path, Talk(pk=talk_id), start_at)
+                return VoiceAnalysis(runner=runner).get_short_analysis(wav_path, Talk(pk=talk_id), start_at, sex)
             except VoiceAnalysisError as error:
                 logger.warning("Live voice chunk of talk %s at %s not analysed: %s", talk_id, start_at, error)
                 return PartialVoiceResult(

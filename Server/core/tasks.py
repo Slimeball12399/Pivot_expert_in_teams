@@ -18,7 +18,7 @@ from django.tasks import task
 from core.models import Talk
 from core.services.AnalysisService import analyse_talk as run_analysis
 from core.services.AnalysisService import store_talk_audio
-from core.services.ScoresService import SPEAKER_SEX, score_result
+from core.services.ScoresService import score_result
 
 
 @task(queue_name="analysis", takes_context=True)
@@ -27,9 +27,9 @@ def analyse_talk(context, talk_id: str, use_pcm: bool = True) -> None:
     left on disk (AnalysisService.store_talk_audio; `use_pcm`: the live
     process confirmed it closed the PCM), then the whole talk analysed,
     scored, saved, the talk COMPLETED (AnalysisService.analyse_talk); then
-    printed. A retry starts again from the first step that isn't done. Every
-    speaker is scored as a man (SPEAKER_SEX) until the speaker's sex is
-    stored. Each run counts in Talk.analysis_attempts.
+    printed. A retry starts again from the first step that isn't done. The
+    speaker's sex (SpeakerProfile.sex) goes to the tool and picks the scoring
+    bands. Each run counts in Talk.analysis_attempts.
 
     A failure (the file storage down, no recording to store, the tool's
     error or timeout, audio that doesn't decode, anything else) is printed with its traceback and raised. With attempts
@@ -44,7 +44,8 @@ def analyse_talk(context, talk_id: str, use_pcm: bool = True) -> None:
         analysis_attempts=F("analysis_attempts") + 1)
     try:
         store_talk_audio(talk_id, use_pcm)
-        result = run_analysis(talk_id, sex=SPEAKER_SEX)
+        sex = Talk.objects.values_list("session__speaker__sex", flat=True).get(pk=talk_id)
+        result = run_analysis(talk_id, sex=sex)
     except Exception as error:
         print(f"Analysis of talk {talk_id} failed (attempt {context.attempt} of "
               f"{settings.TASK_MAX_ATTEMPTS}): {error}", flush=True)
@@ -59,7 +60,7 @@ def analyse_talk(context, talk_id: str, use_pcm: bool = True) -> None:
         return
     measures = {field.name: getattr(result, field.name) for field in result._meta.concrete_fields
                 if field.name not in ("id", "talk", "created_at", "voice_score")}
-    scores = score_result(result, sex=SPEAKER_SEX)
+    scores = score_result(result, sex=sex)
     voice_score = "-" if scores["voice_score"] is None else round(scores["voice_score"])
     lines = "\n".join(f"  {name}: {value}" + (
         f" (score {round(scores['measures'][name])})" if scores["measures"].get(name) is not None else "")

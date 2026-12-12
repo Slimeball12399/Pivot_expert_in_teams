@@ -58,7 +58,7 @@ def email_in_use(email, *, exclude=None) -> bool:
 
 @transaction.atomic
 def register_speaker(*, email, password, first_name, last_name, phone_number,
-                     birth_date, height_cm, consents, improvement_goals=""):
+                     birth_date, height_cm, sex, consents, improvement_goals=""):
 
     errors = {}
 
@@ -100,6 +100,7 @@ def register_speaker(*, email, password, first_name, last_name, phone_number,
     profile = SpeakerProfile(
         birth_date=birth_date,
         height_cm=height_cm,
+        sex=sex,
         improvement_goals=improvement_goals,
     )
     try:
@@ -149,6 +150,7 @@ def login_user(request, email, password, role=None) -> AbstractUser:
 
 # Fields a user may change about themselves (PATCH /api/me/). Email and role
 # are left out on purpose: email needs re-verification, role is admin-only.
+# The speaker's sex too: it is set when registering and never changed.
 EDITABLE_USER_FIELDS = frozenset({"first_name", "last_name", "phone_number"})
 EDITABLE_SPEAKER_FIELDS = frozenset(
     {"birth_date", "height_cm", "improvement_goals"})

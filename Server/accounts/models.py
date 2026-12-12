@@ -102,6 +102,10 @@ class AdminProfile(UUIDModel):
 
 
 class SpeakerProfile(UUIDModel):
+    class Sex(models.TextChoices):
+        MALE = "male", "Male"
+        FEMALE = "female", "Female"
+
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="speaker_profile")
     admin = models.ForeignKey(
@@ -118,6 +122,9 @@ class SpeakerProfile(UUIDModel):
             MaxValueValidator(MAX_HEIGHT_CM),
         ]
     )
+    # Picks the voice scoring bands (ScoresService) and goes to the voice
+    # analysis tool. Set when registering, never changed (not in PATCH /api/me/).
+    sex = models.CharField(max_length=6, choices=Sex.choices)
     improvement_goals = models.TextField(blank=True)
 
 

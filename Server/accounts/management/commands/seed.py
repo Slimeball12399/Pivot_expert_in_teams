@@ -74,6 +74,7 @@ SPEAKER_DETAILS = {
     "phone_number": "20 12 34 56",
     "birth_date": "2000-01-01",
     "height_cm": 180,
+    "sex": "male",
 }
 
 # The live analysis windows (Design decisions, 4B): 30 s long, one every 5 s.

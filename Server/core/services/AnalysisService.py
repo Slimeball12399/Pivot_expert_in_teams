@@ -124,8 +124,9 @@ def store_talk_audio(talk_id: uuid.UUID, use_pcm: bool = True) -> None:
 def analyse_talk(talk_id: uuid.UUID, sex: str | None = None) -> FullVoiceResult | None:
     """Analyses and scores the talk's stored audio as a whole, saves the
     FullVoiceResult (replacing one from an earlier attempt) and sets the talk
-    COMPLETED; returns the result. `sex` ("men" or "women") picks the bands of
-    the measures that have them (ScoresService). None, with nothing saved,
+    COMPLETED; returns the result. `sex` ("male" or "female", the speaker's)
+    goes to the tool and picks the bands of the measures that have them
+    (ScoresService). None, with nothing saved,
     when the talk isn't PROCESSING any more (discarded meanwhile). Raises
     VoiceAnalysisError when the talk has no audio, the audio can't be decoded,
     or the tool fails (see VoiceAnalysis); Talk.DoesNotExist for a talk that
@@ -157,7 +158,7 @@ def analyse_talk(talk_id: uuid.UUID, sex: str | None = None) -> FullVoiceResult 
         except av.FFmpegError as error:
             raise VoiceAnalysisError(f"The audio of talk {talk.id} can't be decoded: {error}") from error
 
-        result = VoiceAnalysis(timeout=settings.ANALYSIS_TIMEOUT_SECONDS).get_long_analysis(wav_path, talk)
+        result = VoiceAnalysis(timeout=settings.ANALYSIS_TIMEOUT_SECONDS).get_long_analysis(wav_path, talk, sex)
 
     result.voice_score = score_result(result, sex=sex)["voice_score"]
     with transaction.atomic():

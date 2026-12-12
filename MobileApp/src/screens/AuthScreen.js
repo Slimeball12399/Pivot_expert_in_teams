@@ -11,11 +11,17 @@ import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Checkbox';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { Select } from '../ui/Select';
 import { TextInput } from '../ui/TextInput';
 
 const TABS = [
   { label: 'Log in', value: 'login' },
   { label: 'Register', value: 'register' },
+];
+
+const SEX_OPTIONS = [
+  { label: 'Male', value: 'male' },
+  { label: 'Female', value: 'female' },
 ];
 
 export function AuthScreen({ tab: initialTab }) {
@@ -132,6 +138,14 @@ export function AuthScreen({ tab: initialTab }) {
             error={registerForm.fieldErrors.heightCm}
             placeholder="e.g. 170"
             keyboardType="number-pad"
+          />
+          <Select
+            label="Sex"
+            value={registerForm.fields.sex}
+            options={SEX_OPTIONS}
+            onChange={(v) => registerForm.setField('sex', v)}
+            error={registerForm.fieldErrors.sex}
+            placeholder="Choose"
           />
           <TextInput
             label="Improvement goals (optional)"

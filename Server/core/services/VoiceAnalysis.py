@@ -10,6 +10,8 @@ How the tool is run: as a normal program, the same as by hand,
 so its own __main__ runs: its logging and its setup (FE_Setup.json,
 featureExtractor.log), which it finds relative to its folder, the working
 directory. The WAV is a copy in a temporary folder of our own.
+The speaker's sex goes in the environment variable VOICE_SEX ("male" or
+"female"), so the command stays the same as by hand.
 - output: a text file next to the input, named `<file.wav>.txt`, with two
   tab-separated lines:
       features:<TAB>minF0<TAB>maxF0<TAB>...
@@ -28,6 +30,7 @@ per session instead of every 5 seconds. Its output is the same <file.wav>.txt.
 """
 import json
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -106,10 +109,16 @@ class VoiceRunner:
     FeedbackService runs at most one per session. What the tool prints goes
     to the live process's own stderr (its log)."""
 
-    def __init__(self, script: str | None = None, python: str | None = None) -> None:
-        """`script` and `python` as for VoiceAnalysis (default: settings)."""
+    def __init__(self, script: str | None = None, python: str | None = None,
+                 sex: str | None = None) -> None:
+        """`script` and `python` as for VoiceAnalysis (default: settings);
+        `sex`: the session's speaker's, for the tool."""
         self.script = Path(script or settings.VOICE_ANALYSIS_SCRIPT)
         self.python = python or settings.VOICE_ANALYSIS_PYTHON
+        # The speaker's sex, in VOICE_SEX when the process starts: the tool
+        # may read it once, when it is imported, so it can't change per chunk.
+        # A session has one speaker; set it before the process starts.
+        self.sex = sex
         self.process: subprocess.Popen | None = None
         # Closed (the session finished): never starts again.
         self.closed = False
@@ -129,7 +138,7 @@ class VoiceRunner:
                 self.process = subprocess.Popen(
                     [self.python, str(RUNNER_SCRIPT), str(self.script)],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                    cwd=self.script.parent)
+                    cwd=self.script.parent, env=dict(os.environ, VOICE_SEX=self.sex) if self.sex else None)
             except OSError as exc:
                 raise VoiceAnalysisError(f"Can't start {self.python}: {exc}") from exc
             return self.process
@@ -197,11 +206,11 @@ class VoiceAnalysis:
         self.runner = runner
 
     def get_short_analysis(self, wav_path: str | Path, talk: Talk,
-                           start_at: datetime) -> PartialVoiceResult:
+                           start_at: datetime, sex: str | None = None) -> PartialVoiceResult:
         """One window of `talk` that starts at `start_at` (UTC), as an unsaved
-        PartialVoiceResult; the caller saves it. window_length is the length
+        PartialVoiceResult; the caller saves it. `sex`: the speaker's, for the tool. window_length is the length
         of the WAV. voiced_seconds stays empty: the tool doesn't report it."""
-        raw = self._run(wav_path, SHORT_KEYS)
+        raw = self._run(wav_path, SHORT_KEYS, sex)
         return PartialVoiceResult(
             talk=talk,
             start_at=start_at,
@@ -209,10 +218,10 @@ class VoiceAnalysis:
             **self._shared_measures(raw),
         )
 
-    def get_long_analysis(self, wav_path: str | Path, talk: Talk) -> FullVoiceResult:
+    def get_long_analysis(self, wav_path: str | Path, talk: Talk, sex: str | None = None) -> FullVoiceResult:
         """The whole of `talk`, as an unsaved FullVoiceResult; the caller saves
-        it. The short measures plus pauses and loudness."""
-        raw = self._run(wav_path, LONG_KEYS)
+        it. The short measures plus pauses and loudness. `sex`: the speaker's, for the tool."""
+        raw = self._run(wav_path, LONG_KEYS, sex)
         minutes = self._length(wav_path).total_seconds() / 60
         if raw["RMSmean"] <= 0:
             raise VoiceAnalysisError(f"{Path(wav_path).name} is silent (RMS 0), so there is no loudness.")
@@ -253,8 +262,10 @@ class VoiceAnalysis:
             "mean_speaking_rate": raw["meanSpeakingRate"],
         }
 
-    def _run(self, wav_path: str | Path, required: tuple[str, ...]) -> dict[str, float]:
-        """Runs the tool on `wav_path` and returns its output as {key: number}.
+    def _run(self, wav_path: str | Path, required: tuple[str, ...],
+             sex: str | None = None) -> dict[str, float]:
+        """Runs the tool on `wav_path` (with `sex` in VOICE_SEX, if given) and
+        returns its output as {key: number}.
         Raises VoiceAnalysisError when the tool is missing, fails, hangs,
         skips the file, writes nothing, or writes something unreadable or
         without the `required` keys."""
@@ -271,8 +282,9 @@ class VoiceAnalysis:
             shutil.copyfile(wav_path, audio)
 
             if self.runner is not None:
-                # The session's tool, kept loaded: what it printed is in the
-                # live process's log.
+                # The session's tool, kept loaded, with the speaker's sex it
+                # was started with (VoiceRunner.sex, not `sex`): what it
+                # printed is in the live process's log.
                 self.runner.run(audio, self.timeout)
                 printed = "(see the live process's log)"
             else:
@@ -281,7 +293,8 @@ class VoiceAnalysis:
                     # setup and log there, as when it is run by hand.
                     result = subprocess.run(
                         [self.python, str(self.script), str(audio)],
-                        capture_output=True, text=True, timeout=self.timeout, cwd=self.script.parent)
+                        capture_output=True, text=True, timeout=self.timeout, cwd=self.script.parent,
+                        env=dict(os.environ, VOICE_SEX=sex) if sex else None)
                 except subprocess.TimeoutExpired as exc:
                     raise VoiceAnalysisError(
                         f"The voice analysis of {wav_path.name} took longer than {self.timeout} s.") from exc

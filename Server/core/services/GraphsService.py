@@ -6,7 +6,7 @@ The caller has already checked the user may see the talk (get_talk).
 """
 
 from core.models import Talk
-from core.services.ScoresService import SPEAKER_SEX, measure_level, score_measure
+from core.services.ScoresService import measure_level, score_measure
 
 # The band on the 0 to 100 graph scale: a window score of 50 or more is good
 # or medium (ScoresService: 50 at the medium edge), under 50 bad. Until each
@@ -56,8 +56,10 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     shown one minute at a time (window 60 s, ticks every 10 s): the chart
     moves on to the next minute when the playhead crosses into it.
     """
-    meta, points, length, speech_score, result = None, [], 60, None, None
+    meta, points, length, speech_score, result, sex = None, [], 60, None, None, None
     if talk is not None:
+        # The speaker's sex picks the tiles' bands (get_talk selects the speaker).
+        sex = talk.session.speaker.sex
         points = [
             [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
              round(window.voice_score, 1)]
@@ -88,12 +90,12 @@ def get_talk_graphs(talk: Talk | None) -> dict:
                 value = result.mean_pause_duration * result.pause_frequency
         elif result is not None:
             value = getattr(result, measure)
-        score = score_measure(measure, value, SPEAKER_SEX)
+        score = score_measure(measure, value, sex)
         tiles.append({
             "key": key, "label": label, "unit": unit,
             "value": round(value, 1) if value is not None else None,
             "score": round(score) if score is not None else None,
-            "level": measure_level(measure, value, SPEAKER_SEX),
+            "level": measure_level(measure, value, sex),
         })
 
     return {

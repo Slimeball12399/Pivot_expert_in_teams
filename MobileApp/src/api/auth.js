@@ -15,6 +15,7 @@ export function register({
   phoneNumber,
   birthDate,
   heightCm,
+  sex, // "male" or "female"; set once, can't be changed later
   consents,
   improvementGoals = '',
 }) {
@@ -28,6 +29,7 @@ export function register({
       phone_number: normalizeDanishPhone(phoneNumber),
       birth_date: birthDate, // "YYYY-MM-DD"
       height_cm: Number(heightCm),
+      sex,
       consents,
       improvement_goals: improvementGoals,
     },

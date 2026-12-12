@@ -27,6 +27,7 @@ def speaker_data(**overrides):
         "phone_number": "+4520123456",
         "birth_date": date(FIXED_NOW.year - 30, 1, 1),
         "height_cm": 180,
+        "sex": "female",
         "improvement_goals": "Calmer pace",
         "consents": ["privacy_notice"],
     }
@@ -61,6 +62,7 @@ class RegisterSpeakerTests(TestCase):
 
         profile = user.speaker_profile
         self.assertEqual(profile.height_cm, 180)
+        self.assertEqual(profile.sex, SpeakerProfile.Sex.FEMALE)
         self.assertEqual(profile.birth_date, date(FIXED_NOW.year - 30, 1, 1))
         self.assertIsNone(profile.admin)
 
@@ -120,6 +122,9 @@ class RegisterSpeakerTests(TestCase):
             ("birth_date", {"birth_date": too_young}),
             ("height_cm", {"height_cm": MIN_HEIGHT_CM - 1}),
             ("height_cm", {"height_cm": MAX_HEIGHT_CM + 1}),
+            # only male or female
+            ("sex", {"sex": "other"}),
+            ("sex", {"sex": ""}),
             # privacy notice missing
             ("consents", {"consents": []}),
             # privacy notice missing
