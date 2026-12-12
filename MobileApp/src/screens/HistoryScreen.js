@@ -20,7 +20,7 @@ export function HistoryScreen() {
   const { sessions, counts, loading, loadError, searchText, setSearchText, filter, setFilter } = useSessionHistory();
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={['top', 'left', 'right']}>
       <Text style={theme.styles.text.title}>Sessions</Text>
 
       <View style={[styles.searchRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>

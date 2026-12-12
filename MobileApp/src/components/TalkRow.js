@@ -3,8 +3,20 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../providers/ThemeProvider';
 import { formatTime } from '../utils/format';
 
+function voiceMeasureLine(measures) {
+  if (!measures) return null;
+  const parts = [
+    measures.pitchRangeHz != null && `Pitch range ${measures.pitchRangeHz} Hz`,
+    measures.speakingRate != null && `Pace ${measures.speakingRate} syll/s`,
+    measures.pauseFrequency != null && `Pauses ${measures.pauseFrequency}/min`,
+    measures.loudnessDbfs != null && `Loudness ${measures.loudnessDbfs} dBFS`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
+
 export function TalkRow({ talk, index }) {
   const { theme } = useTheme();
+  const measureLine = voiceMeasureLine(talk.voiceMeasures);
 
   return (
     <View style={[styles.row, { backgroundColor: theme.colors.surface }]}>
@@ -18,14 +30,19 @@ export function TalkRow({ talk, index }) {
         </Text>
 
         {talk.status === 'COMPLETED' && (
-          <View style={styles.scoreRow}>
-            <View style={[styles.dot, { backgroundColor: theme.colors.danger }]} />
-            <Text style={[styles.score, { color: theme.colors.text }]}>
-              Speech {talk.speechScore != null ? talk.speechScore : '--'}
-            </Text>
-            <View style={[styles.dot, styles.dotGap, { backgroundColor: theme.colors.border }]} />
-            <Text style={[styles.score, { color: theme.colors.textSecondary }]}>Stability -</Text>
-          </View>
+          <>
+            <View style={styles.scoreRow}>
+              <View style={[styles.dot, { backgroundColor: theme.colors.danger }]} />
+              <Text style={[styles.score, { color: theme.colors.text }]}>
+                Speech {talk.speechScore != null ? talk.speechScore : '--'}
+              </Text>
+              <View style={[styles.dot, styles.dotGap, { backgroundColor: theme.colors.border }]} />
+              <Text style={[styles.score, { color: theme.colors.textSecondary }]}>Stability -</Text>
+            </View>
+            {measureLine && (
+              <Text style={[styles.measures, { color: theme.colors.textSecondary }]}>{measureLine}</Text>
+            )}
+          </>
         )}
         {talk.status === 'PROCESSING' && (
           <Text style={[styles.status, { color: theme.colors.primary }]}>Analyzing…</Text>
@@ -91,5 +108,9 @@ const styles = StyleSheet.create({
   score: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  measures: {
+    fontSize: 12,
+    marginTop: 4,
   },
 });

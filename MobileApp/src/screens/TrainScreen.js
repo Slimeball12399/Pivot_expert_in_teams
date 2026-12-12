@@ -8,7 +8,7 @@ export function TrainScreen() {
   const { theme } = useTheme();
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={['top', 'left', 'right']}>
       <Text style={theme.styles.text.title}>Training</Text>
       <Text style={[styles.body, { color: theme.colors.textSecondary }]}>
         You&apos;ll be able to join a live session with your trainer from here.

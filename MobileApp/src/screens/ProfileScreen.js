@@ -57,7 +57,7 @@ export function ProfileScreen() {
   const trainer = user.profile?.trainer;
 
   return (
-    <ScreenContainer scroll>
+    <ScreenContainer scroll edges={['top', 'left', 'right']}>
       <View style={styles.titleRow}>
         <Text style={theme.styles.text.title}>Profile</Text>
         {isSpeaker && (

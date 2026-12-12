@@ -7,12 +7,15 @@ import { useTheme } from '../providers/ThemeProvider';
 const FOCUSED_FIELD_GAP = 90;
 
 // Shared screen wrapper: safe-area + themed background + padding
-export function ScreenContainer({ children, scroll = false }) {
+// `edges` defaults to all sides; screens rendered under the tab bar should pass
+// edges={['top', 'left', 'right']} since the tab bar already reserves the
+// bottom safe-area inset itself (otherwise it gets reserved twice).
+export function ScreenContainer({ children, scroll = false, edges }) {
   const { theme } = useTheme();
 
   if (scroll) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
+      <SafeAreaView edges={edges} style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
         <KeyboardAwareScrollView
           style={styles.flex}
           contentContainerStyle={styles.content}
@@ -27,7 +30,7 @@ export function ScreenContainer({ children, scroll = false }) {
   }
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
+    <SafeAreaView edges={edges} style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.content}>{children}</View>
       </KeyboardAvoidingView>

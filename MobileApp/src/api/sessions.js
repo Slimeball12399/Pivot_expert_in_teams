@@ -59,6 +59,16 @@ export async function fetchSessionHistory({ limit = 20, offset = 0 } = {}) {
   };
 }
 
+function mapVoiceMeasures(result) {
+  if (!result) return null;
+  return {
+    pitchRangeHz: result.f0_range_q90_q10 != null ? Math.round(result.f0_range_q90_q10) : null,
+    speakingRate: result.mean_speaking_rate != null ? Math.round(result.mean_speaking_rate * 10) / 10 : null,
+    pauseFrequency: result.pause_frequency != null ? Math.round(result.pause_frequency) : null,
+    loudnessDbfs: result.spl_dbfs != null ? Math.round(result.spl_dbfs) : null,
+  };
+}
+
 function mapTalk(talk) {
   return {
     id: talk.id,
@@ -66,13 +76,17 @@ function mapTalk(talk) {
     startedAt: talk.started_at,
     durationMinutes: parseDurationMinutes(talk.duration),
     speechScore: talk.voice_score != null ? Math.round(talk.voice_score) : null,
+    voiceMeasures: mapVoiceMeasures(talk.full_voice_result),
   };
 }
 
 export async function fetchSessionDetail(sessionId) {
   const session = await apiRequest(`/sessions/${sessionId}/`);
+  const talkDetails = await Promise.all(
+    session.talks.map((talk) => apiRequest(`/talks/${talk.id}/`)),
+  );
   return {
     ...mapSession(session, session.talks),
-    talks: session.talks.map(mapTalk),
+    talks: talkDetails.map(mapTalk),
   };
 }

@@ -11,6 +11,11 @@ export function formatTime(iso) {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
+export function formatShortDate(iso) {
+  if (!iso) return null;
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 export function dateBadge(iso) {
   if (!iso) return { month: '--', day: '--' };
   const date = new Date(iso);
