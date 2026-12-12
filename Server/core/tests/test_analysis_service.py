@@ -86,7 +86,7 @@ class AnalyseTalkTests(TestCase):
         with mock.patch("core.services.AnalysisService.VoiceAnalysis") as tool:
             tool.return_value.get_long_analysis.side_effect = lambda path, t: FullVoiceResult(
                 talk=t, mean_f1=525, mean_speaking_rate=4.0)
-            analyse_talk(talk.id, sex="men")
+            analyse_talk(talk.id, sex="male")
         saved = FullVoiceResult.objects.get(talk=talk)  # one, the new one
         self.assertEqual(saved.mean_f1, 525)
         self.assertIsNotNone(saved.voice_score)

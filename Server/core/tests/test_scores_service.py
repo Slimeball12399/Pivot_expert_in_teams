@@ -43,7 +43,7 @@ class ScoreMeasureTests(SimpleTestCase):
         ]
         for label, value, expected in cases:
             with self.subTest(label):
-                self.assertAlmostEqual(score_measure("mean_f1", value, "men"), expected, places=6)
+                self.assertAlmostEqual(score_measure("mean_f1", value, "male"), expected, places=6)
 
     def test_one_sided(self):
         with self.subTest("higher is better: never less than 100 above good"):
@@ -61,13 +61,13 @@ class ScoreMeasureTests(SimpleTestCase):
         self.assertAlmostEqual(score_measure("f0_range_q90_q10", 20, partial=True), 50)
 
     def test_per_sex(self):
-        self.assertEqual(score_measure("mean_f1", 690, "women"), 100)
-        self.assertLess(score_measure("mean_f1", 690, "men"), 100)
+        self.assertEqual(score_measure("mean_f1", 690, "female"), 100)
+        self.assertLess(score_measure("mean_f1", 690, "male"), 100)
 
     def test_what_cant_be_scored(self):
         cases = [
-            ("no value", ("mean_f1", None, "men")),
-            ("a measure without bands", ("mean_f2", 1500, "men")),
+            ("no value", ("mean_f1", None, "male")),
+            ("a measure without bands", ("mean_f2", 1500, "male")),
             ("bands per sex, no sex given", ("mean_f1", 550, None)),
         ]
         for label, args in cases:
@@ -79,7 +79,7 @@ class ScoreMeasureTests(SimpleTestCase):
 class ScoreResultTests(SimpleTestCase):
     def test_a_full_result(self):
         result = FullVoiceResult(mean_f1=550, f0_range_q90_q10=30, mean_pause_duration=0.5)
-        scores = score_result(result, sex="men")
+        scores = score_result(result, sex="male")
         self.assertEqual(scores["measures"], {"mean_f1": 100.0, "f0_range_q90_q10": mock.ANY,
                                               "mean_pause_duration": 100.0})
         self.assertAlmostEqual(scores["voice_score"], (100 + 50 + 100) / 3)
@@ -87,7 +87,7 @@ class ScoreResultTests(SimpleTestCase):
     def test_a_window(self):
         # A window has no pauses; its F0 range uses the window's bands.
         result = PartialVoiceResult(mean_f1=550, f0_range_q90_q10=40)
-        scores = score_result(result, sex="men")
+        scores = score_result(result, sex="male")
         self.assertNotIn("mean_pause_duration", scores["measures"])
         self.assertEqual(scores["measures"]["f0_range_q90_q10"], 100)
         self.assertEqual(scores["voice_score"], 100)
@@ -100,7 +100,7 @@ class ScoreResultTests(SimpleTestCase):
         self.assertAlmostEqual(scores["voice_score"], (100 + expected_pause) / 2)
 
     def test_nothing_scored(self):
-        self.assertIsNone(score_result(PartialVoiceResult(), sex="men")["voice_score"])
+        self.assertIsNone(score_result(PartialVoiceResult(), sex="male")["voice_score"])
 
 
 class PauseRhythmBandsTests(SimpleTestCase):
@@ -136,7 +136,7 @@ class MeasureLevelTests(SimpleTestCase):
         cases = [(550, "good"), (500, "good"), (450, "medium"), (800, "medium"), (850, "bad"), (100, "bad")]
         for value, level in cases:
             with self.subTest(value=value):
-                self.assertEqual(measure_level("mean_f1", value, "men"), level)
+                self.assertEqual(measure_level("mean_f1", value, "male"), level)
 
     def test_one_sided_and_partial(self):
         self.assertEqual(measure_level("f0_range_q90_q10", 500), "good")
@@ -145,9 +145,9 @@ class MeasureLevelTests(SimpleTestCase):
         self.assertEqual(measure_level("mean_pause_duration", 1.5), "bad")
 
     def test_what_cant_be_scored(self):
-        self.assertIsNone(measure_level("mean_f1", None, "men"))
+        self.assertIsNone(measure_level("mean_f1", None, "male"))
         self.assertIsNone(measure_level("mean_f1", 550))  # bands per sex, no sex
-        self.assertIsNone(measure_level("mean_f2", 1500, "men"))  # no bands
+        self.assertIsNone(measure_level("mean_f2", 1500, "male"))  # no bands
 
 
 @mock.patch.object(ScoresService, "RANGES", RANGES)
@@ -164,7 +164,7 @@ class SignedScoreTests(SimpleTestCase):
         ]
         for label, value, expected in cases:
             with self.subTest(label):
-                self.assertAlmostEqual(signed_score("mean_f1", value, "men"), expected, places=6)
+                self.assertAlmostEqual(signed_score("mean_f1", value, "male"), expected, places=6)
 
     def test_one_sided_and_partial(self):
         self.assertEqual(signed_score("f0_range_q90_q10", 500), 0)
@@ -173,5 +173,5 @@ class SignedScoreTests(SimpleTestCase):
         self.assertAlmostEqual(signed_score("mean_pause_duration", 1.2), 5)
 
     def test_what_cant_be_scored(self):
-        self.assertIsNone(signed_score("mean_f1", None, "men"))
+        self.assertIsNone(signed_score("mean_f1", None, "male"))
         self.assertIsNone(signed_score("mean_f1", 550))

@@ -50,7 +50,7 @@ class EmailVerificationTests(TestCase):
                 user = register_speaker(
                     email="mikkel@example.com", password=PASSWORD, first_name="Mikkel",
                     last_name="Jensen", phone_number="20 12 34 56", birth_date="1996-01-01",
-                    height_cm=180, consents=["privacy_notice"])
+                    height_cm=180, sex="male", consents=["privacy_notice"])
             self.assertIsNone(user.email_verified_at)
             self.assertEqual([m.to for m in mail.outbox], [["mikkel@example.com"]])
             self.assertEqual(mail.outbox[0].subject, "Your Pivot verification code")

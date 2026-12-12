@@ -35,7 +35,7 @@ class FeedbackServiceTests(CommandsServiceTestCase):
         patcher = mock.patch("live.Services.FeedbackService.VoiceAnalysis")
         self.tool = patcher.start().return_value
         self.addCleanup(patcher.stop)
-        self.tool.get_short_analysis.side_effect = lambda path, talk, start_at: PartialVoiceResult(
+        self.tool.get_short_analysis.side_effect = lambda path, talk, start_at, sex: PartialVoiceResult(
             talk=talk, start_at=start_at, window_length=timedelta(seconds=30),
             mean_speaking_rate=4.5, f0_range_q90_q10=40.0)
 
@@ -106,7 +106,8 @@ class FeedbackServiceTests(CommandsServiceTestCase):
     def test_the_wav_the_tool_gets(self):
         seen = {}
 
-        def short_analysis(path, talk, start_at):
+        def short_analysis(path, talk, start_at, sex):
+            seen["sex"] = sex
             import wave
             with wave.open(str(path), "rb") as wav:
                 seen["format"] = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
@@ -115,7 +116,8 @@ class FeedbackServiceTests(CommandsServiceTestCase):
             return PartialVoiceResult(talk=talk, start_at=start_at, window_length=timedelta(seconds=12))
 
         self.tool.get_short_analysis.side_effect = short_analysis
-        self.feedback.analyse_window(self.talk.id, self.talk.started_at, pcm(12))
+        self.feedback.analyse_window(self.talk.id, self.talk.started_at, pcm(12), "female")
+        self.assertEqual(seen["sex"], "female")
         self.assertEqual(seen["format"], (1, BYTES_PER_SAMPLE, SAMPLE_RATE))
         self.assertEqual(seen["seconds"], 12)
         self.assertFalse(seen["path"].exists())  # deleted after

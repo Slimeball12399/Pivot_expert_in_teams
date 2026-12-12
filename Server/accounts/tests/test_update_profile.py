@@ -22,7 +22,7 @@ class UpdateProfileTests(TestCase):
         self.speaker = register_speaker(
             email="speaker@example.com", password=PASSWORD,
             first_name="Mikkel", last_name="Jensen", phone_number="20 12 34 56",
-            birth_date=date(1996, 1, 1), height_cm=180, consents=["privacy_notice"])
+            birth_date=date(1996, 1, 1), height_cm=180, sex="male", consents=["privacy_notice"])
         self.admin = User.objects.create_superuser(
             "admin@example.com", PASSWORD, first_name="Anne", last_name="Admin")
 
@@ -44,6 +44,13 @@ class UpdateProfileTests(TestCase):
                 for name, value in profile.items():
                     self.assertEqual(
                         getattr(user.speaker_profile, name), value)
+
+    def test_sex_is_not_editable(self):
+        """Set when registering, never changed."""
+        with self.assertRaises(ValueError):
+            update_profile(self.speaker, profile={"sex": "female"})
+        self.speaker.speaker_profile.refresh_from_db()
+        self.assertEqual(self.speaker.speaker_profile.sex, "male")
 
     def test_admin_profile_is_rejected(self):
         for profile in ({"height_cm": 180}, {"birth_date": date(1990, 1, 1)}):

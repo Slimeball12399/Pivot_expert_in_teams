@@ -209,7 +209,7 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     Discarded talks are returned too; callers check the status they need.
     """
     talks = (Talk.objects
-             .select_related("full_voice_result")
+             .select_related("full_voice_result", "session__speaker")
              .prefetch_related(Prefetch(
                  "partial_voice_results",
                  queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(

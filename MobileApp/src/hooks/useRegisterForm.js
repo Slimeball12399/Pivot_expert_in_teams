@@ -24,6 +24,7 @@ const INITIAL_FIELDS = {
   phoneNumber: '',
   birthDate: '', 
   heightCm: '',
+  sex: '',
   improvementGoals: '',
 };
 
@@ -56,6 +57,7 @@ export function useRegisterForm() {
       phoneNumber: validatePhone(fields.phoneNumber),
       birthDate: validateBirthDate(fields.birthDate ? new Date(fields.birthDate) : null),
       heightCm: validateHeight(fields.heightCm),
+      sex: fields.sex ? null : 'Choose your sex.',
       consents: consents.privacy_notice ? null : 'You must accept the privacy notice.',
     };
     setFieldErrors(errors);
@@ -83,6 +85,7 @@ export function useRegisterForm() {
         phoneNumber: firstMessage(backendErrors.phone_number),
         birthDate: firstMessage(backendErrors.birth_date),
         heightCm: firstMessage(backendErrors.height_cm),
+        sex: firstMessage(backendErrors.sex),
         consents: firstMessage(backendErrors.consents),
       };
 

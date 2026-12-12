@@ -3,10 +3,11 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
+from accounts.models import SpeakerProfile
 from accounts.tests.utils import make_speaker, make_trainer
 from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
 from core.services.GraphsService import USUAL_RANGE, get_talk_graphs
-from core.services.ScoresService import SPEAKER_SEX, measure_level, score_measure
+from core.services.ScoresService import measure_level, score_measure
 from core.services.TalksService import get_talk
 
 # get_talk_graphs(): a talk's graph config and its metadata. The session page
@@ -85,8 +86,18 @@ class GetTalkGraphsTests(TestCase):
         measures = ["f0_range_q90_q10", "spl_dbfs", "pause_seconds_per_minute", "mean_speaking_rate"]
         for tile, measure in zip(tiles, measures):
             with self.subTest(f"{tile['key']}: its score and band from the ranges file"):
-                self.assertEqual(tile["score"], round(score_measure(measure, tile["value"], SPEAKER_SEX)))
-                self.assertEqual(tile["level"], measure_level(measure, tile["value"], SPEAKER_SEX))
+                self.assertEqual(tile["score"], round(score_measure(measure, tile["value"], talk.session.speaker.sex)))
+                self.assertEqual(tile["level"], measure_level(measure, tile["value"], talk.session.speaker.sex))
+
+    def test_the_tiles_use_the_speakers_sex(self):
+        talk = self.make_talk(50, 120)
+        FullVoiceResult.objects.create(talk=talk, f0_range_q90_q10=60)
+        for sex in ("male", "female"):
+            with self.subTest(sex=sex):
+                SpeakerProfile.objects.filter(pk=self.speaker.pk).update(sex=sex)
+                tile = self.graphs(talk)["voice_tiles"][0]
+                self.assertEqual(tile["score"], round(score_measure("f0_range_q90_q10", 60, sex)))
+                self.assertEqual(tile["level"], measure_level("f0_range_q90_q10", 60, sex))
 
     def test_no_full_result_no_tile_values(self):
         tiles = self.graphs(self.make_talk(50, 90))["voice_tiles"]

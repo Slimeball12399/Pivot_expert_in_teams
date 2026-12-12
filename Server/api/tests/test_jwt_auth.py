@@ -192,7 +192,7 @@ class JwtAuthTests(APITestCase):
             ("register", "post", reverse("api:register"), {
                 "email": "new@example.com", "password": PASSWORD,
                 "first_name": "New", "last_name": "Speaker", "phone_number": "20 12 34 56",
-                "birth_date": "1996-01-01", "height_cm": 180,
+                "birth_date": "1996-01-01", "height_cm": 180, "sex": "male",
                 "consents": ["privacy_notice"],
             }, status.HTTP_201_CREATED),
         ]

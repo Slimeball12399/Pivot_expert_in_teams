@@ -60,9 +60,9 @@ def pause_rhythm_bands(duration: dict, frequency: dict) -> dict:
 if "pause_seconds_per_minute" not in RANGES and "mean_pause_duration" in RANGES and "pause_frequency" in RANGES:
     RANGES["pause_seconds_per_minute"] = pause_rhythm_bands(RANGES["mean_pause_duration"], RANGES["pause_frequency"])
 
-# The bands every speaker is scored with (the ranges file: "men" or "women"),
-# until the speaker's sex is stored and used instead (core/tasks.py, GraphsService).
-SPEAKER_SEX = "men"
+# The speaker's sex as stored (SpeakerProfile.sex) to its group in the ranges
+# file, which keeps "men" and "women" (the tool's own voice_ranges.json too).
+RANGES_GROUP = {"male": "men", "female": "women"}
 
 # The score at the edge of the medium band.
 MEDIUM_EDGE_SCORE = 50
@@ -73,14 +73,15 @@ SPREAD = math.sqrt(2 * math.log(100 / MEDIUM_EDGE_SCORE))
 
 def score_measure(key: str, value: float | None, sex: str | None = None, partial: bool = False) -> float | None:
     """One measure's score, 0 to 100, or None when it can't be scored: no value,
-    no bands for it, or bands per sex and no `sex` ("men" or "women") given.
+    no bands for it, or bands per sex and no `sex` ("male" or "female", the
+    speaker's SpeakerProfile.sex) given.
     `partial`: a window's measure, scored with the measure's "partial" bands
     if it has them."""
     entry = RANGES.get(key)
     if entry is None or value is None:
         return None
     bands = entry.get("partial", entry) if partial else entry
-    band = bands.get("both") or (bands.get(sex) if sex else None)
+    band = bands.get("both") or bands.get(RANGES_GROUP.get(sex))
     if band is None:
         return None
     good, medium = band["good"], band["medium"]
@@ -118,7 +119,7 @@ def measure_level(key: str, value: float | None, sex: str | None = None, partial
     if entry is None or value is None:
         return None
     bands = entry.get("partial", entry) if partial else entry
-    band = bands.get("both") or (bands.get(sex) if sex else None)
+    band = bands.get("both") or bands.get(RANGES_GROUP.get(sex))
     if band is None:
         return None
     good, medium = band["good"], band["medium"]
@@ -137,6 +138,6 @@ def signed_score(key: str, value: float | None, sex: str | None = None, partial:
     if score is None or score == 100:
         return None if score is None else 0.0
     bands = RANGES[key].get("partial", RANGES[key]) if partial else RANGES[key]
-    good = (bands.get("both") or bands[sex])["good"]
+    good = (bands.get("both") or bands[RANGES_GROUP[sex]])["good"]
     below = good["low"] is not None and value < good["low"]
     return (-1 if below else 1) * 10 * (1 - score / 100)

@@ -17,6 +17,7 @@ def payload(**overrides):
         "phone_number": "20 12 34 56",
         "birth_date": "1996-01-01",
         "height_cm": 180,
+        "sex": "male",
         "improvement_goals": "Calmer pace",
         "consents": ["privacy_notice"],
     }
@@ -54,6 +55,7 @@ class RegisterEndpointTests(APITestCase):
         cases = [
             ("email", {"email": "not-an-email"}),                  # serializer: type
             ("height_cm", {"height_cm": "tall"}),                  # serializer: type
+            ("sex", {"sex": "other"}),                            # serializer: unknown choice
             ("birth_date", {"birth_date": "15-06-2000"}),          # serializer: format
             ("consents", {"consents": ["spam"]}),                  # serializer: unknown choice
             ("birth_date", {"birth_date": "2026-01-01"}),          # accounts: too young

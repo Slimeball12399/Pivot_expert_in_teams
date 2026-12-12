@@ -61,7 +61,7 @@ class FeedbackService:
     """The live voice windows of every talk being recorded."""
 
     def __init__(self, audio: AudioService, connections: dict, interval: float = 5,
-                 min_seconds: float = 10, sex: str | None = "men"):
+                 min_seconds: float = 10):
         # The recordings, with their rolling windows.
         self.audio = audio
         # ConnectionService.connections: where the trainer's channel is, by (session id, kind).
@@ -71,13 +71,13 @@ class FeedbackService:
         self.interval = interval
         # Seconds a window needs before it is analysed.
         self.min_seconds = min_seconds
-        # The bands for the measures that have them per sex (ScoresService):
-        # every speaker as a man until the speaker's sex is stored.
-        self.sex = sex
         # The analysis running for each session, if one is.
         self.running: dict[uuid.UUID, asyncio.Task] = {}
         # Each talk's start (UTC), for the windows' t; read once per talk.
         self.started_at: dict[uuid.UUID, datetime] = {}
+        # Each talk's speaker's sex (SpeakerProfile.sex), for the tool and the
+        # scoring bands; read with the start.
+        self.sex: dict[uuid.UUID, str] = {}
         # Talks that have ended and wait for their final result (the worker's
         # analysis): stop_recording (live/views.py) adds each; check_results
         # tells the trainer's screen once it is there.
@@ -153,6 +153,7 @@ class FeedbackService:
             self.watching.discard(talk_id)
             # The talk is over: its start isn't needed for windows any more.
             self.started_at.pop(talk_id, None)
+            self.sex.pop(talk_id, None)
             if status == Talk.Status.DISCARDED:
                 continue
             connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
@@ -167,8 +168,9 @@ class FeedbackService:
         began = time.monotonic()
         try:
             if talk_id not in self.started_at:
-                self.started_at[talk_id] = await Talk.objects.values_list("started_at", flat=True).aget(pk=talk_id)
-            result = await asyncio.to_thread(self.analyse_window, talk_id, start_at, pcm)
+                self.started_at[talk_id], self.sex[talk_id] = await Talk.objects.values_list(
+                    "started_at", "session__speaker__sex").aget(pk=talk_id)
+            result = await asyncio.to_thread(self.analyse_window, talk_id, start_at, pcm, self.sex[talk_id])
 
             def save():
                 # Its own savepoint: a duplicate window fails alone, not a
@@ -208,9 +210,11 @@ class FeedbackService:
               f"score {score}, pace {pace}, pitch {pitch} (speaking rate {result.mean_speaking_rate}, "
               f"F0 range {result.f0_range_q90_q10})", flush=True)
 
-    def analyse_window(self, talk_id: uuid.UUID, start_at: datetime, pcm: bytes) -> PartialVoiceResult:
+    def analyse_window(self, talk_id: uuid.UUID, start_at: datetime, pcm: bytes,
+                       sex: str | None) -> PartialVoiceResult:
         """The window's PCM as a WAV in a temporary folder (deleted after),
-        through the voice analysis tool, scored: an unsaved PartialVoiceResult.
+        through the voice analysis tool, scored with the speaker's `sex`: an
+        unsaved PartialVoiceResult.
         Runs in a thread: it waits on the tool's process."""
         with tempfile.TemporaryDirectory() as work:
             wav_path = Path(work) / f"{talk_id}.wav"
@@ -220,9 +224,9 @@ class FeedbackService:
                 wav.setframerate(SAMPLE_RATE)
                 wav.writeframes(pcm)
             # Talk(pk=...): the window only needs the talk's id.
-            result = VoiceAnalysis().get_short_analysis(wav_path, Talk(pk=talk_id), start_at)
-        result.voice_score = score_result(result, sex=self.sex)["voice_score"]
-        result.pace_score = signed_score("mean_speaking_rate", result.mean_speaking_rate, self.sex, partial=True)
-        result.pitch_variation_score = signed_score("f0_range_q90_q10", result.f0_range_q90_q10, self.sex,
+            result = VoiceAnalysis().get_short_analysis(wav_path, Talk(pk=talk_id), start_at, sex)
+        result.voice_score = score_result(result, sex=sex)["voice_score"]
+        result.pace_score = signed_score("mean_speaking_rate", result.mean_speaking_rate, sex, partial=True)
+        result.pitch_variation_score = signed_score("f0_range_q90_q10", result.f0_range_q90_q10, sex,
                                                     partial=True)
         return result

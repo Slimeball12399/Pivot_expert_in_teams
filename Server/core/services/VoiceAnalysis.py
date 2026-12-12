@@ -10,6 +10,8 @@ How the tool is run: as a normal program, the same as by hand,
 so its own __main__ runs: its logging and its setup (FE_Setup.json,
 featureExtractor.log), which it finds relative to its folder, the working
 directory. The WAV is a copy in a temporary folder of our own.
+The speaker's sex goes in the environment variable VOICE_SEX ("male" or
+"female"), so the command stays the same as by hand.
 - output: a text file next to the input, named `<file.wav>.txt`, with two
   tab-separated lines:
       features:<TAB>minF0<TAB>maxF0<TAB>...
@@ -22,6 +24,7 @@ server down, and its error output ends up in the raised error. Every
 failure raises VoiceAnalysisError; nothing fails silently.
 """
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -57,11 +60,11 @@ class VoiceAnalysis:
         self.timeout = timeout
 
     def get_short_analysis(self, wav_path: str | Path, talk: Talk,
-                           start_at: datetime) -> PartialVoiceResult:
+                           start_at: datetime, sex: str | None = None) -> PartialVoiceResult:
         """One window of `talk` that starts at `start_at` (UTC), as an unsaved
-        PartialVoiceResult; the caller saves it. window_length is the length
+        PartialVoiceResult; the caller saves it. `sex`: the speaker's, for the tool. window_length is the length
         of the WAV. voiced_seconds stays empty: the tool doesn't report it."""
-        raw = self._run(wav_path, SHORT_KEYS)
+        raw = self._run(wav_path, SHORT_KEYS, sex)
         return PartialVoiceResult(
             talk=talk,
             start_at=start_at,
@@ -69,10 +72,10 @@ class VoiceAnalysis:
             **self._shared_measures(raw),
         )
 
-    def get_long_analysis(self, wav_path: str | Path, talk: Talk) -> FullVoiceResult:
+    def get_long_analysis(self, wav_path: str | Path, talk: Talk, sex: str | None = None) -> FullVoiceResult:
         """The whole of `talk`, as an unsaved FullVoiceResult; the caller saves
-        it. The short measures plus pauses and loudness."""
-        raw = self._run(wav_path, LONG_KEYS)
+        it. The short measures plus pauses and loudness. `sex`: the speaker's, for the tool."""
+        raw = self._run(wav_path, LONG_KEYS, sex)
         minutes = self._length(wav_path).total_seconds() / 60
         if raw["RMSmean"] <= 0:
             raise VoiceAnalysisError(f"{Path(wav_path).name} is silent (RMS 0), so there is no loudness.")
@@ -113,8 +116,10 @@ class VoiceAnalysis:
             "mean_speaking_rate": raw["meanSpeakingRate"],
         }
 
-    def _run(self, wav_path: str | Path, required: tuple[str, ...]) -> dict[str, float]:
-        """Runs the tool on `wav_path` and returns its output as {key: number}.
+    def _run(self, wav_path: str | Path, required: tuple[str, ...],
+             sex: str | None = None) -> dict[str, float]:
+        """Runs the tool on `wav_path` (with `sex` in VOICE_SEX, if given) and
+        returns its output as {key: number}.
         Raises VoiceAnalysisError when the tool is missing, fails, hangs,
         skips the file, writes nothing, or writes something unreadable or
         without the `required` keys."""
@@ -135,7 +140,8 @@ class VoiceAnalysis:
                 # setup and log there, as when it is run by hand.
                 result = subprocess.run(
                     [self.python, str(self.script), str(audio)],
-                    capture_output=True, text=True, timeout=self.timeout, cwd=self.script.parent)
+                    capture_output=True, text=True, timeout=self.timeout, cwd=self.script.parent,
+                    env=dict(os.environ, VOICE_SEX=sex) if sex else None)
             except subprocess.TimeoutExpired as exc:
                 raise VoiceAnalysisError(
                     f"The voice analysis of {wav_path.name} took longer than {self.timeout} s.") from exc

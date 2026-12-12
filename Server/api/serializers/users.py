@@ -4,7 +4,7 @@ PATCH /api/me/) and how a trainer is shown."""
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from accounts.models import Consent
+from accounts.models import Consent, SpeakerProfile
 from accounts.services.accounts import register_speaker, update_profile
 
 
@@ -35,10 +35,17 @@ class SpeakerProfileBaseSerializer(serializers.Serializer):
     improvement_goals = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class SpeakerFixedSerializer(serializers.Serializer):
+    """Fields of the SpeakerProfile set when registering and never changed,
+    so they are not in the PATCH /api/me/ input."""
+
+    sex = serializers.ChoiceField(choices=SpeakerProfile.Sex.choices)
+
+
 # Input
 
 
-class SpeakerRegistrationSerializer(UserBaseSerializer, SpeakerProfileBaseSerializer):
+class SpeakerRegistrationSerializer(UserBaseSerializer, SpeakerProfileBaseSerializer, SpeakerFixedSerializer):
     """Input for POST /api/auth/register/.
 
     Only parses types and checks fields are present. The real rules (age,
@@ -131,7 +138,7 @@ class InviteTrainerSerializer(ProfileSerializer):
     trainer in /api/me/. Its own class so the API docs keep this name."""
 
 
-class SpeakerProfileSerializer(SpeakerProfileBaseSerializer):
+class SpeakerProfileSerializer(SpeakerProfileBaseSerializer, SpeakerFixedSerializer):
     """The "profile" part of GET /api/me/ for a speaker, with their current
     trainer (null when they have none)."""
 
