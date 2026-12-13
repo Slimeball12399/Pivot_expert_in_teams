@@ -52,6 +52,33 @@ STATE_TIMEOUT_S = 10      # no STATE this long after HELLO -> reconnect
 IDLE_TIMEOUT_S = 15       # no frame from the server this long -> reconnect
 LOG_LINES = 300
 
+# The balance model (motion "balance"): a person standing on a wobble board.
+# Per axis (x / roll side to side, y / pitch front to back):
+#   board:  tilt'' = BAL_GAIN * push + BAL_FALL * tilt - BAL_DAMPING * tilt'
+#           (push = the person's CoP plus the board's disturbance, mm). The
+#           board tips toward the weight and, left alone, falls further
+#           (BAL_FALL > 0), up to MAX_TILT_DEG where it rests on its stop.
+#   person: sees the board reaction_ms late and moves the CoP against it,
+#           target = -BAL_KP * tilt - BAL_KD * tilt' - BAL_COUNTER * push
+#           + drift, reaching it with a muscle lag (BAL_MUSCLE_S). The board's
+#           disturbance push is felt through the feet, also late, and mostly
+#           leaned against (BAL_COUNTER). The drift is slow random weight shift
+#           (breathing, talking, fidgeting): its spread is
+#           BAL_NOISE_PER_SWAY_MM * sway_mm, its time scale BAL_DRIFT_S.
+# Tuned to look plausible (default settings: about 0.5 deg tilt SD, 80% of
+# the time within a third of the maximum tilt, about 20 mm/s CoP speed), not
+# measured on a real board.
+MAX_TILT_DEG = 4.0          # the board's stop, each way
+BAL_GAIN = 0.16             # deg/s^2 per mm of push
+BAL_FALL = 0.5              # 1/s^2: how fast the board falls further on its own
+BAL_DAMPING = 1.5           # 1/s
+BAL_KP = 15.0               # mm of counter-pressure per deg of tilt
+BAL_KD = 2.0                # mm per deg/s
+BAL_COUNTER = 0.8           # share of the board's disturbance push the person leans against
+BAL_MUSCLE_S = 0.1          # s for the CoP to follow what the person wants
+BAL_DRIFT_S = 3.0           # s, time scale of the random weight shift
+BAL_NOISE_PER_SWAY_MM = 0.3 # drift spread (mm) per mm of the sway setting
+
 
 class Disturbance:
     """Smooth drift of 4 load-cell offsets (fractions of body weight).
@@ -108,12 +135,22 @@ class Board:
         # Everything the UI can change at runtime.
         self.settings = {
             "cop_source": "sim", "imu_source": "sim", "dist_source": "sim",
-            "motion": a.motion, "sway_mm": a.sway_mm, "weight_kg": a.weight_kg,
+            "motion": a.motion, "sway_mm": a.sway_mm, "reaction_ms": a.reaction_ms, "weight_kg": a.weight_kg,
             "manual_cop_x": 0.0, "manual_cop_y": 0.0, "manual_roll": 0.0, "manual_pitch": 0.0,
             "manual_offsets_pct": [0.0, 0.0, 0.0, 0.0],
             "loss": a.loss, "ack_loss": a.ack_loss, "live_per_packet": a.live_per_packet,
             "clock_offset_ms": a.clock_offset_ms,
         }
+
+        # The balance model's state, per axis [x, y]: board tilt (deg) and its
+        # rate (deg/s), the person's CoP (mm) and slow weight drift (mm), and
+        # the board and its disturbance push over the last 2 s (what the
+        # person feels, late).
+        self.bal_tilt = [0.0, 0.0]
+        self.bal_rate = [0.0, 0.0]
+        self.bal_cop = [0.0, 0.0]
+        self.bal_drift = [0.0, 0.0]
+        self.bal_history: deque[tuple[float, ...]] = deque(maxlen=200)
 
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.udp.setblocking(False)
@@ -223,17 +260,52 @@ class Board:
             return -amp * math.sin(2 * math.pi * t), 0.0
         return 0.0, -amp * math.sin(2 * math.pi * (t - 1.0))
 
+    def balance(self, dt: float) -> tuple[float, float, float, float]:
+        """One step of the balance model (see BAL_* at the top): the person
+        reacts to the board (and its push) as it was reaction_ms ago, the board tips under the
+        person's CoP plus the disturbance. With a manual CoP the board tips
+        under that instead. Returns the CoP x/y (mm) and roll/pitch (deg),
+        without sensor noise."""
+        st = self.settings
+        dt = min(dt, 0.05)  # a stalled loop mustn't throw the board
+        dist = w.disturbance_vector(*getattr(self, "current_offsets", [0.0] * 4))
+        self.bal_history.append((self.bal_tilt[0], self.bal_tilt[1], self.bal_rate[0], self.bal_rate[1],
+                                 dist[0], dist[1]))
+        delay = int(round(float(st["reaction_ms"]) / 10))  # in samples, 100 Hz
+        seen = self.bal_history[max(0, len(self.bal_history) - 1 - delay)]
+        sigma = BAL_NOISE_PER_SWAY_MM * float(st["sway_mm"]) / math.sqrt(BAL_DRIFT_S / 2)
+        for ax, manual_key, drift_scale in ((0, "manual_cop_x", 1.0), (1, "manual_cop_y", 0.7)):
+            self.bal_drift[ax] += (-self.bal_drift[ax] / BAL_DRIFT_S * dt
+                                   + sigma * math.sqrt(dt) * random.gauss(0, 1))
+            if st["cop_source"] == "manual":
+                self.bal_cop[ax] = float(st[manual_key])
+            else:
+                target = (-BAL_KP * seen[ax] - BAL_KD * seen[2 + ax] - BAL_COUNTER * seen[4 + ax]
+                          + drift_scale * self.bal_drift[ax])
+                self.bal_cop[ax] += (target - self.bal_cop[ax]) * dt / BAL_MUSCLE_S
+            push = self.bal_cop[ax] + dist[ax]
+            self.bal_rate[ax] += (BAL_GAIN * push + BAL_FALL * self.bal_tilt[ax]
+                                  - BAL_DAMPING * self.bal_rate[ax]) * dt
+            self.bal_tilt[ax] += self.bal_rate[ax] * dt
+            if abs(self.bal_tilt[ax]) >= MAX_TILT_DEG:
+                self.bal_tilt[ax] = math.copysign(MAX_TILT_DEG, self.bal_tilt[ax])
+                self.bal_rate[ax] = 0.0
+        return self.bal_cop[0], self.bal_cop[1], self.bal_tilt[0], self.bal_tilt[1]
+
     def measure(self, dt: float) -> w.Sample:
         st = self.settings
         now = time.monotonic()
         el = now - self.t0
         flags = 0
+        bal = self.balance(dt) if st["motion"] == "balance" else None
 
         # CoP from the (simulated) load cells, before any disturbance offset.
         if st["cop_source"] == "manual":
             x, y = float(st["manual_cop_x"]), float(st["manual_cop_y"])
         else:
-            if st["motion"] == "sway":
+            if bal:
+                x, y = bal[0], bal[1]
+            elif st["motion"] == "sway":
                 amp = float(st["sway_mm"])
                 x = amp * math.sin(2 * math.pi * 0.31 * el) + 0.25 * amp * math.sin(2 * math.pi * 1.1 * el)
                 y = 0.7 * amp * math.sin(2 * math.pi * 0.23 * el + 1.0)
@@ -250,6 +322,9 @@ class Board:
         # IMU
         if st["imu_source"] == "manual":
             roll, pitch = float(st["manual_roll"]), float(st["manual_pitch"])
+        elif bal:
+            roll = bal[2] + random.gauss(0, 0.03)
+            pitch = bal[3] + random.gauss(0, 0.03)
         else:
             roll = x * 0.04 + random.gauss(0, 0.03)
             pitch = y * 0.04 + random.gauss(0, 0.03)
@@ -597,7 +672,7 @@ class Board:
                 continue
             if k.endswith("_source") and v not in ("sim", "manual"):
                 continue
-            if k == "motion" and v not in ("sway", "still"):
+            if k == "motion" and v not in ("balance", "sway", "still"):
                 continue
             if k == "manual_offsets_pct":
                 v = [float(x) for x in v][:4]
@@ -698,8 +773,12 @@ def main() -> None:
                    help="DEV ONLY: TLS without certificate check")
     p.add_argument("--ui-host", default=env("SIM_UI_HOST", "127.0.0.1"))
     p.add_argument("--ui-port", type=int, default=env("SIM_UI_PORT", 8088), help="0 = no UI")
-    p.add_argument("--motion", choices=["sway", "still"], default="sway")
-    p.add_argument("--sway-mm", type=float, default=30.0)
+    p.add_argument("--motion", choices=["balance", "sway", "still"], default="balance",
+                   help="balance: a person balancing on the board (realistic); sway: fixed sine waves; still: no movement")
+    p.add_argument("--sway-mm", type=float, default=30.0,
+                   help="sway: amplitude; balance: how restless the person is")
+    p.add_argument("--reaction-ms", type=float, default=300.0,
+                   help="balance: how late the person reacts to the board tipping")
     p.add_argument("--weight-kg", type=float, default=75.0)
     p.add_argument("--loss", type=float, default=0.0, help="fraction of UDP packets to drop")
     p.add_argument("--ack-loss", type=float, default=0.0, help="fraction of ACKs to ignore")

@@ -87,8 +87,9 @@
       <section>
         <h2>Centre of pressure <span class="seg" data-src="cop_source"><button data-v="sim">Simulated</button><button data-v="manual">Manual</button></span></h2>
         <div class="sim-only" data-for="cop_source">
-          <div class="row"><label>Motion</label><select data-set="motion"><option value="sway">Sway</option><option value="still">Standing still</option></select><span></span></div>
+          <div class="row"><label>Motion</label><select data-set="motion"><option value="balance">Balancing (realistic)</option><option value="sway">Sway</option><option value="still">Standing still</option></select><span></span></div>
           <div class="row"><label>Sway</label><input type="range" min="0" max="120" step="1" data-set="sway_mm"><output data-out="sway_mm" data-unit=" mm"></output></div>
+          <div class="row"><label>Reaction</label><input type="range" min="50" max="1000" step="10" data-set="reaction_ms"><output data-out="reaction_ms" data-unit=" ms"></output></div>
         </div>
         <div class="manual-only" data-for="cop_source">
           <div class="row"><label>x (right)</label><input type="range" min="-200" max="200" step="0.5" data-set="manual_cop_x"><output data-out="manual_cop_x" data-unit=" mm"></output></div>

@@ -82,8 +82,9 @@ Secure mode against a local server needs a certificate the simulator trusts:
 | `--ca-file` | `SIM_CA_FILE` | none | CA bundle instead of the system roots |
 | `--insecure-skip-verify` | `SIM_INSECURE_SKIP_VERIFY=1` | off | TLS without certificate check (dev only) |
 | `--ui-host` / `--ui-port` | `SIM_UI_HOST` / `SIM_UI_PORT` | `127.0.0.1` / 8088 | Web UI; port 0 turns it off. The Docker image sets the host to `0.0.0.0` |
-| `--motion` | | `sway` | `sway` or `still` |
-| `--sway-mm` | | 30 | Sway amplitude |
+| `--motion` | | `balance` | `balance` (a person balancing, realistic), `sway` (fixed sine waves) or `still` |
+| `--sway-mm` | | 30 | `sway`: amplitude; `balance`: how restless the person is |
+| `--reaction-ms` | | 300 | `balance`: how late the person reacts to the board tipping |
 | `--weight-kg` | | 75 | Body weight on the board |
 | `--loss` | | 0 | Fraction of UDP packets to drop |
 | `--ack-loss` | | 0 | Fraction of ACKs to ignore |
@@ -94,6 +95,31 @@ Secure mode against a local server needs a certificate the simulator trusts:
 | `--max-batch` | | 500 | Max samples per BATCH |
 | `--calib-deg` | | 3 | Calibration tilt amplitude |
 | `--powersave` | | off | Report Wi-Fi power save in HELLO |
+
+## The balance model (`--motion balance`)
+
+The default motion simulates a person standing on the board, so the stability
+measures behave like they would on a real board:
+
+- **The board** tips toward the person's weight (centre of pressure plus the
+  board's disturbance) and, left alone, falls further, up to its stop at
+  4 degrees each way.
+- **The person** sees the board late (`--reaction-ms`) and moves their weight
+  the other way, with a short muscle lag. Slow random weight shifts
+  (breathing, talking, fidgeting; `--sway-mm`) keep them wobbling.
+- **Active mode:** the person feels the board's disturbance push through the
+  feet, just as late, and mostly leans against it. Difficulty then sets how
+  hard it is: with the defaults about 80% of the time near level at
+  difficulty 1, 50% at 3 and 20% at 5.
+
+So the tilt lags the weight, the weight is sometimes on the side the board is
+tipping to, and the time until the person pushes back follows the reaction
+setting. With the defaults: about 0.5 degree tilt SD, about 80% of the time
+within a third of the maximum tilt, about 20 mm/s centre-of-pressure speed.
+The numbers (`BAL_*` in `esp32_sim.py`) are tuned to look plausible, not
+measured on a real board. A manual centre of pressure still tips the board in
+this mode. `sway` and `still` work as before: tilt is the centre of pressure
+times 0.04, at the same moment.
 
 ## What the simulated board does
 
