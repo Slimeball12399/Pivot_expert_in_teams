@@ -336,6 +336,10 @@ BOARD_ALLOW_INSECURE = os.environ.get("BOARD_ALLOW_INSECURE", "False").strip().l
 # Required. Never change it once boards exist: their tokens could not be
 # read any more and every board would have to be set up again.
 BOARD_TOKEN_KEY = os.environ["BOARD_TOKEN_KEY"]
+# The board gateway in the live process (live/Services/BoardService.py): the
+# ports it listens on. Plain TCP; TLS is done by NGINX in front of it.
+BOARD_TCP_PORT = int(os.environ.get("BOARD_TCP_PORT", "").strip() or 9001)
+BOARD_UDP_PORT = int(os.environ.get("BOARD_UDP_PORT", "").strip() or 9000)
 
 
 # Email

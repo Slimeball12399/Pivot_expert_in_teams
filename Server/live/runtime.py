@@ -1,4 +1,4 @@
-"""The live process's one AudioService, CommandsService, ConnectionService and FeedbackService,
+"""The live process's one AudioService, BoardService, CommandsService, ConnectionService and FeedbackService,
 built from settings when the process starts. The views (live/views.py) use
 them; the shutdown in pivot/live_asgi.py closes them (close()).
 
@@ -9,6 +9,7 @@ uvicorn worker: a second worker would have its own, empty, connections.
 from django.conf import settings
 
 from live.Services.AudioService import AudioService
+from live.Services.BoardService import BoardService
 from live.Services.CommandsService import CommandsService
 from live.Services.ConnectionService import ConnectionService
 from live.Services.FeedbackService import FeedbackService
@@ -27,12 +28,17 @@ FEEDBACK = FeedbackService(
 AUDIO.on_written = FEEDBACK.audio_written
 # A finished session's tool process (FeedbackService's runner) ends with it.
 CONNECTIONS.on_session_closed = FEEDBACK.close_session
+# The board gateway (TCP + UDP); started by pivot/live_asgi.py.
+BOARDS = BoardService(
+    tcp_port=settings.BOARD_TCP_PORT, udp_port=settings.BOARD_UDP_PORT,
+    allow_insecure=settings.BOARD_ALLOW_INSECURE)
 
 
 async def close():
     """The process stops: the live windows, the open connections, then the
     recordings. The recordings' files stay, so their talks can go on after a
     restart."""
+    await BOARDS.close()
     await FEEDBACK.close()
     for timeout in CONNECTIONS.timeouts.values():
         timeout.cancel()

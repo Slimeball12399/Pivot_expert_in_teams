@@ -9,8 +9,6 @@ services:
       LIVE_INTERNAL_URL: http://live:8100   # the live process's internal API, by its service name
     ports:
       - "127.0.0.1:8000:8000"   # HTTP / API (only via NGINX on the VPS)
-      - "9000:9000/udp"     # live board telemetry (SCRUM-178)
-      - "9001:9001"         # TCP batch ingestion (SCRUM-183)
     volumes:
       - ${STATIC_HOST_DIR:-./staticfiles}:/Server/staticfiles   # collectstatic output, served by NGINX
       - ${FILES_HOST_DIR:-./files}:/Server/files   # working files shared with live (FILES_DIR)
@@ -35,8 +33,10 @@ services:
   live:
     build: .
     # One worker, always: the connections live in this process's memory.
-    # 0.0.0.0 is Docker's network (for server); nothing is published, so not
-    # the internet.
+    # 0.0.0.0 is Docker's network (for server); the internal API (8100) isn't
+    # published, so not the internet. The board gateway is: its TCP only on
+    # this machine, for NGINX (TLS on 9001, see live/board_comms/BoardComms.md),
+    # so no board gets past TLS; its UDP to everyone (encrypted with the live key).
     command: python -m uvicorn pivot.live_asgi:application --host 0.0.0.0 --port 8100 --workers 1 --lifespan on
     # Root only for entrypoint.sh (ffmpeg, the tool's env); the command runs as appuser.
     user: root
@@ -54,6 +54,9 @@ services:
     volumes:
       - ${FILES_HOST_DIR:-./files}:/Server/files   # the same working files as server
       - ${ANALYSIS_HOST_DIR:-../VoiceMock}:/analysis   # the voice analysis tool: code, setup file, requirements.txt
+    ports:
+      - "${BOARD_TCP_PUBLISH:-127.0.0.1:9101}:9001"   # board gateway, TCP, behind NGINX (SCRUM-183)
+      - "9000:9000/udp"     # board gateway, UDP: LIVE samples (SCRUM-178)
     restart: unless-stopped
     depends_on:
       db:

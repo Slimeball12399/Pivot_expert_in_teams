@@ -2,8 +2,10 @@
 
 How the server talks to the Pivot balance boards: setting a board up, the
 gateway in the live process, and how it connects to the rest of `live`.
-Planned design (Dec 2026); only the board model, `core/services/BoardsService.py`
-and the board API exist so far. The protocol is wire format v2 from the
+Built so far (Dec 2026): the board model, `core/services/BoardsService.py`,
+the board API, and the gateway's connection part (`live/Services/BoardService.py`:
+handshake, keep-alive, BATCH/ACK and LIVE, written to the log only; streaming
+starts straight after HELLO until sessions are wired in). The protocol is wire format v2 from the
 embedded team, as spoken by the simulator: `pivot-board-sim/wire_v2.py` is the
 reference for every frame and packet layout.
 
@@ -75,12 +77,39 @@ One switch for the whole server: `BOARD_ALLOW_INSECURE` in `.env`.
 
 | | Secure (default) | Bench (`BOARD_ALLOW_INSECURE=True`) |
 |---|---|---|
-| TCP | TLS | plain |
+| TCP | TLS, done by NGINX | plain, straight to the gateway |
 | UDP LIVE | AES-256-GCM with the live key from STATE | HMAC with the token |
-| Boards | real boards, the VPS | the simulator (`SIM_BENCH=1`), boards on the bench |
+| Where | the VPS | local development: the simulator (`SIM_BENCH=1`), boards on the bench |
 
-A board says which build it runs in HELLO (flag bit 1 = bench). A bench HELLO
-is refused unless `BOARD_ALLOW_INSECURE` is on. Never on the VPS.
+A board says which build it runs in HELLO (flag bit 1 = bench), and it must
+match the switch: a bench board on a secure server and a secure board on a
+bench server are both refused. Bench mode is never used on the VPS: it is
+readable on the network (no TLS, the live key isn't used), which is fine for
+local testing only.
+
+### TLS by NGINX
+
+The gateway itself only speaks plain TCP; Django and `live` never handle TLS.
+On the VPS, NGINX's `stream` module takes the boards' TLS on 9001 with the
+site's certificate and passes the connection on to `live`. In Docker the
+gateway's TCP port is published only on this machine (`BOARD_TCP_PUBLISH`,
+default `127.0.0.1:9101`), so a board can't get around TLS. UDP 9000 is
+published straight from `live`: it is encrypted with the live key already.
+
+```nginx
+stream {
+    server {
+        listen 9001 ssl;
+        ssl_certificate     /etc/letsencrypt/live/pivot.donatotvos.com/fullchain.pem;
+        ssl_certificate_key /etc/letsencrypt/live/pivot.donatotvos.com/privkey.pem;
+        proxy_pass 127.0.0.1:9101;
+    }
+}
+```
+
+Firewall (ufw): 9001/tcp and 9000/udp open. The hop from NGINX to `live` is
+plain but stays on the server, so the live key in STATE is never readable on
+the network.
 
 ## The gateway lives in `live`
 
@@ -188,10 +217,7 @@ refused.
 
 ## Open points
 
-- **Ports on the VPS.** `live` publishes nothing today, but boards connect from
-  outside: 9001/tcp and 9000/udp have to be published on the `live` container
-  (now they are on `server` in `docker-compose.yml`). TLS for TCP: in the
-  gateway itself, or an NGINX stream proxy in front.
+- **NGINX on the VPS.** The `stream` block above isn't set up yet.
 - **Where BATCH samples are stored.** The `timeseries` container
   (TimescaleDB) is in `docker-compose.yml`; the table and how Django writes
   to it are not decided. The gateway can't ACK properly until they are.
@@ -200,14 +226,22 @@ refused.
 
 ## Testing with the simulator
 
-`pivot-board-sim` is the embedded team's stand-in for a board. To use it:
+`pivot-board-sim` is the embedded team's stand-in for a board. Locally there
+is no NGINX, so the simulator runs in bench mode straight against the gateway.
 
-1. Bench mode on the server: `BOARD_ALLOW_INSECURE=True` in `Server/.env`.
-2. A board matching the simulator's defaults:
+1. `BOARD_ALLOW_INSECURE=True` in `Server/.env`.
+2. A board matching the simulator's defaults (number 1, token `demo-token-1`):
    ```powershell
    python manage.py shell -c "from core.models import Board; Board.objects.create(id=1, studio='Bench', token='demo-token-1')"
    ```
-   Or add one through the API and put its number and token in the simulator's
-   `.env`.
-3. In `pivot-board-sim`: `copy .env.example .env`, then
-   `docker compose up --build`; its UI is on http://127.0.0.1:8088.
+   Or add one through the API and put its number and token in the
+   simulator's `.env`.
+3. Start the live process with `python manage.py run_live`. The log shows
+   `Board gateway on TCP 9001 and UDP 9000, bench boards only`. (The `live`
+   container publishes TCP on 127.0.0.1:9101 instead: for it, set
+   `SIM_TCP_PORT=9101`, or `BOARD_TCP_PUBLISH=9001` in `Server/.env`.)
+4. In `pivot-board-sim/.env`: `SIM_BENCH=1` and
+   `SIM_HOST=host.docker.internal`, then `docker compose up --build` there;
+   its UI is on http://127.0.0.1:8088.
+5. The live process's log shows the board connecting, a BATCH every 2 s and
+   one LIVE line a second.

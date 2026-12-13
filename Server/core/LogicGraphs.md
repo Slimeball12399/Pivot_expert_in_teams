@@ -80,7 +80,7 @@ Split in two: UDP for the board telemetry and WebRTC for the trainer and speaker
 
 #### UDP (board telemetry)
 
-Setting a board up, the board connection (TCP + UDP) and how the gateway works with the rest of `live`: see [live/BoardComms.md](../live/BoardComms.md).
+Setting a board up, the board connection (TCP + UDP) and how the gateway works with the rest of `live`: see [live/board_comms/BoardComms.md](../live/board_comms/BoardComms.md).
 
 #### WebRTC
 
