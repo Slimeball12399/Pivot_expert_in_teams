@@ -122,7 +122,7 @@ class SpeakerProfile(UUIDModel):
             MaxValueValidator(MAX_HEIGHT_CM),
         ]
     )
-    # Picks the voice scoring bands (VoiceScoresService) and goes to the voice
+    # Picks the voice scoring bands (ScoresService) and goes to the voice
     # analysis tool. Set when registering, never changed (not in PATCH /api/me/).
     sex = models.CharField(max_length=6, choices=Sex.choices)
     improvement_goals = models.TextField(blank=True)

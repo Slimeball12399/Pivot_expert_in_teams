@@ -6,10 +6,10 @@ The caller has already checked the user may see the talk (get_talk).
 """
 
 from core.models import Talk
-from core.services.VoiceScoresService import measure_level, score_measure
+from core.services.ScoresService import measure_level, score_measure
 
 # The band on the 0 to 100 graph scale: a window score of 50 or more is good
-# or medium (VoiceScoresService: 50 at the medium edge), under 50 bad. Until each
+# or medium (ScoresService: 50 at the medium edge), under 50 bad. Until each
 # speaker has their own range from earlier talks.
 USUAL_RANGE = {"low": 50, "high": 100}
 
@@ -34,7 +34,7 @@ def get_talk_graphs(talk: Talk | None) -> dict:
       discarded), "started_at", "length" (seconds, pauses included)},
       or None for no talk (then the graphs are empty)
     - `voice_config`: on the same 0 to 100 scale as stability, each partial
-      result's voice_score (0 to 100, VoiceScoresService) at the end of its
+      result's voice_score (0 to 100, ScoresService) at the end of its
       window, in seconds from the start of the talk (real time, so pauses
       count). A window scores the audio before its point, so the first one is
       at 10 s (the shortest window), as on the live graph. Each pause adds a

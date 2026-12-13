@@ -7,7 +7,7 @@ from accounts.models import SpeakerProfile
 from accounts.tests.utils import make_speaker, make_trainer
 from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
 from core.services.GraphsService import USUAL_RANGE, get_talk_graphs
-from core.services.VoiceScoresService import measure_level, score_measure
+from core.services.ScoresService import measure_level, score_measure
 from core.services.TalksService import get_talk
 
 # get_talk_graphs(): a talk's graph config and its metadata. The session page

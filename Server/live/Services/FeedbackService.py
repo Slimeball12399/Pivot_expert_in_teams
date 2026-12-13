@@ -67,7 +67,7 @@ from asgiref.sync import sync_to_async
 from django.db import IntegrityError, transaction
 
 from core.models import PartialVoiceResult, Talk
-from core.services.VoiceScoresService import score_result, signed_score
+from core.services.ScoresService import score_result, signed_score
 from core.services.VoiceAnalysis import VoiceAnalysis, VoiceAnalysisError, VoiceRunner, combine_chunks
 from live.models import Connection, Recording
 from live.Services.AudioService import BYTES_PER_SAMPLE, SAMPLE_RATE, AudioService
@@ -249,7 +249,7 @@ class FeedbackService:
             if result is None:
                 # No chunk of the window could be analysed.
                 return
-            result.voice_score = score_result(result, sex=sex)["voice_score"]
+            result.voice_score = score_result(result, sex=sex)["score"]
             result.pace_score = signed_score("mean_speaking_rate", result.mean_speaking_rate, sex, partial=True)
             result.pitch_variation_score = signed_score("f0_range_q90_q10", result.f0_range_q90_q10, sex,
                                                         partial=True)

@@ -3,11 +3,11 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from core.models import FullVoiceResult, PartialVoiceResult
-from core.services import VoiceScoresService
-from core.services.VoiceScoresService import measure_level, pause_rhythm_bands, score_measure, score_result, signed_score
+from core.models import FullStabilityResult, FullVoiceResult, PartialStabilityResult, PartialVoiceResult
+from core.services import ScoresService
+from core.services.ScoresService import measure_level, pause_rhythm_bands, score_measure, score_result, signed_score
 
-# VoiceScoresService: a measure's score from its bands (100 in good, 50 at the
+# ScoresService: a measure's score from its bands (100 in good, 50 at the
 # medium edge, a bell curve in between and beyond), and a result's overall
 # score. With bands of their own, so the tests don't depend on the values in
 # core/voice_ranges.json.
@@ -30,7 +30,7 @@ RANGES = {
 }
 
 
-@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
+@mock.patch.object(ScoresService, "RANGES", RANGES)
 class ScoreMeasureTests(SimpleTestCase):
     def test_two_sided(self):
         cases = [
@@ -75,14 +75,14 @@ class ScoreMeasureTests(SimpleTestCase):
                 self.assertIsNone(score_measure(*args))
 
 
-@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
+@mock.patch.object(ScoresService, "RANGES", RANGES)
 class ScoreResultTests(SimpleTestCase):
     def test_a_full_result(self):
         result = FullVoiceResult(mean_f1=550, f0_range_q90_q10=30, mean_pause_duration=0.5)
         scores = score_result(result, sex="male")
         self.assertEqual(scores["measures"], {"mean_f1": 100.0, "f0_range_q90_q10": mock.ANY,
                                               "mean_pause_duration": 100.0})
-        self.assertAlmostEqual(scores["voice_score"], (100 + 50 + 100) / 3)
+        self.assertAlmostEqual(scores["score"], (100 + 50 + 100) / 3)
 
     def test_a_window(self):
         # A window has no pauses; its F0 range uses the window's bands.
@@ -90,17 +90,17 @@ class ScoreResultTests(SimpleTestCase):
         scores = score_result(result, sex="male")
         self.assertNotIn("mean_pause_duration", scores["measures"])
         self.assertEqual(scores["measures"]["f0_range_q90_q10"], 100)
-        self.assertEqual(scores["voice_score"], 100)
+        self.assertEqual(scores["score"], 100)
 
     def test_without_the_sex_only_the_shared_measures(self):
         result = FullVoiceResult(mean_f1=550, f0_range_q90_q10=60, mean_pause_duration=2.0)
         scores = score_result(result)
         self.assertIsNone(scores["measures"]["mean_f1"])
-        expected_pause = 100 * math.exp(-0.5 * ((2.0 - 0.8) / (0.4 / VoiceScoresService.SPREAD)) ** 2)
-        self.assertAlmostEqual(scores["voice_score"], (100 + expected_pause) / 2)
+        expected_pause = 100 * math.exp(-0.5 * ((2.0 - 0.8) / (0.4 / ScoresService.SPREAD)) ** 2)
+        self.assertAlmostEqual(scores["score"], (100 + expected_pause) / 2)
 
     def test_nothing_scored(self):
-        self.assertIsNone(score_result(PartialVoiceResult(), sex="male")["voice_score"])
+        self.assertIsNone(score_result(PartialVoiceResult(), sex="male")["score"])
 
 
 class PauseRhythmBandsTests(SimpleTestCase):
@@ -125,10 +125,10 @@ class PauseRhythmBandsTests(SimpleTestCase):
         self.assertNotIn("both", bands)
 
     def test_loaded_with_the_ranges_file(self):
-        self.assertIn("pause_seconds_per_minute", VoiceScoresService.RANGES)
+        self.assertIn("pause_seconds_per_minute", ScoresService.RANGES)
 
 
-@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
+@mock.patch.object(ScoresService, "RANGES", RANGES)
 class MeasureLevelTests(SimpleTestCase):
     """The band a value is in, from the ranges: good, medium or bad."""
 
@@ -150,7 +150,7 @@ class MeasureLevelTests(SimpleTestCase):
         self.assertIsNone(measure_level("mean_f2", 1500, "male"))  # no bands
 
 
-@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
+@mock.patch.object(ScoresService, "RANGES", RANGES)
 class SignedScoreTests(SimpleTestCase):
     """-10 to +10 for the live graph: 0 in good, 5 at the medium edge, the sign
     for which side."""
@@ -175,3 +175,78 @@ class SignedScoreTests(SimpleTestCase):
     def test_what_cant_be_scored(self):
         self.assertIsNone(signed_score("mean_f1", None, "male"))
         self.assertIsNone(signed_score("mean_f1", 550))
+
+
+# The stability measures: the same scoring as the voice (100 in good, 50 at the
+# medium edge, a bell curve in between and beyond), on the stability measures.
+# With bands of their own, so the tests don't depend on the values in
+# core/stability_ranges.json.
+
+STABILITY_RANGES = {
+    # Higher is better, with other bands for windows.
+    "time_at_centre": {
+        "both": {"good": {"low": 70, "high": None}, "medium": {"low": 40, "high": None}},
+        "partial": {"both": {"good": {"low": 60, "high": None}, "medium": {"low": 30, "high": None}}},
+    },
+    # Lower is better.
+    "sway_speed": {
+        "both": {"good": {"low": None, "high": 30}, "medium": {"low": None, "high": 60}},
+    },
+    # Lower is better, only on the full result.
+    "reaction_time": {
+        "both": {"good": {"low": None, "high": 0.4}, "medium": {"low": None, "high": 0.8}},
+    },
+}
+
+
+@mock.patch.object(ScoresService, "RANGES", STABILITY_RANGES)
+class StabilityScoreMeasureTests(SimpleTestCase):
+    def test_higher_is_better(self):
+        self.assertEqual(score_measure("time_at_centre", 85), 100)
+        self.assertEqual(score_measure("time_at_centre", 70), 100)
+        self.assertAlmostEqual(score_measure("time_at_centre", 40), 50)
+        self.assertLess(score_measure("time_at_centre", 20), 50)
+
+    def test_lower_is_better(self):
+        self.assertEqual(score_measure("sway_speed", 10), 100)
+        self.assertAlmostEqual(score_measure("sway_speed", 60), 50)
+        self.assertLess(score_measure("sway_speed", 90), 50)
+
+    def test_window_bands(self):
+        self.assertEqual(score_measure("time_at_centre", 60, partial=True), 100)
+        self.assertAlmostEqual(score_measure("time_at_centre", 30, partial=True), 50)
+        # No window bands of its own: the usual ones.
+        self.assertAlmostEqual(score_measure("sway_speed", 60, partial=True), 50)
+
+    def test_not_scored(self):
+        self.assertIsNone(score_measure("sway_speed", None))
+        self.assertIsNone(score_measure("roll_min", -2.0))  # no bands
+
+
+@mock.patch.object(ScoresService, "RANGES", STABILITY_RANGES)
+class StabilityScoreResultTests(SimpleTestCase):
+    def test_a_full_result(self):
+        result = FullStabilityResult(time_at_centre=80, sway_speed=60, reaction_time=0.3, roll_min=-2.0)
+        scores = score_result(result)
+        self.assertEqual(set(scores["measures"]), {"time_at_centre", "sway_speed", "reaction_time"})
+        self.assertAlmostEqual(scores["score"], (100 + 50 + 100) / 3)
+
+    def test_a_window(self):
+        # A window has no reaction time; its time at centre uses the window's bands.
+        result = PartialStabilityResult(time_at_centre=60, sway_speed=20)
+        scores = score_result(result)
+        self.assertNotIn("reaction_time", scores["measures"])
+        self.assertEqual(scores["score"], 100)
+
+    def test_nothing_scored(self):
+        self.assertIsNone(score_result(PartialStabilityResult())["score"])
+
+
+@mock.patch.object(ScoresService, "RANGES", STABILITY_RANGES)
+class StabilityMeasureLevelTests(SimpleTestCase):
+    def test_levels(self):
+        self.assertEqual(measure_level("sway_speed", 30), "good")
+        self.assertEqual(measure_level("sway_speed", 45), "medium")
+        self.assertEqual(measure_level("sway_speed", 61), "bad")
+        self.assertEqual(measure_level("time_at_centre", 35, partial=True), "medium")
+        self.assertIsNone(measure_level("sway_speed", None))

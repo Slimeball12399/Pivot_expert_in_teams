@@ -18,7 +18,7 @@ from django.tasks import task
 from core.models import Talk
 from core.services.AnalysisService import analyse_talk as run_analysis
 from core.services.AnalysisService import store_talk_audio
-from core.services.VoiceScoresService import score_result
+from core.services.ScoresService import score_result
 
 
 @task(queue_name="analysis", takes_context=True)
@@ -61,7 +61,7 @@ def analyse_talk(context, talk_id: str, use_pcm: bool = True) -> None:
     measures = {field.name: getattr(result, field.name) for field in result._meta.concrete_fields
                 if field.name not in ("id", "talk", "created_at", "voice_score")}
     scores = score_result(result, sex=sex)
-    voice_score = "-" if scores["voice_score"] is None else round(scores["voice_score"])
+    voice_score = "-" if scores["score"] is None else round(scores["score"])
     lines = "\n".join(f"  {name}: {value}" + (
         f" (score {round(scores['measures'][name])})" if scores["measures"].get(name) is not None else "")
         for name, value in measures.items())
