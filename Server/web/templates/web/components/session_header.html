@@ -40,6 +40,11 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
     <span class="mic-level" data-mic-level data-state="off" hidden title="Microphone level">
         <span class="mic-level-bar"></span><span class="mic-level-bar"></span><span class="mic-level-bar"></span>
     </span>
+    {# The board answering (live screen only: live.js shows it): where the weight is, left-right and back-front, grey when no sample came for a second. #}
+    <span class="board-level" data-board-level data-state="off" hidden title="Board: weight left-right and back-front">
+        <span class="board-level-track"><span class="board-level-dot" data-cop="x"></span></span>
+        <span class="board-level-track"><span class="board-level-dot" data-cop="y"></span></span>
+    </span>
     <div class="session-header-actions">
         {% if session.status == "NOT_STARTED" %}
         {# Opens the session dialog as Start session (new-session-dialog.js): Now chosen, the board required; it starts it, then its live screen. #}
@@ -55,6 +60,13 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
         </button>
         {% endwith %}
         {% elif session.status == "LIVE" %}
+        {% if practice %}
+        {# Live screen only (live.html passes practice=True): opens the practice popup (live.js). #}
+        <button type="button" class="button button-quiet" id="session-practice">
+            {% heroicon_outline "viewfinder-circle" size=20 aria_hidden="true" %}
+            Practice balance
+        </button>
+        {% endif %}
         {% with number=session.talks.all|length|add:1|stringformat:"d" %}{% with label="Start talk "|add:number %}
         {% include "web/components/button.html" with text=label icon="play" id="session-start-talk" %}
         {% endwith %}{% endwith %}

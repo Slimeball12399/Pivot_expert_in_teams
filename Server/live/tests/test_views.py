@@ -78,6 +78,10 @@ class InternalApiTests(SimpleTestCase):
                 self.assertIn("m=application", sdp)
                 connection = self.connections.connections[(self.session_id, Connection.Kind.TRAINER_AUDIO)]
                 self.assertEqual(connection.state, Connection.State.WAITING_FOR_ANSWER)
+            with self.subTest("and the board channel: unordered, never resent"):
+                self.assertEqual(connection.board_channel.label, "board")
+                self.assertFalse(connection.board_channel.ordered)
+                self.assertEqual(connection.board_channel.maxRetransmits, 0)
 
             await browser.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="offer"))
             await browser.setLocalDescription(await browser.createAnswer())

@@ -54,6 +54,32 @@
 // "Updated ... ago" line, which counts from end_at (when that window was
 // recorded) every second. A new talk starts the graph over.
 //
+// The board, live: the live process also opens a "board" data channel
+// (unordered, never resent) and sends each board LIVE packet's newest sample
+// on it, about 20 a second: {"t", "roll", "pitch", "cop_x", "cop_y"}
+// (live/Services/ConnectionService.py send_board_sample). Each one moves the
+// board level in both headers ([data-board-level], next to the mic level: a
+// dot for cop_x and one for cop_y, -COP_MAX to +COP_MAX mm; grey when no
+// sample came for a second), so you can see the board answers, and the dart
+// charts (roll left to right, pitch back to front): the talk view's and the
+// practice popup's, which Practice balance in the session header opens
+// between talks. The board level is in the session header only, so it is
+// gone while a talk goes on.
+//
+// The board's connection: when the session's board drops (its TCP connection
+// closes, or it goes silent) the live process pauses the talk and sends
+// {"type": "board_status", "state": "offline"}; the screen reloads the
+// session (the talk shows paused) and a red toast stays at the bottom
+// (toast.js showToast, sticky, without a cross) until "online" comes. Then a toast says the
+// board is back, and the trainer resumes with Resume. While it is away Resume
+// and Start talk are disabled (holdButtons; the live process would refuse them). The state also comes when the channel
+// opens, so a reload during a drop shows it.
+//
+// The screen's own connection dropping is shown the same way, with its own
+// words so the two can be told apart: a red toast without a cross while it
+// reconnects ("The connection to the server dropped"), Resume and Start talk
+// disabled, and a green toast once it is back (setState).
+//
 // A talk that was ended gets its final result later (the worker's analysis);
 // when it is there the live process sends {"type": "talk_updated", "talk_id",
 // "status"} and the screen reloads the session (refresh()): the talk's row,
@@ -96,6 +122,8 @@ document.addEventListener("DOMContentLoaded", function () {
     var loading = screen.querySelector("[data-live-loading]");
     var content = screen.querySelector("[data-live-content]");
     var message = screen.querySelector("[data-live-message]");
+    var boardToast = null;  // the "board disconnected" toast while the board is away
+    var connectionToast = null;  // the "connection dropped" toast while the screen reconnects
     var status = screen.querySelector("[data-live-connection-status]");
     var statusText = status.querySelector("[data-live-connection-text]");
     var connectUrl = screen.dataset.connectUrl;
@@ -135,12 +163,51 @@ document.addEventListener("DOMContentLoaded", function () {
     var ending = false;     // End talk clicked, its request still going: the talk clock stays stopped
     var sessionStatus = sessionHeader.querySelector(".session-header-status");
     var sessionActions = sessionHeader.querySelector(".session-header-actions");
+    var boardLevels = document.querySelectorAll("[data-board-level]");
+    var boardQuiet = null;  // greys the board level when no sample came for a second
+    var COP_MAX = 50;  // mm at each end of the board level's tracks
+    // The dart charts the board's tilt goes to: the talk view's and the practice popup's.
+    var tiltCharts = ["live-balance-polar", "practice-polar"]
+        .map(function (id) { return document.getElementById(id); })
+        .filter(Boolean);
+    var practiceDialog = document.getElementById("practice-dialog");
+    var practiceButton = document.getElementById("session-practice");
+
+    // Practice balance: the popup with the board live; closes with Escape,
+    // the cross or a click on the backdrop.
+    if (practiceDialog && practiceButton) {
+        practiceButton.addEventListener("click", function () {
+            practiceDialog.showModal();
+        });
+        practiceDialog.querySelector("[data-dialog-close]").addEventListener("click", function () {
+            practiceDialog.close();
+        });
+        practiceDialog.addEventListener("click", function (event) {
+            if (event.target === practiceDialog) {
+                practiceDialog.close();
+            }
+        });
+    }
 
     function setState(state, text) {
         live.state = state;
         status.dataset.state = state;
         statusText.textContent = text;
         loading.hidden = state === "connected";
+        // The screen's connection dropped: a red toast until it is back, then a
+        // green one. Stopped (no more tries) has its own message instead.
+        if (state === "reconnecting" && !connectionToast) {
+            connectionToast = window.showToast(
+                "The connection to the server dropped, so the talk is paused. Reconnecting\u2026",
+                "error", {sticky: true, dismissible: false});
+        } else if ((state === "connected" || state === "stopped") && connectionToast) {
+            connectionToast.close();
+            connectionToast = null;
+            if (state === "connected") {
+                window.showToast("Connected to the server again. Resume the talk when you're ready.", "success");
+            }
+        }
+        holdButtons();
         // The first time it is up: the session, fresh.
         if (state === "connected" && content.hidden) {
             content.hidden = false;
@@ -189,6 +256,7 @@ document.addEventListener("DOMContentLoaded", function () {
         talkStatus.classList.toggle("session-header-status-recording", !paused);
         pauseButton.querySelector("[data-talk-pause-label=pause]").hidden = paused;
         pauseButton.querySelector("[data-talk-pause-label=resume]").hidden = !paused;
+        holdButtons();
         tick();
         if (!paused) {
             clockTimer = setInterval(tick, 1000);
@@ -333,6 +401,19 @@ document.addEventListener("DOMContentLoaded", function () {
                     }
                 });
                 peer.addEventListener("datachannel", function (event) {
+                    if (live.connection === peer && event.channel.label === "board") {
+                        event.channel.addEventListener("message", function (message) {
+                            var data;
+                            try {
+                                data = JSON.parse(message.data);
+                            } catch (error) {
+                                return;
+                            }
+                            if (live.connection === peer) {
+                                showBoard(data);
+                            }
+                        });
+                    }
                     if (live.connection === peer && event.channel.label === "control") {
                         live.channel = event.channel;
                         live.channel.addEventListener("message", function (message) {
@@ -344,6 +425,10 @@ document.addEventListener("DOMContentLoaded", function () {
                             }
                             if (data.type === "voice") {
                                 showVoice(data);
+                                return;
+                            }
+                            if (data.type === "board_status") {
+                                showBoardStatus(data.state);
                                 return;
                             }
                             if (data.type === "talk_updated") {
@@ -442,6 +527,72 @@ document.addEventListener("DOMContentLoaded", function () {
         if (voiceChart && voiceChart.timeline) {
             voiceChart.timeline.setData(voice.pace, null, voice.pitch);
         }
+    }
+
+    // The board dropped ("offline": the live process paused the talk) or is
+    // back ("online"). Offline: a red toast, without a cross, until it is back,
+    // and the session fetched again so the talk shows paused. Back: that toast
+    // goes and a short one says so; only after a drop (the state also comes on
+    // every connect).
+    function showBoardStatus(state) {
+        if (state === "offline") {
+            if (!boardToast) {
+                boardToast = window.showToast(
+                    "The board disconnected, so the talk is paused. Waiting for the board\u2026",
+                    "error", {sticky: true, dismissible: false});
+            }
+            holdButtons();
+            if (!finishing) {
+                refresh();
+            }
+            return;
+        }
+        if (!boardToast) {
+            return;
+        }
+        boardToast.close();
+        boardToast = null;
+        holdButtons();
+        window.showToast("The board is connected again. Resume the talk when you're ready.", "success");
+    }
+
+    // While the board is away or the screen reconnects (their toasts are up):
+    // Start talk off, and Resume off (the pause button, while the talk is
+    // paused). Back: on again. Run after anything that turns the buttons on
+    // (show, a command's reply, End talk) and when either state changes.
+    function holdButtons() {
+        var away = Boolean(boardToast || connectionToast);
+        startButtons.forEach(function (button) {
+            button.disabled = away;
+        });
+        if (openTalk && openTalk.status === "PAUSED" && !ending) {
+            pauseButton.disabled = away;
+        }
+    }
+
+    // One board sample (the "board" channel): the header's board level (each
+    // dot 0 to 100% along its track for -COP_MAX to +COP_MAX mm, held at the
+    // ends) and the dart charts.
+    function showBoard(data) {
+        boardLevels.forEach(function (level) {
+            [["x", data.cop_x], ["y", data.cop_y]].forEach(function (axis) {
+                var share = Math.max(-1, Math.min(1, axis[1] / COP_MAX));
+                level.querySelector("[data-cop=" + axis[0] + "]").style.left = (50 + share * 50) + "%";
+            });
+            level.hidden = false;
+            level.dataset.state = "on";
+        });
+        clearTimeout(boardQuiet);
+        boardQuiet = setTimeout(function () {
+            boardLevels.forEach(function (level) {
+                level.dataset.state = "off";
+            });
+        }, 1000);
+        tiltCharts.forEach(function (chart) {
+            if (chart.polarChart) {
+                chart.polarChart.addPoint(data.roll, data.pitch);
+            }
+        });
     }
 
     function showVoice(data) {
@@ -553,6 +704,7 @@ document.addEventListener("DOMContentLoaded", function () {
         button.disabled = true;
         var sent = send(type, function (reply) {
             button.disabled = false;
+            holdButtons();
             if (reply.type !== "ok") {
                 showMessage(reply.detail || failed);
                 return;
@@ -636,6 +788,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 ending = false;
                 endButton.disabled = false;
                 pauseButton.disabled = false;
+                holdButtons();
             });
     });
 

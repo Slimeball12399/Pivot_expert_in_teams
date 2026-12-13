@@ -29,7 +29,8 @@ timeline-chart.js and polar-chart.js.
                 </div>
             </div>
             <div class="stability-now-plot">
-                {% include "web/components/polar_chart.html" with id="live-balance-polar" max=10 trail=40 %}
+                {# The board's tilt in degrees: ±5 at the edge, the green circle at 1. #}
+                {% include "web/components/polar_chart.html" with id="live-balance-polar" max=5 target=1 trail=40 %}
             </div>
             <div class="data-grid">
                 <div class="data">

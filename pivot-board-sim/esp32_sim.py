@@ -136,6 +136,7 @@ class Board:
         self.settings = {
             "cop_source": "sim", "imu_source": "sim", "dist_source": "sim",
             "motion": a.motion, "sway_mm": a.sway_mm, "reaction_ms": a.reaction_ms, "weight_kg": a.weight_kg,
+            "tilt_lag_ms": a.tilt_lag_ms, "tilt_speed": a.tilt_speed,
             "manual_cop_x": 0.0, "manual_cop_y": 0.0, "manual_roll": 0.0, "manual_pitch": 0.0,
             "manual_offsets_pct": [0.0, 0.0, 0.0, 0.0],
             "loss": a.loss, "ack_loss": a.ack_loss, "live_per_packet": a.live_per_packet,
@@ -151,6 +152,12 @@ class Board:
         self.bal_cop = [0.0, 0.0]
         self.bal_drift = [0.0, 0.0]
         self.bal_history: deque[tuple[float, ...]] = deque(maxlen=200)
+        # The board without the balancing person (motions sway and still, or a
+        # manual CoP), per axis [roll, pitch]: its tilt (deg) and how fast it
+        # turns (deg/s). Weight off centre turns it (tilt_speed), centred weight
+        # stops it where it is; tilt_lag_ms is its inertia (see board_tilt).
+        self.board_tilt = [0.0, 0.0]
+        self.board_rate = [0.0, 0.0]
 
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.udp.setblocking(False)
@@ -292,12 +299,35 @@ class Board:
                 self.bal_rate[ax] = 0.0
         return self.bal_cop[0], self.bal_cop[1], self.bal_tilt[0], self.bal_tilt[1]
 
+    def board_tilt_step(self, cop_x: float, cop_y: float, dt: float) -> tuple[float, float]:
+        """One step of the plain board (no balancing person): weight off centre
+        turns it toward that side, tilt_speed deg/s for every 100 mm; centred
+        weight lets it stop and stay at the tilt it has (it doesn't level out by
+        itself). tilt_lag_ms is its inertia: about how long it takes to get to
+        that speed, or to stop. It rests on its stop at MAX_TILT_DEG until the
+        weight pushes it back. Returns roll and pitch (deg), without sensor noise."""
+        st = self.settings
+        dt = min(dt, 0.05)  # a stalled loop mustn't throw the board
+        follow = min(1.0, dt / max(0.001, float(st["tilt_lag_ms"]) / 1000))
+        for ax, cop in ((0, cop_x), (1, cop_y)):
+            target = float(st["tilt_speed"]) * cop / 100
+            self.board_rate[ax] += (target - self.board_rate[ax]) * follow
+            self.board_tilt[ax] += self.board_rate[ax] * dt
+            if abs(self.board_tilt[ax]) >= MAX_TILT_DEG:
+                self.board_tilt[ax] = math.copysign(MAX_TILT_DEG, self.board_tilt[ax])
+                # On the stop it can only turn back.
+                if self.board_rate[ax] * self.board_tilt[ax] > 0:
+                    self.board_rate[ax] = 0.0
+        return self.board_tilt[0], self.board_tilt[1]
+
     def measure(self, dt: float) -> w.Sample:
         st = self.settings
         now = time.monotonic()
         el = now - self.t0
         flags = 0
-        bal = self.balance(dt) if st["motion"] == "balance" else None
+        # The balance model only with its own (simulated) person; a CoP set by
+        # hand moves the plain board (board_tilt) instead.
+        bal = self.balance(dt) if st["motion"] == "balance" and st["cop_source"] == "sim" else None
 
         # CoP from the (simulated) load cells, before any disturbance offset.
         if st["cop_source"] == "manual":
@@ -326,8 +356,9 @@ class Board:
             roll = bal[2] + random.gauss(0, 0.03)
             pitch = bal[3] + random.gauss(0, 0.03)
         else:
-            roll = x * 0.04 + random.gauss(0, 0.03)
-            pitch = y * 0.04 + random.gauss(0, 0.03)
+            roll, pitch = self.board_tilt_step(x, y, dt)
+            roll += random.gauss(0, 0.03)
+            pitch += random.gauss(0, 0.03)
 
         calib = self.calibration_tilt(now)
         if calib:
@@ -779,6 +810,10 @@ def main() -> None:
                    help="sway: amplitude; balance: how restless the person is")
     p.add_argument("--reaction-ms", type=float, default=300.0,
                    help="balance: how late the person reacts to the board tipping")
+    p.add_argument("--tilt-speed", type=float, default=2.0,
+                   help="sway, still or a manual CoP: how fast the board turns, deg/s for every 100 mm the weight is off centre")
+    p.add_argument("--tilt-lag-ms", type=float, default=500.0,
+                   help="sway, still or a manual CoP: the board's inertia, about how long it takes to get going or stop")
     p.add_argument("--weight-kg", type=float, default=75.0)
     p.add_argument("--loss", type=float, default=0.0, help="fraction of UDP packets to drop")
     p.add_argument("--ack-loss", type=float, default=0.0, help="fraction of ACKs to ignore")

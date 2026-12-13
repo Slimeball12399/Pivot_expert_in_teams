@@ -106,6 +106,8 @@ Secure mode against a local server needs a certificate the simulator trusts:
 | `--motion` | | `balance` | `balance` (a person balancing, realistic), `sway` (fixed sine waves) or `still` |
 | `--sway-mm` | | 30 | `sway`: amplitude; `balance`: how restless the person is |
 | `--reaction-ms` | | 300 | `balance`: how late the person reacts to the board tipping |
+| `--tilt-speed` | | 2 | `sway`, `still` or a manual CoP: how fast the board turns, degrees per second for every 100 mm the weight is off centre. Centred weight stops it where it is (it doesn't level out by itself). Also a slider in the UI |
+| `--tilt-lag-ms` | | 500 | The same board's inertia: about how long it takes to get going or to stop. Also a slider in the UI |
 | `--weight-kg` | | 75 | Body weight on the board |
 | `--loss` | | 0 | Fraction of UDP packets to drop |
 | `--ack-loss` | | 0 | Fraction of ACKs to ignore |

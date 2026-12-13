@@ -40,6 +40,11 @@ async def session_closed(session_id):
 
 
 CONNECTIONS.on_session_closed = session_closed
+# Each board LIVE packet's newest sample straight to its session's trainer (the "board" channel).
+BOARDS.on_live = CONNECTIONS.send_board_sample
+# The board dropping or coming back: the talk pauses, the trainer's screen is told.
+BOARDS.on_board_change = CONNECTIONS.board_changed
+CONNECTIONS.board_state = BOARDS.board_connected
 
 
 async def close():

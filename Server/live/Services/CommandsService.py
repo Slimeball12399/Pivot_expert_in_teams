@@ -17,7 +17,9 @@ most one open talk (RECORDING or PAUSED), and the connection knows the session.
 Each command also updates the session's recording (AudioService) once
 TalksService has said yes: start opens it, pause and resume pause and resume
 it. A dropped connection pauses the open talk through the same pause_talk
-command (ConnectionService.connection_dropped), so its recording pauses too.
+command (ConnectionService.connection_dropped), so its recording pauses too;
+so does the session's board dropping (ConnectionService.board_changed), and
+start and resume are refused (board_offline) until it is back.
 """
 
 import asyncio
@@ -56,6 +58,9 @@ class Command(StrEnum):
 INVALID_COMMAND = "invalid_command"
 NOT_ALLOWED = "not_allowed"
 NO_OPEN_TALK = "no_open_talk"
+# Start or resume while the session's board isn't connected: no talk is
+# recorded without its stability data (BoardService.board_connected).
+BOARD_OFFLINE = "board_offline"
 INTERNAL_ERROR = "internal_error"
 
 
@@ -119,6 +124,10 @@ class CommandsService:
         not in apply_command: that runs in a worker thread, and the recordings
         belong to the loop (AudioService.read writes them)."""
         async with self.locks.setdefault(connection, asyncio.Lock()):
+            if (self.boards is not None and command in (Command.START_TALK, Command.RESUME_TALK)
+                    and self.boards.board_connected(connection.session_id) is False):
+                raise ValidationError("The board isn't connected. Wait until it is back, then try again.",
+                                      code=BOARD_OFFLINE)
             talk = await sync_to_async(self.apply_command)(connection, command)
             recording = self.audio.recordings.get(connection.session_id)
             if self.boards is not None:

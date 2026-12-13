@@ -39,6 +39,10 @@ class Connection:
         self.peer = peer
         # "control": talk commands in, feedback out.
         self.channel = channel
+        # "board" (the trainer's connection only): the board's live samples
+        # out, unordered and never resent, so a lost one is simply replaced
+        # by the next and never holds the others (or "control") up.
+        self.board_channel: RTCDataChannel | None = None
         self.state = Connection.State.WAITING_FOR_ANSWER
         self.created_at = now
         # The first time it connected, and the last time it dropped.
@@ -225,6 +229,8 @@ class BoardConnection:
         self.last_live = -1
         # LIVE packets since the last line in the log, and when that was (monotonic).
         self.live_packets = 0
+        # Of those, how many reached the session's screen (the "board" channel open).
+        self.live_sent = 0
         self.live_logged_at = 0.0
         # Sends PING and STATUS_REQ while the connection is open.
         self.keep_alive: asyncio.Task | None = None
