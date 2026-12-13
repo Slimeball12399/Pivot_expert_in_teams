@@ -13,8 +13,9 @@ not the v1 format of the original server implementation guide. See
 | File | What it is |
 |---|---|
 | `esp32_sim.py` | The simulator: one board, its connection to the server, the web UI |
+| `run_boards.py` | The Docker entrypoint: one `esp32_sim.py` per board (see "Several boards") |
 | `wire_v2.py` | The wire format: frame and packet layouts, encode/decode helpers. Reusable on the server side |
-| `ui.html` | The web UI, served by the simulator on port 8088 |
+| `ui.html` | The web UI, served by the simulator on port 8088 (the next boards on 8089, 8090, ...) |
 | `Dockerfile` | Image to run it in Docker |
 
 ## Quick start
@@ -37,6 +38,26 @@ Then open http://127.0.0.1:8088 for the UI.
 - `SIM_BENCH=1` is the plain mode for local development (see "Modes").
 - Options without an environment variable are passed after the image name,
   for example `docker run ... pivot-board-sim --loss 0.1 --motion still`.
+  With several boards they apply to every one.
+
+### Several boards
+
+Give `SIM_DEVICE_ID` and `SIM_TOKEN` comma-separated lists, paired in order:
+the first number with the first token, and so on. Each must match a board on
+the server.
+
+```env
+SIM_DEVICE_ID=1234567890,2233445566,3344556677
+SIM_TOKEN=tokenA,tokenB,tokenC
+```
+
+`run_boards.py` (the image's entrypoint) starts one simulator per board, each
+with its own UI port counting up from `SIM_UI_PORT`: http://127.0.0.1:8088,
+:8089, :8090. Every log line starts with `[board <number>]`. If the lists
+have different lengths it stops straight away. A board that crashes is logged
+and the others keep running; stopping the container stops them all.
+`docker-compose.yml` publishes 8088 to 8097 (10 boards); for more, widen that
+range. With `docker run`, publish the range yourself: `-p 8088-8090:8088-8090`.
 
 ### Without Docker
 
@@ -72,8 +93,8 @@ Secure mode against a local server needs a certificate the simulator trusts:
 
 | Option | Environment | Default | Meaning |
 |---|---|---|---|
-| `--device-id` | `SIM_DEVICE_ID` | 1 | The board's numeric id |
-| `--token` | `SIM_TOKEN` | `demo-token-1` | The board's token (HMAC key), as text; it is used as its UTF-8 bytes |
+| `--device-id` | `SIM_DEVICE_ID` | 1 | The board's numeric id (in Docker: a comma-separated list for several boards) |
+| `--token` | `SIM_TOKEN` | `demo-token-1` | The board's token (HMAC key), as text; it is used as its UTF-8 bytes (in Docker: one per board, comma-separated) |
 | `--host` | `SIM_HOST` | `127.0.0.1` | Server address to connect to |
 | `--server-name` | `SIM_SERVER_NAME` | `pivot.donatotvos.com` | TLS name (SNI) the certificate must match |
 | `--tcp-port` | `SIM_TCP_PORT` | 9001 | TCP gateway port |
@@ -81,7 +102,7 @@ Secure mode against a local server needs a certificate the simulator trusts:
 | `--bench` | `SIM_BENCH=1` | off | Bench mode |
 | `--ca-file` | `SIM_CA_FILE` | none | CA bundle instead of the system roots |
 | `--insecure-skip-verify` | `SIM_INSECURE_SKIP_VERIFY=1` | off | TLS without certificate check (dev only) |
-| `--ui-host` / `--ui-port` | `SIM_UI_HOST` / `SIM_UI_PORT` | `127.0.0.1` / 8088 | Web UI; port 0 turns it off. The Docker image sets the host to `0.0.0.0` |
+| `--ui-host` / `--ui-port` | `SIM_UI_HOST` / `SIM_UI_PORT` | `127.0.0.1` / 8088 | Web UI; port 0 turns it off. The Docker image sets the host to `0.0.0.0`; with several boards it is the first one's port |
 | `--motion` | | `balance` | `balance` (a person balancing, realistic), `sway` (fixed sine waves) or `still` |
 | `--sway-mm` | | 30 | `sway`: amplitude; `balance`: how restless the person is |
 | `--reaction-ms` | | 300 | `balance`: how late the person reacts to the board tipping |

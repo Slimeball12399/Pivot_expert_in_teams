@@ -20,7 +20,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from accounts.models import SpeakerProfile, User
-from core.models import Session, Talk
+from core.models import Board, Session, Talk
 
 # Error codes (ValidationError.code) the web views and the API react to.
 SPEAKER_NOT_YOURS = "speaker_not_yours"
@@ -29,6 +29,11 @@ NOT_ADMIN = "not_admin"
 SESSION_NOT_YOURS = "session_not_yours"
 INVALID_TRANSITION = "invalid_transition"
 SPEAKER_ALREADY_LIVE = "speaker_already_live"
+# Starting a session: no board chosen, a board that isn't there, or one that
+# isn't free and online any more (went offline, or another session took it).
+BOARD_REQUIRED = "board_required"
+BOARD_NOT_FOUND = "board_not_found"
+BOARD_NOT_AVAILABLE = "board_not_available"
 
 # Default of update_session's optional fields, meaning "leave as it is".
 # None can't be used for that, because scheduled_at=None removes the schedule.
@@ -262,9 +267,14 @@ def update_session(
 # --- State machine events ---
 
 @transaction.atomic
-def start_session(trainer: User, session_id: uuid.UUID) -> Session:
-    """Starts a session (NOT_STARTED -> LIVE), sets started_at and returns it.
-    Refused if the speaker already has a LIVE session."""
+def start_session(trainer: User, session_id: uuid.UUID, board_id: int | None = None) -> Session:
+    """Starts a session (NOT_STARTED -> LIVE) on the board `board_id`, sets
+    its board and started_at and returns it. A board is required, and it must
+    be online (Board.Status.ONLINE: connected and in no session; boards are
+    shared, any admin may use any). Refused if the speaker already has a LIVE
+    session, or the board is taken by another one meanwhile (the database's
+    one_live_session_per_board: the gateway sets the board in_session only
+    once the trainer connects)."""
     if trainer.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage sessions.", code=NOT_ADMIN)
     session = get_session(user=trainer, session_id=session_id)
@@ -274,14 +284,29 @@ def start_session(trainer: User, session_id: uuid.UUID) -> Session:
             f"{session.get_status_display().lower()}.",
             code=INVALID_TRANSITION)
 
+    if board_id is None:
+        raise ValidationError("Choose a board to start the session on.", code=BOARD_REQUIRED)
+    board = Board.objects.filter(id=board_id).first()
+    if board is None:
+        raise ValidationError(f"There is no board {board_id}.", code=BOARD_NOT_FOUND)
+    if board.status != Board.Status.ONLINE:
+        raise ValidationError(
+            f"Board {board_id} isn't free and online any more; choose another one.",
+            code=BOARD_NOT_AVAILABLE)
+
+    session.board = board
     session.status = Session.Status.LIVE
     session.started_at = timezone.now()
     try:
-        session.save(update_fields=["status", "started_at"])
+        session.save(update_fields=["board", "status", "started_at"])
     except IntegrityError as exc:
         if "one_live_session_per_speaker" in str(exc):
             raise ValidationError(
                 "This speaker already has a live session.", code=SPEAKER_ALREADY_LIVE) from exc
+        if "one_live_session_per_board" in str(exc):
+            raise ValidationError(
+                f"Board {board_id} is in another live session; choose another one.",
+                code=BOARD_NOT_AVAILABLE) from exc
         raise
     return session
 

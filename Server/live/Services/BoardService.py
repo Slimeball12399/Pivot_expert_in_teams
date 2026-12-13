@@ -26,6 +26,11 @@ Sessions and talks:
   stretch is done the same way, so the board's last BATCH is still stored.
   The stretches are kept in memory only: after a live restart, samples are
   stored again from the next start or resume.
+Board.status (online, in_session, offline) is set here only: on HELLO and
+on every STATUS frame (in_session while the board streams for a session, from
+the frame's stream_on, else online), when a session on it starts or ends,
+offline on disconnect, and every board offline when the gateway starts (none
+is connected yet). Django offers the online boards when a session starts.
 LIVE packets are only written to the log for now (once a second per board). See
 live/board_comms/BoardComms.md for the design and what comes next.
 
@@ -99,7 +104,10 @@ class BoardService:
     # --- Start and stop ---
 
     async def start(self):
-        """Opens the TCP server and the UDP socket, on every interface."""
+        """Opens the TCP server and the UDP socket, on every interface. Every
+        board is offline first: none is connected to this process yet, and a
+        status left from a live process that stopped or crashed is stale."""
+        await Board.objects.exclude(status=Board.Status.OFFLINE).aupdate(status=Board.Status.OFFLINE)
         self.tcp_server = await asyncio.start_server(self.handle_tcp, "0.0.0.0", self.tcp_port)
         service = self
 
@@ -113,7 +121,12 @@ class BoardService:
                     "bench boards only" if self.allow_insecure else "secure boards only (TLS by NGINX)")
 
     async def close(self):
-        """Closes every board's connection, then the TCP server and the UDP socket."""
+        """Closes every board's connection, then the TCP server and the UDP socket.
+        The connected boards are set offline first, in one go: the process is
+        stopping, so their connections' own cleanup may not get to run."""
+        if self.boards:
+            await Board.objects.filter(id__in=list(self.boards)).aupdate(
+                last_online_at=timezone.now(), status=Board.Status.OFFLINE)
         for connection in list(self.boards.values()):
             connection.close()
         self.boards.clear()
@@ -158,7 +171,6 @@ class BoardService:
                 logger.info("%s replaces its old connection", connection)
                 old.close()
             self.boards[board_id] = connection
-            await Board.objects.filter(id=board_id).aupdate(firmware_version=firmware, last_online_at=now)
 
             # Streaming straight away if its session is live, else not until it starts.
             connection.session_id = next(
@@ -168,6 +180,11 @@ class BoardService:
             connection.send(protocol.encode_frame(FrameType.STATE, protocol.STATE.pack(
                 int(connection.streaming), BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, Mode.PASSIVE, 0, live_key)))
             await writer.drain()
+            # Only now, with the handshake done (STATE is out), is the board
+            # online: a board that fails before this never shows as online.
+            await Board.objects.filter(id=board_id).aupdate(
+                firmware_version=firmware, last_online_at=now,
+                status=Board.Status.IN_SESSION if connection.streaming else Board.Status.ONLINE)
             connection.keep_alive = asyncio.create_task(self.keep_alive(connection))
             logger.info("%s connected from %s, firmware %#06x, %s; STATE sent (%s)",
                         connection, address[0], firmware, ", ".join(flag.name for flag in HelloFlag if flag in flags) or "no flags",
@@ -185,14 +202,16 @@ class BoardService:
         except Exception:
             logger.exception("Board connection from %s failed", address[0] if address else "?")
         finally:
+            # Offline first, before anything else: the moment the connection
+            # breaks, the board can't be offered for a session any more. Only
+            # if it is still the current one (not replaced by a newer connection).
+            if connection is not None and self.boards.get(connection.board_id) is connection:
+                del self.boards[connection.board_id]
+                await Board.objects.filter(id=connection.board_id).aupdate(
+                    last_online_at=timezone.now(), status=Board.Status.OFFLINE)
             writer.close()
             if connection is not None:
                 connection.close()
-                # Only if it is still the current one (not replaced by a newer connection).
-                if self.boards.get(connection.board_id) is connection:
-                    del self.boards[connection.board_id]
-                    await Board.objects.filter(id=connection.board_id).aupdate(
-                        last_online_at=timezone.now())
                 logger.info("%s disconnected", connection)
 
     async def handle_frame(self, connection: BoardConnection, frame_type: int, payload: bytes):
@@ -234,6 +253,9 @@ class BoardService:
             logger.info("%s STATUS: %s, fault %d, up %d s, Wi-Fi %d dBm, %s, %d unacked, %d KB free",
                         connection, OpState(op_state).name, fault, uptime, rssi,
                         "streaming" if stream_on else "not streaming", unacked, free_heap)
+            # The board's own word on whether it streams for a session.
+            await self.set_status(connection.board_id,
+                                  Board.Status.IN_SESSION if stream_on else Board.Status.ONLINE)
         elif frame_type == FrameType.EVENT:
             t_us, seq, event = protocol.EVENT.unpack_from(payload)
             args = payload[protocol.EVENT.size:]
@@ -272,6 +294,7 @@ class BoardService:
         if connection is not None and (connection.session_id != session_id or not connection.streaming):
             connection.session_id = session_id
             self.set_streaming(board_id, True)
+            await self.set_status(board_id, Board.Status.IN_SESSION)
 
     async def end_session(self, session_id: uuid.UUID):
         """The session ended: its board stops streaming now, and an open
@@ -288,6 +311,7 @@ class BoardService:
         connection = self.boards.get(board_id)
         if connection is not None and connection.session_id == session_id:
             self.set_streaming(board_id, False)
+            await self.set_status(board_id, Board.Status.ONLINE)
         if not self.stretches.get(session_id):
             self.finish_session(session_id)
             return
@@ -332,6 +356,10 @@ class BoardService:
                 stretch[2] = at
                 asyncio.get_running_loop().call_later(
                     CLOSING_SECONDS, lambda stretch=stretch: stretch in stretches and stretches.remove(stretch))
+
+    async def set_status(self, board_id: int, status: str):
+        """Saves the board's status (Board.Status), only if it changed."""
+        await Board.objects.filter(id=board_id).exclude(status=status).aupdate(status=status)
 
     def set_streaming(self, board_id: int, on: bool, mode: Mode = Mode.PASSIVE,
                       difficulty: int = 0) -> bool:

@@ -6,8 +6,8 @@ Session card, above the sessions table (web/sessions.html), as in the design:
   web/js/session-header.js) and Reconnect, which opens its live screen
   (GET web:session_live).
 - upcoming: one of the next sessions, with a blue edge: its time (and how
-  soon, or its day), the user and Start, which starts it and opens the live
-  screen (POST web:session_live, like the play button in the table).
+  soon, or its day), the user and Start, which opens the session dialog as
+  Start session (the board is chosen there), like the play button in the table.
 
 Styles in web/css/sessions.css. Times are UTC, like the table's.
 
@@ -29,9 +29,9 @@ Styles in web/css/sessions.css. Times are UTC, like the table's.
             Live now &middot; {{ session.talk_count }} talk{{ session.talk_count|pluralize }}
         </span>
         <h2 class="session-card-name" id="session-card-{{ session.id }}">{{ user.get_full_name }}</h2>
-        {# No boards yet. #}
+        {# The board it runs on (chosen when it started). #}
         <span class="session-card-meta">
-            Board &ndash; &middot; started {{ session.started_at|date:"H:i" }} &middot;
+            Board {{ session.board.name|default:"&ndash;" }} &middot; started {{ session.started_at|date:"H:i" }} &middot;
             {% if session.display == "BOTH" %}on this device and {{ user.first_name }}&rsquo;s phone{% else %}on this device{% endif %}
         </span>
     </span>
@@ -57,13 +57,16 @@ Styles in web/css/sessions.css. Times are UTC, like the table's.
     <span class="session-avatar session-card-avatar-small" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
     <span class="session-card-text">
         <strong class="session-card-person">{{ user.get_full_name }}</strong>
-        {# No boards yet. #}
-        <span class="session-card-meta">Board &ndash;</span>
     </span>
-    <form method="post" action="{{ live_url }}">
-        {% csrf_token %}
-        {% include "web/components/button.html" with text="Start" type="submit" %}
-    </form>
+    {# Opens the session dialog as Start session (new-session-dialog.js): Now chosen, the board required. #}
+    <button type="button" class="button button-primary"
+        data-edit-session="{% url 'web:session' session.id %}" data-start
+        data-first-name="{{ user.first_name }}" data-last-name="{{ user.last_name }}"
+        data-email="{{ user.email }}" data-display="{{ session.display }}"
+        data-scheduled-at="{% if session.scheduled_at %}{{ session.scheduled_at|date:'c' }}{% endif %}"
+        data-live-url="{{ live_url }}">
+        Start
+    </button>
 </div>
 {% endif %}
 {% endwith %}

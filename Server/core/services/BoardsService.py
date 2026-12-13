@@ -10,9 +10,12 @@ device_id it sends on the wire), a random number the server picks when the
 board is added, like its token.
 """
 import secrets
+from collections.abc import Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import CharField, Q
+from django.db.models.functions import Cast
 
 from accounts.models import User
 from core.models import Board, Session
@@ -22,12 +25,14 @@ NOT_ADMIN = "not_admin"
 BOARD_NOT_FOUND = "board_not_found"
 BOARD_IN_USE = "board_in_use"
 NO_FREE_BOARD_ID = "no_free_board_id"
+INVALID_STATUS = "invalid_status"
+BOARD_NOT_OFFLINE = "board_not_offline"
 
 
 # --- Create ---
 
 @transaction.atomic
-def create_board(user: User, studio: str, wifi: str = "") -> Board:
+def create_board(user: User, name: str, studio: str, wifi: str = "") -> Board:
     """Adds a board and returns it with the number and token the server made
     for it (board.token; stored encrypted). The mobile app puts both on the
     board; the API shows the token only in this response."""
@@ -46,10 +51,10 @@ def create_board(user: User, studio: str, wifi: str = "") -> Board:
         raise ValidationError("No free board number was found; try again.", code=NO_FREE_BOARD_ID)
 
     # The token: 32 random bytes as 64 hex characters, encrypted by the model.
-    board = Board(id=board_id, token=secrets.token_hex(32), studio=studio, wifi=wifi)
-    # The model's validators: the number is in range, studio is set, the
-    # Wi-Fi name is at most 32 characters. One ValidationError with every
-    # field error found.
+    board = Board(id=board_id, token=secrets.token_hex(32), name=name, studio=studio, wifi=wifi)
+    # The model's validators: the number is in range, the name is set and no
+    # other board has it, studio is set, the Wi-Fi name is at most 32
+    # characters. One ValidationError with every field error found.
     board.full_clean()
     board.save(force_insert=True)
     return board
@@ -67,25 +72,48 @@ def get_board(user: User, board_id: int) -> Board:
     return board
 
 
-def list_boards(user: User) -> list[Board]:
-    """Every board, by number. Not paged: a handful of boards per studio."""
+def list_boards(user: User, statuses: Iterable[str] = (), query: str = "") -> list[Board]:
+    """Every board, by number, or only those with one of `statuses`
+    (Board.Status values: online, in_session, offline; none given: all) and
+    matching `query`: part of the name or the studio (any case), or of the
+    board number (as typed; blank: no search). The one filter for every
+    board list: the API's GET /api/boards/?status=&q= and the web's GET
+    /boards/?status=&q= (the start dialog asks for the online ones). Not
+    paged: a handful of boards per studio. An unknown status: INVALID_STATUS."""
     if user.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage boards.", code=NOT_ADMIN)
-    return list(Board.objects.order_by("id"))
+    statuses = set(statuses)
+    unknown = statuses - set(Board.Status.values)
+    if unknown:
+        raise ValidationError(
+            f"Unknown board status {', '.join(sorted(unknown))}; use {', '.join(Board.Status.values)}.",
+            code=INVALID_STATUS)
+    boards = Board.objects.order_by("id")
+    if statuses:
+        boards = boards.filter(status__in=statuses)
+    query = query.strip()
+    if query:
+        # The number as text, so part of it matches too ("0142" finds 30142...).
+        boards = boards.annotate(number=Cast("id", CharField())).filter(
+            Q(name__icontains=query) | Q(studio__icontains=query) | Q(number__contains=query))
+    return list(boards)
 
 
 # --- Update ---
 
 @transaction.atomic
-def update_board(user: User, board_id: int, studio: str | None = None,
+def update_board(user: User, board_id: int, name: str | None = None, studio: str | None = None,
                  wifi: str | None = None) -> Board:
-    """Changes a board's studio and/or Wi-Fi network and returns it. None
-    leaves a field as it is; wifi="" clears the network. The number never
+    """Changes a board's name, studio and/or Wi-Fi network and returns it.
+    None leaves a field as it is; wifi="" clears the network. A name another
+    board has is a field error ("name"). The number never
     changes (a different number is a different board), and the fields the
     board reports are set by the gateway only."""
     board = get_board(user=user, board_id=board_id)
 
     changes = {}
+    if name is not None:
+        changes["name"] = name
     if studio is not None:
         changes["studio"] = studio
     if wifi is not None:
@@ -97,6 +125,25 @@ def update_board(user: User, board_id: int, studio: str | None = None,
         setattr(board, field, value)
     board.full_clean()
     board.save(update_fields=list(changes))
+    return board
+
+
+@transaction.atomic
+def reset_token(user: User, board_id: int) -> Board:
+    """Gives the board a new token and returns it (board.token; stored
+    encrypted), for when the board lost its token (flash wiped, firmware put
+    on again) or it may have leaked. The number, name and history stay; the
+    old token stops working, and the mobile app puts the new one on the board
+    as when it was added. Only while the board is offline (no connection
+    still running on the old token): else BOARD_NOT_OFFLINE."""
+    board = get_board(user=user, board_id=board_id)
+    if board.status != Board.Status.OFFLINE:
+        raise ValidationError(
+            f"Board {board.name} is {board.get_status_display().lower()}; turn it off first.",
+            code=BOARD_NOT_OFFLINE)
+    # Like create_board: 32 random bytes as 64 hex characters, encrypted by the model.
+    board.token = secrets.token_hex(32)
+    board.save(update_fields=["token_encrypted"])
     return board
 
 

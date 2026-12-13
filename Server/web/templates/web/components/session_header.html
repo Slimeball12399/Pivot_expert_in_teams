@@ -3,8 +3,9 @@ Session header: the app bar of the session (and later the talk) page, in place
 of the site header (override {% block header %} with it). A back arrow to the
 Sessions page, "<user> · Session" with the board, the number of talks and how
 long the session has run under it, the session's status next to it, and on
-the right what can be done now: Start session before it starts (it posts to
-web:session_live); Start talk and Finish session while it is live; Delete
+the right what can be done now: Start session before it starts (it opens
+the session dialog as Start session, where the board is chosen; the page
+includes new_session_dialog.html); Start talk and Finish session while it is live; Delete
 session once it has finished (then the Sessions page). Finish and Delete
 session ask first (the page includes confirm_dialog.html and
 confirm-dialog.js). Everything comes from the session: how long
@@ -26,8 +27,8 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
     <div class="session-header-text">
         <span class="session-header-title">{{ session.speaker.user.get_full_name }} &middot; Session</span>
         <span class="session-header-meta">
-            {# No boards yet. #}
-            {% with talk_count=session.talk_count %}Board &ndash; &middot; <span data-session-talk-count>{{ talk_count }} talk{{ talk_count|pluralize }}</span>{% endwith %}
+            {# The board it ran on (chosen when it started; none before). #}
+            {% with talk_count=session.talk_count %}Board {{ session.board.name|default:"&ndash;" }} &middot; <span data-session-talk-count>{{ talk_count }} talk{{ talk_count|pluralize }}</span>{% endwith %}
             {% if session.started_at %}&middot; <span data-session-elapsed data-started-at="{{ session.started_at|date:'c' }}"{% if session.ended_at %} data-ended-at="{{ session.ended_at|date:'c' }}"{% endif %}></span>{% endif %}
         </span>
     </div>
@@ -41,11 +42,18 @@ web/css/header.css; the back arrow is an icon button (web/css/user-table.css).
     </span>
     <div class="session-header-actions">
         {% if session.status == "NOT_STARTED" %}
-        {# Starts it (POST web:session_live), then its live screen. #}
-        <form method="post" action="{% url 'web:session_live' session.id %}">
-            {% csrf_token %}
-            {% include "web/components/button.html" with text="Start session" icon="play" id="session-start" type="submit" %}
-        </form>
+        {# Opens the session dialog as Start session (new-session-dialog.js): Now chosen, the board required; it starts it, then its live screen. #}
+        {% with user=session.speaker.user %}
+        <button type="button" class="button button-primary" id="session-start"
+            data-edit-session="{% url 'web:session' session.id %}" data-start
+            data-first-name="{{ user.first_name }}" data-last-name="{{ user.last_name }}"
+            data-email="{{ user.email }}" data-display="{{ session.display }}"
+            data-scheduled-at="{% if session.scheduled_at %}{{ session.scheduled_at|date:'c' }}{% endif %}"
+            data-live-url="{% url 'web:session_live' session.id %}">
+            {% heroicon_outline "play" size=20 aria_hidden="true" %}
+            Start session
+        </button>
+        {% endwith %}
         {% elif session.status == "LIVE" %}
         {% with number=session.talks.all|length|add:1|stringformat:"d" %}{% with label="Start talk "|add:number %}
         {% include "web/components/button.html" with text=label icon="play" id="session-start-talk" %}
