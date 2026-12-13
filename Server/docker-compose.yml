@@ -5,6 +5,8 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"   # containers talk to db on its internal port
+      TS_HOST: timeseries
+      TS_PORT: "5432"   # and to timeseries on its internal port
       S3_ENDPOINT: http://minio:9000   # MinIO by its service name; .env keeps the address for Django outside Docker
       LIVE_INTERNAL_URL: http://live:8100   # the live process's internal API, by its service name
     ports:
@@ -46,6 +48,8 @@ services:
       DJANGO_SETTINGS_MODULE: pivot.settings_live
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      TS_HOST: timeseries
+      TS_PORT: "5432"
       S3_ENDPOINT: http://minio:9000   # MinIO by its service name; .env keeps the address for Django outside Docker
       # Inside the container the tool's folder is the mount; it runs on the
       # env entrypoint.sh makes from its requirements.txt
@@ -60,6 +64,8 @@ services:
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      timeseries:
         condition: service_healthy
       minio:
         condition: service_started
@@ -81,6 +87,8 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      TS_HOST: timeseries
+      TS_PORT: "5432"
       S3_ENDPOINT: http://minio:9000   # MinIO by its service name; .env keeps the address for Django outside Docker
       # Inside the container the tool's folder is the mount; it runs on the
       # env entrypoint.sh makes from its requirements.txt
@@ -89,6 +97,8 @@ services:
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      timeseries:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
@@ -117,7 +127,7 @@ services:
     volumes:
       - tsdata:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5433:5432"   # localhost only; different host port so it doesn't clash with db
+      - "127.0.0.1:${TS_PORT:-5433}:5432"   # localhost only; host port from .env, not the same as db's
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${TS_USER} -d telemetry"]
       interval: 5s

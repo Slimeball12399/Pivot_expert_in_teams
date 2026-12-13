@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     'core',
     'web',
     'api',
+    'telemetry',
     # The live process (python manage.py run_live): WebRTC connections. Needs aiortc.
     'live',
     # The background tasks' queue, in the database (python manage.py ox_worker runs them).
@@ -158,8 +159,20 @@ DATABASES = {
         "PASSWORD": os.environ["POSTGRES_PASSWORD"],
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-    }
+    },
+    # The time-series database (TimescaleDB, the "timeseries" container): the
+    # boards' stability samples. Its own server, user and password.
+    "timeseries": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("TS_DB", "telemetry"),
+        "USER": os.environ["TS_USER"],
+        "PASSWORD": os.environ["TS_PASSWORD"],
+        "HOST": os.environ.get("TS_HOST", "localhost"),
+        "PORT": os.environ.get("TS_PORT", "5433"),
+    },
 }
+# The telemetry app's models in "timeseries", the rest in "default".
+DATABASE_ROUTERS = ["pivot.db_routers.TimeseriesRouter"]
 
 
 # Password validation
