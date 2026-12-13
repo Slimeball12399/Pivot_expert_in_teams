@@ -67,7 +67,7 @@ from asgiref.sync import sync_to_async
 from django.db import IntegrityError, transaction
 
 from core.models import PartialVoiceResult, Talk
-from core.services.ScoresService import score_result, signed_score
+from core.services.VoiceScoresService import score_result, signed_score
 from core.services.VoiceAnalysis import VoiceAnalysis, VoiceAnalysisError, VoiceRunner, combine_chunks
 from live.models import Connection, Recording
 from live.Services.AudioService import BYTES_PER_SAMPLE, SAMPLE_RATE, AudioService

@@ -18,7 +18,7 @@ from django.tasks import task
 from core.models import Talk
 from core.services.AnalysisService import analyse_talk as run_analysis
 from core.services.AnalysisService import store_talk_audio
-from core.services.ScoresService import score_result
+from core.services.VoiceScoresService import score_result
 
 
 @task(queue_name="analysis", takes_context=True)

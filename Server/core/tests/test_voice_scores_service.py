@@ -4,10 +4,10 @@ from unittest import mock
 from django.test import SimpleTestCase
 
 from core.models import FullVoiceResult, PartialVoiceResult
-from core.services import ScoresService
-from core.services.ScoresService import measure_level, pause_rhythm_bands, score_measure, score_result, signed_score
+from core.services import VoiceScoresService
+from core.services.VoiceScoresService import measure_level, pause_rhythm_bands, score_measure, score_result, signed_score
 
-# ScoresService: a measure's score from its bands (100 in good, 50 at the
+# VoiceScoresService: a measure's score from its bands (100 in good, 50 at the
 # medium edge, a bell curve in between and beyond), and a result's overall
 # score. With bands of their own, so the tests don't depend on the values in
 # core/voice_ranges.json.
@@ -30,7 +30,7 @@ RANGES = {
 }
 
 
-@mock.patch.object(ScoresService, "RANGES", RANGES)
+@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
 class ScoreMeasureTests(SimpleTestCase):
     def test_two_sided(self):
         cases = [
@@ -75,7 +75,7 @@ class ScoreMeasureTests(SimpleTestCase):
                 self.assertIsNone(score_measure(*args))
 
 
-@mock.patch.object(ScoresService, "RANGES", RANGES)
+@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
 class ScoreResultTests(SimpleTestCase):
     def test_a_full_result(self):
         result = FullVoiceResult(mean_f1=550, f0_range_q90_q10=30, mean_pause_duration=0.5)
@@ -96,7 +96,7 @@ class ScoreResultTests(SimpleTestCase):
         result = FullVoiceResult(mean_f1=550, f0_range_q90_q10=60, mean_pause_duration=2.0)
         scores = score_result(result)
         self.assertIsNone(scores["measures"]["mean_f1"])
-        expected_pause = 100 * math.exp(-0.5 * ((2.0 - 0.8) / (0.4 / ScoresService.SPREAD)) ** 2)
+        expected_pause = 100 * math.exp(-0.5 * ((2.0 - 0.8) / (0.4 / VoiceScoresService.SPREAD)) ** 2)
         self.assertAlmostEqual(scores["voice_score"], (100 + expected_pause) / 2)
 
     def test_nothing_scored(self):
@@ -125,10 +125,10 @@ class PauseRhythmBandsTests(SimpleTestCase):
         self.assertNotIn("both", bands)
 
     def test_loaded_with_the_ranges_file(self):
-        self.assertIn("pause_seconds_per_minute", ScoresService.RANGES)
+        self.assertIn("pause_seconds_per_minute", VoiceScoresService.RANGES)
 
 
-@mock.patch.object(ScoresService, "RANGES", RANGES)
+@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
 class MeasureLevelTests(SimpleTestCase):
     """The band a value is in, from the ranges: good, medium or bad."""
 
@@ -150,7 +150,7 @@ class MeasureLevelTests(SimpleTestCase):
         self.assertIsNone(measure_level("mean_f2", 1500, "male"))  # no bands
 
 
-@mock.patch.object(ScoresService, "RANGES", RANGES)
+@mock.patch.object(VoiceScoresService, "RANGES", RANGES)
 class SignedScoreTests(SimpleTestCase):
     """-10 to +10 for the live graph: 0 in good, 5 at the medium edge, the sign
     for which side."""

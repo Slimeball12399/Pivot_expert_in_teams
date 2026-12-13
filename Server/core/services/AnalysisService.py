@@ -15,7 +15,7 @@ The long analysis of the whole talk: its stored audio (Talk.audio: the
 browser's WebM, Ogg or MP4, or the server's WAV) is fetched from the file
 storage, converted to a WAV the voice analysis tool reads (16 kHz, mono,
 16-bit: the same as the live process's recording), analysed as a whole and
-scored (ScoresService); the FullVoiceResult is saved and the talk is
+scored (VoiceScoresService); the FullVoiceResult is saved and the talk is
 COMPLETED. The tool is stopped after ANALYSIS_TIMEOUT_SECONDS (settings),
 which counts as a failure; core/tasks.py sets a failed talk FAILED. The windows (PartialVoiceResult) come from the live process while
 the talk is recorded (live/Services/FeedbackService.py), not from here.
@@ -34,7 +34,7 @@ from django.db import transaction
 
 from core.models import File, FullVoiceResult, Talk
 from core.services.FilesService import ALLOWED_TYPES, FilesService
-from core.services.ScoresService import score_result
+from core.services.VoiceScoresService import score_result
 from core.services.VoiceAnalysis import VoiceAnalysis, VoiceAnalysisError
 
 # The WAV the voice analysis tool gets; the live process's PCM is the same
@@ -126,7 +126,7 @@ def analyse_talk(talk_id: uuid.UUID, sex: str | None = None) -> FullVoiceResult 
     FullVoiceResult (replacing one from an earlier attempt) and sets the talk
     COMPLETED; returns the result. `sex` ("male" or "female", the speaker's)
     goes to the tool and picks the bands of the measures that have them
-    (ScoresService). None, with nothing saved,
+    (VoiceScoresService). None, with nothing saved,
     when the talk isn't PROCESSING any more (discarded meanwhile). Raises
     VoiceAnalysisError when the talk has no audio, the audio can't be decoded,
     or the tool fails (see VoiceAnalysis); Talk.DoesNotExist for a talk that
