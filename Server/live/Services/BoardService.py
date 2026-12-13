@@ -7,10 +7,26 @@ UDP (one socket for every board): LIVE packets, accepted only from a board
   that is connected over TCP, with its boot_id, signed (bench) or encrypted
   with the live key from STATE (secure), and newer than the last one.
 
-For now nothing is stored and there are no sessions yet: a board connects
-with streaming off (STATE after HELLO), and set_streaming() turns it on and
-off; everything is only written to the log (BATCH ACKed right away, LIVE
-once a second per board). See
+Sessions and talks:
+  A session starting (its trainer's connection, live/views.py offer) turns
+  its board's streaming on, ending it (ConnectionService.on_session_closed)
+  off: LIVE packets flow for the whole session. A board that connects while
+  its session is live streams straight away; otherwise it connects with
+  streaming off.
+  BATCH samples are stored (telemetry.TelemetryService) only while a talk
+  records: starting or resuming a talk opens a stretch, pausing or ending it
+  closes it (CommandsService, live/views.py stop_recording). A sample is
+  stored when its time, the board's clock, falls inside a stretch: a BATCH
+  arrives seconds late, so the time it arrives says nothing. The rest is
+  ACKed without being stored.
+  A closed stretch (pause, talk end) still waits for the samples the board
+  hasn't sent yet: it is forgotten once a BATCH reaches past its end (all its
+  samples are then stored), or after CLOSING_SECONDS if none comes. A session
+  that ends stops streaming at once, but keeps its board until its last
+  stretch is done the same way, so the board's last BATCH is still stored.
+  The stretches are kept in memory only: after a live restart, samples are
+  stored again from the next start or resume.
+LIVE packets are only written to the log for now (once a second per board). See
 live/board_comms/BoardComms.md for the design and what comes next.
 
 The gateway itself only speaks plain TCP: TLS is done by NGINX in front of
@@ -26,10 +42,15 @@ import logging
 import os
 import struct
 import time
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from asgiref.sync import sync_to_async
 
 from django.utils import timezone
 
-from core.models import Board
+from core.models import Board, Session
+from telemetry.TelemetryService import store_samples
 from live.board_comms import protocol
 from live.board_comms.commands import Event, Mode, OpState, Reason
 from live.board_comms.protocol import FrameType, HelloFlag, PacketType, ProtocolError
@@ -45,8 +66,13 @@ PING_SECONDS = 5
 STATUS_EVERY = 6
 # A board silent this long is taken as gone (it PONGs every PING).
 SILENT_SECONDS = 20
-# What STATE asks for while there are no sessions yet.
+# The board's clock counts microseconds since the Unix epoch (UTC).
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+# What STATE asks for.
 BATCH_INTERVAL_MS = 2000
+# How long a closed stretch (or an ended session) waits for the board's next
+# BATCH before it is forgotten anyway: more than two batch intervals.
+CLOSING_SECONDS = 5
 SAMPLE_RATE_HZ = 100
 
 
@@ -58,6 +84,15 @@ class BoardService:
         # The connected boards, by number. The UDP side only accepts packets
         # from boards in here.
         self.boards: dict[int, BoardConnection] = {}
+        # The live sessions and their board's number, connected or not (so a
+        # board that connects later still streams for its session).
+        self.session_boards: dict[uuid.UUID, int] = {}
+        # Each live session's recorded stretches: [talk id, start, end or
+        # None while recording], UTC. Samples inside one are stored. A closed
+        # one stays until the board has sent all its samples.
+        self.stretches: dict[uuid.UUID, list[list]] = {}
+        # Sessions that ended but wait for their board's last BATCH.
+        self.ending: set[uuid.UUID] = set()
         self.tcp_server: asyncio.Server | None = None
         self.udp_transport: asyncio.DatagramTransport | None = None
 
@@ -125,17 +160,22 @@ class BoardService:
             self.boards[board_id] = connection
             await Board.objects.filter(id=board_id).aupdate(firmware_version=firmware, last_online_at=now)
 
-            # Connected, not streaming yet: set_streaming() turns it on.
+            # Streaming straight away if its session is live, else not until it starts.
+            connection.session_id = next(
+                (session_id for session_id, board in self.session_boards.items()
+                 if board == board_id and session_id not in self.ending), None)
+            connection.streaming = connection.session_id is not None
             connection.send(protocol.encode_frame(FrameType.STATE, protocol.STATE.pack(
-                0, BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, Mode.PASSIVE, 0, live_key)))
+                int(connection.streaming), BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, Mode.PASSIVE, 0, live_key)))
             await writer.drain()
             connection.keep_alive = asyncio.create_task(self.keep_alive(connection))
-            logger.info("%s connected from %s, firmware %#06x, %s; STATE sent (not streaming)",
-                        connection, address[0], firmware, ", ".join(flag.name for flag in HelloFlag if flag in flags) or "no flags")
+            logger.info("%s connected from %s, firmware %#06x, %s; STATE sent (%s)",
+                        connection, address[0], firmware, ", ".join(flag.name for flag in HelloFlag if flag in flags) or "no flags",
+                        f"streaming for session {connection.session_id}" if connection.streaming else "not streaming")
 
             while True:
                 frame_type, payload = await asyncio.wait_for(protocol.read_frame(reader), SILENT_SECONDS)
-                self.handle_frame(connection, frame_type, payload)
+                await self.handle_frame(connection, frame_type, payload)
                 await writer.drain()
         except (ValueError, struct.error, asyncio.IncompleteReadError, asyncio.TimeoutError,
                 ConnectionError, OSError) as error:
@@ -155,7 +195,7 @@ class BoardService:
                         last_online_at=timezone.now())
                 logger.info("%s disconnected", connection)
 
-    def handle_frame(self, connection: BoardConnection, frame_type: int, payload: bytes):
+    async def handle_frame(self, connection: BoardConnection, frame_type: int, payload: bytes):
         """One frame from a registered board."""
         if frame_type == FrameType.BATCH:
             packet_type, _, device_id, boot_id = protocol.read_packet_header(payload)
@@ -163,9 +203,25 @@ class BoardService:
                 raise ProtocolError("BATCH for another board or boot.")
             samples = protocol.decode_signed(connection.token, payload)
             if samples:
-                logger.info("%s BATCH: %d samples, seq %d to %d", connection,
-                            len(samples), samples[0].seq, samples[-1].seq)
-                # To do: store the samples first; ACK means "stored", the board then frees them.
+                # Only the samples measured while a talk recorded (their own
+                # time, not when the BATCH arrived).
+                stretches = self.stretches.get(connection.session_id, [])
+                recorded = [
+                    sample for sample in samples
+                    if any(start <= EPOCH + timedelta(microseconds=sample.t_us) and
+                           (end is None or EPOCH + timedelta(microseconds=sample.t_us) < end)
+                           for _, start, end in stretches)]
+                if recorded:
+                    await sync_to_async(store_samples)(connection.session_id, connection.board_id, recorded)
+                logger.info("%s BATCH: %d samples, seq %d to %d, %d stored", connection,
+                            len(samples), samples[0].seq, samples[-1].seq, len(recorded))
+                # The board sends in order, so a closed stretch that ends before
+                # this BATCH's last sample has all its samples stored now.
+                last_time = EPOCH + timedelta(microseconds=samples[-1].t_us)
+                stretches[:] = [stretch for stretch in stretches if stretch[2] is None or stretch[2] > last_time]
+                if connection.session_id in self.ending and not stretches:
+                    self.finish_session(connection.session_id)
+                # Only after storing: an ACK lets the board forget the samples.
                 connection.last_acked_seq = samples[-1].seq
                 connection.send(protocol.encode_frame(
                     FrameType.ACK, protocol.ACK.pack(connection.boot_id, connection.last_acked_seq)))
@@ -198,6 +254,84 @@ class BoardService:
                 logger.info("%s unknown event %d", connection, event)
         else:
             logger.info("%s unexpected frame type %s", connection, frame_type)
+
+    # --- Sessions and talks ---
+
+    async def start_session(self, session_id: uuid.UUID):
+        """A session went live (its trainer connected): its board streams for
+        it, now or as soon as it connects. Again for the same session (a
+        reconnect) changes nothing. A session without a board: nothing."""
+        board_id = await Session.objects.filter(id=session_id).values_list("board_id", flat=True).afirst()
+        if board_id is None:
+            logger.info("Session %s has no board: no stability data", session_id)
+            return
+        self.ending.discard(session_id)
+        self.session_boards[session_id] = board_id
+        self.stretches.setdefault(session_id, [])
+        connection = self.boards.get(board_id)
+        if connection is not None and (connection.session_id != session_id or not connection.streaming):
+            connection.session_id = session_id
+            self.set_streaming(board_id, True)
+
+    async def end_session(self, session_id: uuid.UUID):
+        """The session ended: its board stops streaming now, and an open
+        stretch closes. The board and the session stay linked until the
+        board's last BATCH has stored the stretches (finish_session), at most
+        CLOSING_SECONDS."""
+        board_id = self.session_boards.get(session_id)
+        if board_id is None:
+            return
+        now = timezone.now()
+        for stretch in self.stretches.get(session_id, []):
+            if stretch[2] is None:
+                stretch[2] = now
+        connection = self.boards.get(board_id)
+        if connection is not None and connection.session_id == session_id:
+            self.set_streaming(board_id, False)
+        if not self.stretches.get(session_id):
+            self.finish_session(session_id)
+            return
+        self.ending.add(session_id)
+        asyncio.get_running_loop().call_later(
+            CLOSING_SECONDS, lambda: session_id in self.ending and self.finish_session(session_id))
+
+    def finish_session(self, session_id: uuid.UUID):
+        """Forgets an ended session: its stretches, and the link to its board."""
+        self.ending.discard(session_id)
+        self.stretches.pop(session_id, None)
+        board_id = self.session_boards.pop(session_id, None)
+        connection = self.boards.get(board_id)
+        if connection is not None and connection.session_id == session_id:
+            connection.session_id = None
+        logger.info("Session %s done with board %s", session_id, board_id)
+
+    def start_recording(self, session_id: uuid.UUID, talk_id: uuid.UUID, at: datetime):
+        """A talk started or resumed at `at`: samples from then on are stored."""
+        stretches = self.stretches.get(session_id)
+        if stretches is None or session_id in self.ending:
+            return
+        self.close_stretches(session_id, None, at)
+        stretches.append([talk_id, at, None])
+
+    def pause_recording(self, session_id: uuid.UUID, at: datetime):
+        """The open talk paused at `at`: samples from then on aren't stored."""
+        self.close_stretches(session_id, None, at)
+
+    def stop_recording(self, talk_id: uuid.UUID, at: datetime):
+        """A talk ended (finished or discarded) at `at`: no more samples for it."""
+        for session_id in list(self.stretches):
+            self.close_stretches(session_id, talk_id, at)
+
+    def close_stretches(self, session_id: uuid.UUID, talk_id: uuid.UUID | None, at: datetime):
+        """Closes the session's open stretch (only the talk's, if talk_id is
+        given) at `at`. It waits for the board's next BATCH to store its last
+        samples, and is forgotten after CLOSING_SECONDS if none comes."""
+        stretches = self.stretches.get(session_id, [])
+        for stretch in stretches:
+            if stretch[2] is None and talk_id in (None, stretch[0]):
+                stretch[2] = at
+                asyncio.get_running_loop().call_later(
+                    CLOSING_SECONDS, lambda stretch=stretch: stretch in stretches and stretches.remove(stretch))
 
     def set_streaming(self, board_id: int, on: bool, mode: Mode = Mode.PASSIVE,
                       difficulty: int = 0) -> bool:

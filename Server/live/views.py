@@ -28,10 +28,12 @@ from functools import wraps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from rest_framework import serializers
 
 from live import runtime
+from live.models import Connection
 from live.serializers import AnswerSerializer, ConnectionBaseSerializer
 from live.Services.ConnectionService import (
     CONNECTION_NOT_FOUND,
@@ -96,6 +98,9 @@ async def offer(request):
     data = read_body(request, ConnectionBaseSerializer)
     print(f"[live] offer session={data['session_id']} user={data['user_id']} kind={data['kind']}", flush=True)
     sdp = await runtime.CONNECTIONS.create_offer(data["session_id"], data["user_id"], data["kind"])
+    # The trainer connecting is the session starting here: its board streams.
+    if data["kind"] == Connection.Kind.TRAINER_AUDIO:
+        await runtime.BOARDS.start_session(data["session_id"])
     return JsonResponse({"sdp": sdp})
 
 
@@ -131,6 +136,7 @@ async def stop_recording(request, talk_id):
     trainer's screen hears when the analysis is done (FeedbackService)."""
     print(f"[live] stop_recording talk={talk_id}", flush=True)
     runtime.FEEDBACK.watch(talk_id)
+    runtime.BOARDS.stop_recording(talk_id, timezone.now())
     recording = runtime.AUDIO.finish_recording(talk_id)
     if recording is None:
         raise ValidationError("This talk isn't recording.", code=NOT_RECORDING)

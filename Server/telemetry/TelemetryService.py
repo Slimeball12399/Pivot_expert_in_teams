@@ -78,5 +78,6 @@ def delete_samples(session_ids: Iterable[uuid.UUID]) -> int:
     """Deletes every sample of these sessions (e.g. a speaker's, when their
     account is deleted: collect the session ids before the sessions go) and
     returns how many rows went."""
-    deleted, _ = StabilitySample.objects.filter(session_id__in=list(session_ids)).delete()
+    deleted, _ = StabilitySample.objects.filter(
+        session_id__in=list(session_ids)).delete()
     return deleted

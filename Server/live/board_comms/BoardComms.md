@@ -217,6 +217,11 @@ refused.
 
 ## Open points
 
+- **Stability analysis timing.** A talk's last samples reach the database up
+  to one batch interval (2 s) after the talk ends, at most 5 s
+  (`CLOSING_SECONDS` in `BoardService`). When the stability analysis is
+  built, its task is enqueued with a delay (`run_after`, about 6 s after the
+  talk ends), so it reads a complete talk; the voice analysis starts at once.
 - **NGINX on the VPS.** The `stream` block above isn't set up yet.
 - **Where BATCH samples are stored.** The `timeseries` container
   (TimescaleDB) is in `docker-compose.yml`; the table and how Django writes

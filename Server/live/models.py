@@ -215,6 +215,8 @@ class BoardConnection:
         # Whether the last STATE turned streaming on: only then does the
         # board send BATCH and LIVE, and only then are LIVE packets accepted.
         self.streaming = False
+        # The live session the board streams for (Session.id), while there is one.
+        self.session_id: uuid.UUID | None = None
         self.connected_at = now
         # The last sample number ACKed, and the newest LIVE packet accepted
         # (its counter in secure mode, its last sample number in bench mode),

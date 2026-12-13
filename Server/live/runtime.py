@@ -15,7 +15,11 @@ from live.Services.ConnectionService import ConnectionService
 from live.Services.FeedbackService import FeedbackService
 
 AUDIO = AudioService(settings.FILES_DIR)
-COMMANDS = CommandsService(AUDIO)
+# The board gateway (TCP + UDP); started by pivot/live_asgi.py.
+BOARDS = BoardService(
+    tcp_port=settings.BOARD_TCP_PORT, udp_port=settings.BOARD_UDP_PORT,
+    allow_insecure=settings.BOARD_ALLOW_INSECURE)
+COMMANDS = CommandsService(AUDIO, BOARDS)
 CONNECTIONS = ConnectionService(
     ice_servers=settings.RTC_ICE_SERVERS, commands=COMMANDS, audio=AUDIO,
     turn_secret=settings.TURN_SECRET, relay_only=settings.RTC_RELAY_ONLY,
@@ -26,12 +30,16 @@ FEEDBACK = FeedbackService(
     AUDIO, CONNECTIONS.connections, interval=settings.LIVE_FEEDBACK_SECONDS,
     min_seconds=settings.LIVE_FEEDBACK_MIN_SECONDS)
 AUDIO.on_written = FEEDBACK.audio_written
-# A finished session's tool process (FeedbackService's runner) ends with it.
-CONNECTIONS.on_session_closed = FEEDBACK.close_session
-# The board gateway (TCP + UDP); started by pivot/live_asgi.py.
-BOARDS = BoardService(
-    tcp_port=settings.BOARD_TCP_PORT, udp_port=settings.BOARD_UDP_PORT,
-    allow_insecure=settings.BOARD_ALLOW_INSECURE)
+
+
+async def session_closed(session_id):
+    """A session finished: its tool process (FeedbackService's runner) ends,
+    and its board stops streaming."""
+    await FEEDBACK.close_session(session_id)
+    await BOARDS.end_session(session_id)
+
+
+CONNECTIONS.on_session_closed = session_closed
 
 
 async def close():
