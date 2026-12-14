@@ -13,8 +13,11 @@ to the trainer's browser on the "control" channel, for the talk view's
                                              medium or bad, ScoresService.score_level)
    "measures": {                            (the card's tiles, each judged on its
      "time_at_centre": {"value", "level"},   own bands, measure_level: they can all
-     "sway_speed": {"value", "level"},       be bad while the score is good)
-     "sway_deviation": {"value", "level"}},
+     "sway_speed": {"value", "level"},       be bad while the score is good. Time at
+     "sway_deviation": {"value", "level"}},  centre and sway deviation: the mean of
+                                             the talk's windows so far, on the talk's
+                                             bands; sway speed: this window, on the
+                                             live bands)
    "session_average", "session_best"}       (the window scores of the session's
                                              talks so far, discarded ones left out)
 
@@ -37,7 +40,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from django.db.models import Avg, Max
+from django.db.models import Avg, Max, Q
 
 from core.models import PartialStabilityResult, Talk
 from core.services.ScoresService import measure_level, score_level, score_result
@@ -48,8 +51,6 @@ logger = logging.getLogger(__name__)
 
 # The board's clock counts microseconds since the Unix epoch (UTC).
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-# The window's measures the card shows, each with its value and level.
-CARD_MEASURES = ("time_at_centre", "sway_speed", "sway_deviation")
 
 
 class StabilityLiveService:
@@ -113,16 +114,21 @@ class StabilityLiveService:
         task.add_done_callback(self.tasks.discard)
 
     async def save_and_send(self, session_id: uuid.UUID, talk_id: uuid.UUID, result: PartialStabilityResult):
-        """Saves the window (the same window twice is skipped), works out the
-        session's average and best window score so far from the database (this
-        window included; discarded talks left out), and sends it."""
+        """Saves the window (the same window twice is skipped), works out from
+        the database, this window included, the session's average and best
+        window score so far (discarded talks left out) and the talk's mean time
+        at centre and sway deviation over its windows (each 5 s, so the mean of
+        the windows is the talk's own; windows not measured left out), and
+        sends it."""
         try:
             if not await self.feedback.save_window(result):
                 return
-            session = await (PartialStabilityResult.objects
-                             .filter(talk__session_id=session_id)
-                             .exclude(talk__status=Talk.Status.DISCARDED)
-                             .aaggregate(average=Avg("stability_score"), best=Max("stability_score")))
+            so_far = await (PartialStabilityResult.objects
+                            .filter(talk__session_id=session_id)
+                            .exclude(talk__status=Talk.Status.DISCARDED)
+                            .aaggregate(average=Avg("stability_score"), best=Max("stability_score"),
+                                        time_at_centre=Avg("time_at_centre", filter=Q(talk_id=talk_id)),
+                                        sway_deviation=Avg("sway_deviation", filter=Q(talk_id=talk_id))))
         except Exception as error:
             logger.warning("Live stability window of talk %s at %s not saved: %s", talk_id, result.start_at, error)
             return
@@ -132,9 +138,14 @@ class StabilityLiveService:
             "end_at": (result.start_at + result.window_length).isoformat(),
             "stability_score": result.stability_score,
             "level": score_level(result.stability_score),
-            "measures": {key: {"value": getattr(result, key),
-                               "level": measure_level(key, getattr(result, key), partial=True)}
-                         for key in CARD_MEASURES},
-            "session_average": session["average"],
-            "session_best": session["best"],
+            "measures": {
+                "time_at_centre": {"value": so_far["time_at_centre"],
+                                   "level": measure_level("time_at_centre", so_far["time_at_centre"])},
+                "sway_speed": {"value": result.sway_speed,
+                               "level": measure_level("sway_speed", result.sway_speed, partial=True)},
+                "sway_deviation": {"value": so_far["sway_deviation"],
+                                   "level": measure_level("sway_deviation", so_far["sway_deviation"])},
+            },
+            "session_average": so_far["average"],
+            "session_best": so_far["best"],
         })

@@ -21,7 +21,7 @@ from django.db.models import DateTimeField, ExpressionWrapper, F, Prefetch
 from django.utils import timezone
 
 from accounts.models import User
-from core.models import File, PartialVoiceResult, Session, Talk
+from core.models import File, PartialStabilityResult, PartialVoiceResult, Session, Talk
 from core.services.FilesService import ALLOWED_TYPES, EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, get_session
 from core.tasks import analyse_talk, analyse_talk_stability
@@ -212,10 +212,11 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
 # --- Read ---
 
 def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
-    """The talk with its full voice result and all its partial voice results
-    (talk.partial_voice_results.all(), in the order they end: start_at plus
-    window_length, so the first windows of a talk, which share their start
-    and grow from 10 to 30 s, come in order too), if `user` may see it:
+    """The talk with its full voice and stability results and all its partial
+    voice and stability results (talk.partial_voice_results.all() and
+    talk.partial_stability_results.all(), in the order they end: start_at plus
+    window_length, so the first voice windows of a talk, which share their
+    start and grow from 10 to 30 s, come in order too), if `user` may see it:
     - admin: talks in the sessions they are the trainer of
     - speaker: talks in their own sessions
     Anything else, or a talk that doesn't exist, gives talk_not_yours (the
@@ -224,10 +225,11 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     """
     talks = (Talk.objects
              .select_related("full_voice_result", "full_stability_result", "session__speaker")
-             .prefetch_related(Prefetch(
-                 "partial_voice_results",
-                 queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
-                     F("start_at") + F("window_length"), output_field=DateTimeField())))))
+             .prefetch_related(
+                 Prefetch("partial_voice_results", queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
+                     F("start_at") + F("window_length"), output_field=DateTimeField()))),
+                 Prefetch("partial_stability_results", queryset=PartialStabilityResult.objects.order_by(
+                     ExpressionWrapper(F("start_at") + F("window_length"), output_field=DateTimeField())))))
     if user.role == User.Role.ADMIN:
         talk = talks.filter(pk=talk_id, session__trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:

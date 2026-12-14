@@ -42,8 +42,11 @@ def get_talk_graphs(talk: Talk | None) -> dict:
       the first window after it, instead of running across the pause. The band is the usual range
       (USUAL_RANGE); the points outside it are marker dots, which the chart
       colours yellow below it (below usual) and blue above it
-    - `stability_config`: empty for now, on the same time axis (the session
-      page's talk slider takes its length from it)
+    - `stability_config`: the same for stability: each partial stability
+      result's stability_score (0 to 100) at the end of its 5 s window (5,
+      10, 15 s ...), the same gaps at the pauses, band and marker dots, on
+      the same time axis (the session page's talk slider takes its length
+      from it)
     - `speech_score`: the talk's overall voice score, 0 to 100, rounded
     - `voice_tiles`: the four tiles (VOICE_TILES), each {"key", "label",
       "unit", "value" (the measured value, 1 decimal), "score" (its score,
@@ -58,20 +61,33 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     shown one minute at a time (window 60 s, ticks every 10 s): the chart
     moves on to the next minute when the playhead crosses into it.
     """
-    meta, points, length, speech_score, result, sex = None, [], 60, None, None, None
+    # Without a talk: empty graphs, one minute long.
+    meta = None
+    length = 60
+    voice_points = []
+    stability_points = []
+    speech_score = None
     stability_score = None
+    result = None
+    sex = None
     if talk is not None:
         # The speaker's sex picks the tiles' bands (get_talk selects the speaker).
         sex = talk.session.speaker.sex
-        points = [
+        voice_points = [
             [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
              round(window.voice_score, 1)]
             for window in talk.partial_voice_results.all() if window.voice_score is not None
         ]
+        stability_points = [
+            [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
+             round(window.stability_score, 1)]
+            for window in talk.partial_stability_results.all() if window.stability_score is not None
+        ]
         pauses = list(talk.pauses.all())
-        # A gap at each pause (None: no value), in its place on the time axis.
-        points += [[round((pause.paused_at - talk.started_at).total_seconds(), 1), None] for pause in pauses]
-        points.sort(key=lambda point: point[0])
+        # A gap at each pause (None: no value), in its place on the time axis, on both lines.
+        gaps = [[round((pause.paused_at - talk.started_at).total_seconds(), 1), None] for pause in pauses]
+        voice_points = sorted(voice_points + gaps, key=lambda point: point[0])
+        stability_points = sorted(stability_points + gaps, key=lambda point: point[0])
         paused = sum(((pause.resumed_at - pause.paused_at).total_seconds()
                       for pause in pauses if pause.resumed_at), 0)
         length = round(talk.duration.total_seconds() + paused) if talk.duration else 60
@@ -110,12 +126,21 @@ def get_talk_graphs(talk: Talk | None) -> dict:
             "x": x,
             "y": {"min": 0, "max": 100, "interval": 20},
             "target": USUAL_RANGE,
-            "points": points,
-            "markers": [point for point in points
+            "points": voice_points,
+            "markers": [point for point in voice_points
                         if point[1] is not None and not USUAL_RANGE["low"] <= point[1] <= USUAL_RANGE["high"]],
             "time": 0,
         },
-        "stability_config": {"measure": "stability", "x": x, "points": [], "time": 0},
+        "stability_config": {
+            "measure": "stability",
+            "x": x,
+            "y": {"min": 0, "max": 100, "interval": 20},
+            "target": USUAL_RANGE,
+            "points": stability_points,
+            "markers": [point for point in stability_points
+                        if point[1] is not None and not USUAL_RANGE["low"] <= point[1] <= USUAL_RANGE["high"]],
+            "time": 0,
+        },
         "speech_score": round(speech_score) if speech_score is not None else None,
         "voice_tiles": tiles,
         "stability_score": round(stability_score) if stability_score is not None else None,

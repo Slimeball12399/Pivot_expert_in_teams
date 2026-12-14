@@ -48,16 +48,27 @@
 // The live voice feedback: every few seconds the live process analyses the
 // last window of the talk's audio and sends {"type": "voice", "talk_id",
 // "start_at", "end_at", "t", "voice_score", "pace", "pitch", "speaking_rate",
-// "f0_range"} on the channel (live/Services/FeedbackService.py). Each one
+// "f0_range"} on the channel. Each one
 // adds a point to the talk view's voice graph (pace solid, pitch variation
 // dashed, at t seconds into the talk), updates the two cards and the
 // "Updated ... ago" line, which counts from end_at (when that window was
 // recorded) every second. A new talk starts the graph over.
 //
+// The live stability feedback: every 5 s of a recording talk (0-5, 5-10, ...,
+// each window on its own) the live process measures the board's samples and
+// sends {"type": "stability", "talk_id", "end_at", "stability_score", "level",
+// "measures": {"time_at_centre", "sway_speed", "sway_deviation": each
+// {"value", "level"}}, "session_average", "session_best"}. Each one updates
+// the "Stability now" card: the score, its level in words (STABILITY_WORDS),
+// the session's average and best window, the three tiles (each tinted by its
+// own level, so a tile can be bad while the score is good; time centred and
+// sway deviation are the talk's average so far, sway speed the last window) and its own
+// "Updated ... ago" line, from end_at like the voice one.
+//
 // The board, live: the live process also opens a "board" data channel
 // (unordered, never resent) and sends each board LIVE packet's newest sample
 // on it, about 20 a second: {"t", "roll", "pitch", "cop_x", "cop_y"}
-// (live/Services/ConnectionService.py send_board_sample). Each one moves the
+// Each one moves the
 // board level in both headers ([data-board-level], next to the mic level: a
 // dot for cop_x and one for cop_y, -COP_MAX to +COP_MAX mm; grey when no
 // sample came for a second), so you can see the board answers, and the dart
@@ -144,6 +155,15 @@ document.addEventListener("DOMContentLoaded", function () {
     var paceCard = document.getElementById("live-pace");
     var pitchCard = document.getElementById("live-pitch");
     var voiceUpdated = document.getElementById("live-voice-updated");
+    var stabilityEndAt = null;  // when the last stability window ended (ms), for its "Updated" line
+    var stabilityUpdated = document.getElementById("live-stability-updated");
+    // The stability card's status for each level: good green, medium a yellow
+    // dot, bad red (talk.css .live-status).
+    var STABILITY_WORDS = {good: "In target range", medium: "Nearly there", bad: "Out of range"};
+    // The card's tiles: the measure, its value's element, its decimals.
+    var STABILITY_TILES = [["time_at_centre", "live-time-centred", 0],
+                           ["sway_speed", "live-sway-speed", 1],
+                           ["sway_deviation", "live-sway-deviation", 1]];
     var recorder = null;  // {talkId, media (the MediaRecorder), chunks} while a talk records here
     var kept = null;      // {talkId, blob}: a stopped recording whose request failed, sent again
     var clockTimer = null;
@@ -427,6 +447,10 @@ document.addEventListener("DOMContentLoaded", function () {
                                 showVoice(data);
                                 return;
                             }
+                            if (data.type === "stability") {
+                                showStability(data);
+                                return;
+                            }
                             if (data.type === "board_status") {
                                 showBoardStatus(data.state);
                                 return;
@@ -613,7 +637,32 @@ document.addEventListener("DOMContentLoaded", function () {
                    ["Too slow", "On pace", "Too fast"]);
         updateCard(pitchCard, data.pitch, data.f0_range === null ? "\u2013" : Math.round(data.f0_range) + " Hz",
                    ["Flat", "Lively", "Too varied"]);
-        updateVoiceTime();
+        updateTimes();
+    }
+
+    // One stability window: the "Stability now" card. A value the window
+    // couldn't measure shows as a dash, its tile untinted.
+    function showStability(data) {
+        var score = data.stability_score;
+        document.getElementById("live-stability-score").textContent = score === null ? "\u2013" : Math.round(score);
+        var status = document.getElementById("live-stability-status");
+        status.textContent = STABILITY_WORDS[data.level] || "Waiting";
+        status.classList.toggle("good", data.level === "good");
+        status.classList.toggle("warn", data.level === "medium");
+        status.classList.toggle("bad", data.level === "bad");
+        document.getElementById("live-stability-meta").textContent =
+            "Session average " + (data.session_average === null ? "\u2013" : Math.round(data.session_average)) +
+            " \u00b7 best " + (data.session_best === null ? "\u2013" : Math.round(data.session_best));
+        STABILITY_TILES.forEach(function (tile) {
+            var measure = data.measures[tile[0]];
+            var value = document.getElementById(tile[1]);
+            value.textContent = measure.value === null ? "\u2013" : measure.value.toFixed(tile[2]);
+            ["good", "medium", "bad"].forEach(function (level) {
+                value.parentElement.classList.toggle(level, measure.level === level);
+            });
+        });
+        stabilityEndAt = Date.parse(data.end_at);
+        updateTimes();
     }
 
     // A voice card (voice_measure.html): the score (-10 to +10) places its
@@ -633,15 +682,18 @@ document.addEventListener("DOMContentLoaded", function () {
         status.classList.toggle("warn", !fine);
     }
 
-    // "Updated 3 s ago", from when the last window was recorded.
-    function updateVoiceTime() {
-        if (!voiceUpdated || voice.endAt === null) {
-            return;
-        }
-        var seconds = Math.max(0, Math.round((Date.now() - voice.endAt) / 1000));
-        voiceUpdated.textContent = "Updated " + seconds + " s ago";
+    // The voice and stability cards' "Updated 3 s ago", each from when its
+    // last window ended; untouched until its first window.
+    function updateTimes() {
+        [[voiceUpdated, voice.endAt], [stabilityUpdated, stabilityEndAt]].forEach(function (line) {
+            if (!line[0] || line[1] === null) {
+                return;
+            }
+            var seconds = Math.max(0, Math.round((Date.now() - line[1]) / 1000));
+            line[0].textContent = "Updated " + seconds + " s ago";
+        });
     }
-    setInterval(updateVoiceTime, 1000);
+    setInterval(updateTimes, 1000);
 
     // The talk's recording starts: a new recorder on the mic.
     function startRecording(talkId) {

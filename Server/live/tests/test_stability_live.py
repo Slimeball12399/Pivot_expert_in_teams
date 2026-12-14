@@ -92,6 +92,30 @@ class StabilityLiveServiceTests(CommandsServiceTestCase):
         self.assertEqual(measures["time_at_centre"]["level"], "good")
         self.assertEqual(measures["sway_speed"]["level"], "good")
 
+    def test_time_centred_and_sway_deviation_are_the_talks_average(self):
+        # A window 10 mm out and level, then one 30 mm out and tilted 2 deg
+        # (outside the centre zone): the talk's average is 20 mm and 50%.
+        # Sway speed stays the last window's.
+        self.add(samples(self.start, 0, 5, cop_x=10.0, cop_y=0.0),
+                 samples(self.start, 5, 10.01, cop_x=30.0, cop_y=0.0, roll=2.0))
+        measures = self.sent()[-1]["measures"]
+        self.assertAlmostEqual(measures["sway_deviation"]["value"], 20, delta=0.5)
+        self.assertAlmostEqual(measures["time_at_centre"]["value"], 50, delta=1)
+        last = PartialStabilityResult.objects.filter(talk=self.talk).order_by("start_at").last()
+        self.assertEqual(measures["sway_speed"]["value"], last.sway_speed)
+        with self.subTest("each on the talk's bands: 20 mm is still good, 50% medium"):
+            self.assertEqual(measures["sway_deviation"]["level"], "good")
+            self.assertEqual(measures["time_at_centre"]["level"], "medium")
+        with self.subTest("another talk's windows don't count"):
+            other = Talk.objects.create(session=self.session, status=Talk.Status.COMPLETED,
+                                        started_at=self.start - timedelta(minutes=5))
+            PartialStabilityResult.objects.create(talk=other, start_at=other.started_at,
+                                                  window_length=timedelta(seconds=5),
+                                                  time_at_centre=0, sway_deviation=90, stability_score=10)
+            self.add(samples(self.start, 10, 15.01, cop_x=20.0, cop_y=0.0))
+            measures = self.sent()[-1]["measures"]
+            self.assertAlmostEqual(measures["sway_deviation"]["value"], 20, delta=0.5)
+
     def test_the_session_average_and_best_leave_discarded_talks_out(self):
         thrown = Talk.objects.create(session=self.session, status=Talk.Status.DISCARDED,
                                      started_at=self.start - timedelta(minutes=2))
