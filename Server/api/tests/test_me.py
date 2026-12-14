@@ -34,7 +34,7 @@ class MeEndpointTests(APITestCase):
         cls.speaker = register_speaker(
             email="speaker@example.com", password=PASSWORD,
             first_name="Mikkel", last_name="Jensen", phone_number="20 12 34 56",
-            birth_date=date(1996, 1, 1), height_cm=180,
+            birth_date=date(1996, 1, 1), height_cm=180, sex="male",
             improvement_goals="Calmer pace", consents=["privacy_notice"])
         cls.admin = User.objects.create_superuser(
             "admin@example.com", PASSWORD, first_name="Anne", last_name="Admin")
@@ -50,6 +50,15 @@ class MeEndpointTests(APITestCase):
         self.assertEqual(str(self.speaker.phone_number), "+4520123456")
         self.assertEqual(self.speaker.speaker_profile.height_cm, 180)
         self.assertEqual(self.speaker.speaker_profile.birth_date, date(1996, 1, 1))
+
+    def test_patch_cant_change_sex(self):
+        """Set when registering only: a \"sex\" sent in the profile is ignored."""
+        self.client.force_authenticate(self.speaker)
+        response = self.patch({"profile": {"sex": "female"}})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["profile"]["sex"], "male")
+        self.speaker.speaker_profile.refresh_from_db()
+        self.assertEqual(self.speaker.speaker_profile.sex, "male")
 
     def test_needs_login(self):
         for method in ("get", "patch"):
@@ -73,6 +82,7 @@ class MeEndpointTests(APITestCase):
                 "profile": {
                     "birth_date": "1996-01-01",
                     "height_cm": 180,
+                    "sex": "male",
                     "improvement_goals": "Calmer pace",
                     "trainer": None,
                 },

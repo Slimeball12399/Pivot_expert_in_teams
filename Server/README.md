@@ -158,7 +158,9 @@ loaded in a process of its own (`VoiceRunner`, running
 `core/services/voice_runner.py` on `VOICE_ANALYSIS_PYTHON`). It starts with
 the session's first audio frame, so the tool has loaded by the first chunk,
 gets one WAV path per line and answers one line per chunk, and ends when the
-session finishes. One that crashes or takes
+session finishes. The speaker's sex goes to the tool in `VOICE_SEX` when the
+runner starts (the tool may read it only once, on import): a session has one
+speaker, so it doesn't change. One that crashes or takes
 longer than `ANALYSIS_TIMEOUT_SECONDS` is killed, and the next chunk starts a
 new one. What the tool prints goes to the live process's output.
 

@@ -40,7 +40,7 @@ class FeedbackServiceTests(CommandsServiceTestCase):
         patcher = mock.patch("live.Services.FeedbackService.VoiceAnalysis")
         self.tool = patcher.start().return_value
         self.addCleanup(patcher.stop)
-        self.tool.get_short_analysis.side_effect = lambda path, talk, start_at: PartialVoiceResult(
+        self.tool.get_short_analysis.side_effect = lambda path, talk, start_at, sex: PartialVoiceResult(
             talk=talk, start_at=start_at, window_length=timedelta(seconds=30),
             mean_speaking_rate=4.5, f0_range_q90_q10=40.0)
 
@@ -111,7 +111,7 @@ class FeedbackServiceTests(CommandsServiceTestCase):
     def test_the_window_is_combined_from_its_chunks(self):
         start = self.talk.started_at
         rates = iter([4.0, 5.0])
-        self.tool.get_short_analysis.side_effect = lambda path, talk, start_at: PartialVoiceResult(
+        self.tool.get_short_analysis.side_effect = lambda path, talk, start_at, sex: PartialVoiceResult(
             talk=talk, start_at=start_at, window_length=timedelta(seconds=5),
             mean_f0=120.0, f0_range_q90_q10=40.0, mean_f1=500.0, mean_f2=1500.0, mean_f3=2500.0,
             h1_h2_corrected=4.0, h1_a3_corrected=20.0, mean_speaking_rate=next(rates))
@@ -136,7 +136,7 @@ class FeedbackServiceTests(CommandsServiceTestCase):
             VoiceAnalysisError("silent"),
         ])
 
-        def short_analysis(path, talk, start_at):
+        def short_analysis(path, talk, start_at, sex):
             result = next(results)
             if isinstance(result, Exception):
                 raise result
@@ -175,7 +175,8 @@ class FeedbackServiceTests(CommandsServiceTestCase):
     def test_the_wav_the_tool_gets(self):
         seen = {}
 
-        def short_analysis(path, talk, start_at):
+        def short_analysis(path, talk, start_at, sex):
+            seen["sex"] = sex
             import wave
             with wave.open(str(path), "rb") as wav:
                 seen["format"] = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
@@ -184,7 +185,8 @@ class FeedbackServiceTests(CommandsServiceTestCase):
             return PartialVoiceResult(talk=talk, start_at=start_at, window_length=timedelta(seconds=12))
 
         self.tool.get_short_analysis.side_effect = short_analysis
-        self.feedback.analyse_chunk(self.runner, self.talk.id, self.talk.started_at, pcm(12))
+        self.feedback.analyse_chunk(self.runner, self.talk.id, self.talk.started_at, pcm(12), "female")
+        self.assertEqual(seen["sex"], "female")
         self.assertEqual(seen["format"], (1, BYTES_PER_SAMPLE, SAMPLE_RATE))
         self.assertEqual(seen["seconds"], 12)
         self.assertFalse(seen["path"].exists())  # deleted after
@@ -245,13 +247,20 @@ class FeedbackServiceTests(CommandsServiceTestCase):
     def test_a_sessions_runner_starts_with_its_first_frame(self):
         del self.feedback.runners[self.session.id]
         with mock.patch("live.Services.FeedbackService.VoiceRunner") as runner_class, \
-                mock.patch("live.Services.FeedbackService.asyncio.to_thread") as to_thread, \
+                mock.patch.object(self.feedback, "start_runner", new=mock.MagicMock()) as start_runner, \
                 mock.patch("live.Services.FeedbackService.asyncio.create_task"):
             for _ in range(2):
                 self.feedback.audio_written(self.session.id, self.recording, self.recording.resumed_at)
         runner_class.assert_called_once_with()
-        to_thread.assert_called_once_with(runner_class.return_value.start)
+        start_runner.assert_called_once_with(runner_class.return_value, self.talk.id)
         self.assertIs(self.feedback.runners[self.session.id], runner_class.return_value)
+
+    def test_the_runner_starts_with_the_speakers_sex(self):
+        runner = mock.MagicMock()
+        async_to_sync(self.feedback.start_runner)(runner, self.talk.id)
+        expected = Talk.objects.values_list("session__speaker__sex", flat=True).get(pk=self.talk.pk)
+        self.assertEqual(runner.sex, expected)
+        runner.start.assert_called_once_with()
 
     def test_a_chunk_before_the_minimum_is_kept_not_sent(self):
         with redirect_stdout(io.StringIO()):

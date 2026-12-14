@@ -6,9 +6,10 @@ import random
 import time
 from typing import Optional
 
-# The sex the mock pretends to measure, every time (the server scores every
-# speaker as a man for now). "male" or "female"; None picks one at random per call.
-MOCK_SEX = os.environ.get("MOCK_SEX", "male") or None
+# The sex the mock pretends to measure: the speaker's, which the server puts in
+# VOICE_SEX ("male" or "female"). Run by hand without it: MOCK_SEX (default
+# "male"; empty picks one at random per call).
+MOCK_SEX = os.environ.get("VOICE_SEX") or os.environ.get("MOCK_SEX", "male") or None
 
 # Demo: an erratic stretch of ERRATIC_FOR seconds every ERRATIC_EVERY seconds
 # (clock time). ERRATIC_FOR=0 in the environment turns them off.

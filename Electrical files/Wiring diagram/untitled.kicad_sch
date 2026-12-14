@@ -192,10 +192,6 @@
 		)
 		(instances
 			(project "Wiring diagram"
-				(path "/247d0548-3f8f-4eca-85c2-d8c3c6cce65b"
-					(reference "#PWR010")
-					(unit 1)
-				)
 				(path "/247d0548-3f8f-4eca-85c2-d8c3c6cce65b/293f6c97-843e-4fd4-a4ff-f6566412864a"
 					(reference "#PWR010")
 					(unit 1)

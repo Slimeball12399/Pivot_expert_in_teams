@@ -11,11 +11,17 @@ import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Checkbox';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { Select } from '../ui/Select';
 import { TextInput } from '../ui/TextInput';
 
 const TABS = [
   { label: 'Log in', value: 'login' },
   { label: 'Register', value: 'register' },
+];
+
+const SEX_OPTIONS = [
+  { label: 'Male', value: 'male' },
+  { label: 'Female', value: 'female' },
 ];
 
 export function AuthScreen({ tab: initialTab }) {
@@ -114,6 +120,7 @@ export function AuthScreen({ tab: initialTab }) {
             value={registerForm.fields.phoneNumber}
             onChangeText={(v) => registerForm.setField('phoneNumber', v)}
             error={registerForm.fieldErrors.phoneNumber}
+            prefix="+45"
             placeholder="e.g. 12345678"
             keyboardType="phone-pad"
           />
@@ -122,7 +129,7 @@ export function AuthScreen({ tab: initialTab }) {
             value={registerForm.fields.birthDate}
             onChangeText={(v) => registerForm.setField('birthDate', v)}
             error={registerForm.fieldErrors.birthDate}
-            placeholder="YYYY-MM-DD"
+            placeholder="DD/MM/YYYY"
           />
           <TextInput
             label="Height (cm)"
@@ -131,6 +138,14 @@ export function AuthScreen({ tab: initialTab }) {
             error={registerForm.fieldErrors.heightCm}
             placeholder="e.g. 170"
             keyboardType="number-pad"
+          />
+          <Select
+            label="Sex"
+            value={registerForm.fields.sex}
+            options={SEX_OPTIONS}
+            onChange={(v) => registerForm.setField('sex', v)}
+            error={registerForm.fieldErrors.sex}
+            placeholder="Choose"
           />
           <TextInput
             label="Improvement goals (optional)"
@@ -188,11 +203,36 @@ export function AuthScreen({ tab: initialTab }) {
 }
 
 const styles = StyleSheet.create({
-  forgot: { textAlign: 'right', marginBottom: 16, fontSize: 13, textDecorationLine: 'underline' },
-  submit: { marginTop: 4, marginBottom: 20 },
-  footerLine: { textAlign: 'center', fontSize: 14 },
-  footerLink: { fontWeight: '700', textDecorationLine: 'underline' },
-  consentError: { fontSize: 13, marginTop: -8, marginBottom: 12 },
-  gdpr: { textAlign: 'center', fontSize: 12, marginTop: 28, lineHeight: 18 },
-  gdprLink: { textDecorationLine: 'underline' },
+  forgot: {
+    textAlign: 'right',
+    marginBottom: 16,
+    fontSize: 13,
+    textDecorationLine: 'underline',
+  },
+  submit: {
+    marginTop: 4,
+    marginBottom: 20,
+  },
+  footerLine: {
+    textAlign: 'center',
+    fontSize: 14,
+  },
+  footerLink: {
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  consentError: {
+    fontSize: 13,
+    marginTop: -8,
+    marginBottom: 12,
+  },
+  gdpr: {
+    textAlign: 'center',
+    fontSize: 12,
+    marginTop: 28,
+    lineHeight: 18,
+  },
+  gdprLink: {
+    textDecorationLine: 'underline',
+  },
 });

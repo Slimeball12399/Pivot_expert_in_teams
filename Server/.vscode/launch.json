@@ -7,14 +7,16 @@
     "version": "0.2.0",
     "configurations": [
         {
-            // Pages and the API: http://127.0.0.1:8000/. --noreload so the
+            // Pages and the API: http://127.0.0.1:8000/, and from a phone on the
+            // same Wi-Fi at http://<this PC's IP>:8000/ (0.0.0.0: every network
+            // card; the IP must be in DJANGO_ALLOWED_HOSTS). --noreload so the
             // breakpoints stay attached; restart it (Ctrl+Shift+F5) after a change.
             "name": "Web (runserver)",
             "type": "debugpy",
             "request": "launch",
             "python": "${workspaceFolder}/.venv/Scripts/python.exe",
             "program": "${workspaceFolder}/manage.py",
-            "args": ["runserver", "--noreload"],
+            "args": ["runserver", "0.0.0.0:8000", "--noreload"],
             "cwd": "${workspaceFolder}",
             "django": true,
             "justMyCode": true
