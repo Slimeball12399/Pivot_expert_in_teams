@@ -1,4 +1,4 @@
-"""Django's client for the live process's internal API (live/views.py): what
+"""Django's client for the live process's internal API: what
 the web process calls to set up a trainer's WebRTC connection, close a
 session's connections and stop a talk's recording. Used by the web views;
 the live process itself never imports it.
@@ -35,14 +35,14 @@ from live.turn import BROWSER_TTL_SECONDS, turn_credentials
 
 # The code of a LiveError when there is no answer from the live process's API.
 LIVE_UNAVAILABLE = "live_unavailable"
-# The live process's answer for a talk it isn't recording (live/views.py's
+# The live process's answer for a talk it isn't recording (its
 # NOT_RECORDING; not imported, so Django never loads the live process's services).
 NOT_RECORDING = "not_recording"
 
 
 class LiveError(Exception):
     """A call to the live process that didn't work. code: the live process's
-    error code (live/views.py and its services) or LIVE_UNAVAILABLE; status:
+    error code or LIVE_UNAVAILABLE; status:
     its HTTP status, None when unavailable; detail: a sentence for the log or
     the user."""
 

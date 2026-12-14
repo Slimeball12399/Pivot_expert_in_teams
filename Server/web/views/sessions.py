@@ -22,6 +22,9 @@ from core.models import File, Session, Talk
 from core.services.FilesService import ALLOWED_TYPES
 from core.services.GraphsService import get_talk_graphs
 from core.services.SessionsService import (
+    BOARD_NOT_AVAILABLE,
+    BOARD_NOT_FOUND,
+    BOARD_REQUIRED,
     SESSION_FILTERS,
     SESSION_NOT_YOURS,
     SESSION_PERIODS,
@@ -73,6 +76,9 @@ PERIOD_OPTIONS = [
 ]
 DEFAULT_PERIOD = "all"
 
+# start_session's errors about the board: shown under the dialog's Board dropdown.
+BOARD_ERRORS = {BOARD_REQUIRED, BOARD_NOT_FOUND, BOARD_NOT_AVAILABLE}
+
 @require_http_methods(["GET", "POST"])
 @role_required(User.Role.ADMIN)
 def session_list(request):
@@ -85,7 +91,8 @@ def session_list(request):
     two upcoming ones (Start).
 
     POST: create a session, from the new session dialog
-    (new-session-dialog.js posts the form). 201 {"id": ..., "live_url": ...}:
+    (new-session-dialog.js posts the form). 201 {"id": ..., "url": ... (web:session,
+    where the dialog PATCHes it if starting it fails), "live_url": ...}:
     created; the message also waits as a toast for the next page (the live
     screen after Start, the reloaded Sessions page after Save). 400 {"errors": {field:
     [...]}}: shown in the dialog, which stays open. "now" only creates the
@@ -105,7 +112,7 @@ def session_list(request):
         # reconnect to; without one the next two upcoming ones, the soonest
         # first, those without a time after them.
         live = (Session.objects.filter(trainer=trainer, status=Session.Status.LIVE)
-                .select_related("speaker__user")
+                .select_related("speaker__user", "board")
                 .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
                 .first())
         upcoming = [] if live else list(
@@ -162,6 +169,7 @@ def session_list(request):
         request, f"Session with {session.speaker.user.get_full_name()} saved.")
     return JsonResponse({
         "id": session.id,
+        "url": reverse("web:session", args=[session.id]),
         "live_url": reverse("web:session_live", args=[session.id]),
     }, status=201)
 
@@ -201,6 +209,7 @@ def session(request, session_id):
         talks, latest = [], None
         for number, row in enumerate(session.talks.all(), start=1):
             result = getattr(row, "full_voice_result", None)
+            stability = getattr(row, "full_stability_result", None)
             if result is not None and row.status != Talk.Status.DISCARDED:
                 latest = row
             # For the talk going on, its pauses (the live screen's talk clock):
@@ -219,7 +228,7 @@ def session(request, session_id):
                 "started_at": row.started_at,
                 "duration": row.duration.total_seconds() if row.duration else None,
                 "speech": result.voice_score if result is not None else None,
-                "stability": None,  # until there is stability data
+                "stability": stability.stability_score if stability is not None else None,
                 "url": reverse("web:talk", args=[row.id]),
                 "finish_url": reverse("web:talk_finish", args=[row.id]),
                 "paused_seconds": paused_seconds,
@@ -292,20 +301,35 @@ def session_live(request, session_id):
     connection, which live.js sets up by itself (web:session_connect). A
     session that isn't live: its session page.
 
-    POST: start the session (the play button, Start in the new session
-    dialog and in the session header), then GET here. If it can't start
-    (already live, or the speaker has another live session) the GET decides:
-    the live screen when it is live, else the session page with why.
-    Doesn't exist or isn't yours: 404."""
+    POST: start the session on the board in board_id (the session dialog's
+    Board dropdown, which every Start opens). With Accept: application/json
+    (the dialog): 200 {"live_url"} when it is live (also when it already
+    was: a second click), else 400 {"errors": {"board_id": [...]}} for the
+    board (none chosen, unknown, not free and online any more) or
+    {"errors": {"__all__": [...]}} for anything else (the speaker has another
+    live session, it has ended). Without (a plain form post): then GET here,
+    and if it can't start the GET decides: the live screen when it is live,
+    else the session page with why. Doesn't exist or isn't yours: 404."""
     print(f"[web] session_live {request.method} session={session_id} user={request.user.id}", flush=True)
     if request.method == "POST":
+        wants_json = request.get_preferred_type(["text/html", "application/json"]) == "application/json"
         try:
-            start_session(trainer=request.user, session_id=session_id)
+            board_id = int(request.POST.get("board_id", ""))
+        except ValueError:
+            # Nothing or not a number: as if no board was chosen.
+            board_id = None
+        try:
+            start_session(trainer=request.user, session_id=session_id, board_id=board_id)
         except ValidationError as error:
             if error.code == SESSION_NOT_YOURS:
                 raise Http404
             if not Session.objects.filter(pk=session_id, status=Session.Status.LIVE).exists():
+                if wants_json:
+                    field = "board_id" if error.code in BOARD_ERRORS else "__all__"
+                    return JsonResponse({"errors": {field: error.messages}}, status=400)
                 messages.error(request, error.messages[0])
+        if wants_json:
+            return JsonResponse({"live_url": reverse("web:session_live", args=[session_id])})
         return redirect("web:session_live", session_id=session_id)
 
     try:

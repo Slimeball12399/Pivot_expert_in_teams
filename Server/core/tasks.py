@@ -6,8 +6,9 @@ settings.TASK_MAX_ATTEMPTS attempts in all with a growing wait, and a task
 whose worker died goes back to the queue (settings.TASKS).
 
 Queues (settings.TASKS):
-- analysis: the job of a finished talk (analyse_talk): its recording stored,
-  then analysed; enqueued by finish_talk after the commit.
+- analysis: the jobs of a finished talk: its voice (analyse_talk: its
+  recording stored, then analysed; enqueued by finish_talk after the commit)
+  and its stability (analyse_talk_stability: its board samples measured).
 """
 import traceback
 
@@ -17,7 +18,10 @@ from django.tasks import task
 
 from core.models import Talk
 from core.services.AnalysisService import analyse_talk as run_analysis
+from core.services.AnalysisService import StabilitySamplesLate
+from core.services.AnalysisService import analyse_talk_stability as run_stability_analysis
 from core.services.AnalysisService import store_talk_audio
+from core.services.StabilityAnalysis import StabilityAnalysisError
 from core.services.ScoresService import score_result
 
 
@@ -61,8 +65,52 @@ def analyse_talk(context, talk_id: str, use_pcm: bool = True) -> None:
     measures = {field.name: getattr(result, field.name) for field in result._meta.concrete_fields
                 if field.name not in ("id", "talk", "created_at", "voice_score")}
     scores = score_result(result, sex=sex)
-    voice_score = "-" if scores["voice_score"] is None else round(scores["voice_score"])
+    voice_score = "-" if scores["score"] is None else round(scores["score"])
     lines = "\n".join(f"  {name}: {value}" + (
         f" (score {round(scores['measures'][name])})" if scores["measures"].get(name) is not None else "")
         for name, value in measures.items())
     print(f"Analysis of talk {talk_id}, voice score {voice_score}:\n{lines}", flush=True)
+
+
+@task(queue_name="analysis", takes_context=True)
+def analyse_talk_stability(context, talk_id: str) -> None:
+    """The stability of a finished talk (AnalysisService.analyse_talk_stability):
+    its board's samples read from the time-series database, measured, scored
+    and saved as its FullStabilityResult; then printed. Next to the voice job,
+    not part of it: a voice failure doesn't touch it, and it never changes the
+    talk's status.
+
+    Samples that don't reach the talk's end yet (the board dropped and hasn't
+    sent them again) are printed and raised while attempts are left
+    (context.attempt under settings.TASK_MAX_ATTEMPTS), so the backend tries
+    again later; the last attempt measures what is there. Too few samples to
+    measure, or none on the last attempt: printed, not retried, it wouldn't
+    change. Anything else: printed with its traceback and raised, as
+    the voice job does."""
+    last_attempt = context.attempt >= settings.TASK_MAX_ATTEMPTS
+    try:
+        result = run_stability_analysis(talk_id, wait_for_all=not last_attempt)
+    except StabilitySamplesLate as error:
+        print(f"Stability of talk {talk_id} (attempt {context.attempt} of {settings.TASK_MAX_ATTEMPTS}): "
+              f"{error} Tried again later.", flush=True)
+        raise
+    except StabilityAnalysisError as error:
+        print(f"Stability of talk {talk_id} not measured: {error}", flush=True)
+        return
+    except Exception as error:
+        print(f"Stability of talk {talk_id} failed (attempt {context.attempt} of "
+              f"{settings.TASK_MAX_ATTEMPTS}): {error}", flush=True)
+        traceback.print_exc()
+        raise
+    if result is None:
+        print(f"Talk {talk_id} has no stability data (no samples, or discarded): nothing saved",
+              flush=True)
+        return
+    scores = score_result(result)
+    measures = {field.name: getattr(result, field.name) for field in result._meta.concrete_fields
+                if field.name not in ("id", "talk", "created_at", "stability_score")}
+    stability_score = "-" if scores["score"] is None else round(scores["score"])
+    lines = "\n".join(f"  {name}: {value}" + (
+        f" (score {round(scores['measures'][name])})" if scores["measures"].get(name) is not None else "")
+        for name, value in measures.items())
+    print(f"Stability of talk {talk_id}, stability score {stability_score}:\n{lines}", flush=True)

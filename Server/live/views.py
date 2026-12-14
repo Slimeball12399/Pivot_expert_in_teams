@@ -1,7 +1,7 @@
 """The live process's internal API: what Django (the web process) calls to set
 up a trainer's connection, close a session's connections and stop a talk's
 recording. Async views, on the same event loop as the connections they work
-with (live/runtime.py).
+with.
 
 Never for browsers: it is only reachable inside Docker's network (or on
 localhost in development), and every request needs LIVE_INTERNAL_TOKEN in the
@@ -28,10 +28,12 @@ from functools import wraps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from rest_framework import serializers
 
 from live import runtime
+from live.models import Connection
 from live.serializers import AnswerSerializer, ConnectionBaseSerializer
 from live.Services.ConnectionService import (
     CONNECTION_NOT_FOUND,
@@ -96,6 +98,9 @@ async def offer(request):
     data = read_body(request, ConnectionBaseSerializer)
     print(f"[live] offer session={data['session_id']} user={data['user_id']} kind={data['kind']}", flush=True)
     sdp = await runtime.CONNECTIONS.create_offer(data["session_id"], data["user_id"], data["kind"])
+    # The trainer connecting is the session starting here: its board streams.
+    if data["kind"] == Connection.Kind.TRAINER_AUDIO:
+        await runtime.BOARDS.start_session(data["session_id"])
     return JsonResponse({"sdp": sdp})
 
 
@@ -128,9 +133,11 @@ async def stop_recording(request, talk_id):
     (then its file is still there, under recordings/<talk id>.pcm).
 
     Either way the talk is ending: it is watched for its final result, so the
-    trainer's screen hears when the analysis is done (FeedbackService)."""
+    trainer's screen hears when the analysis is done."""
     print(f"[live] stop_recording talk={talk_id}", flush=True)
     runtime.FEEDBACK.watch(talk_id)
+    runtime.BOARDS.stop_recording(talk_id, timezone.now())
+    runtime.STABILITY.forget(talk_id)
     recording = runtime.AUDIO.finish_recording(talk_id)
     if recording is None:
         raise ValidationError("This talk isn't recording.", code=NOT_RECORDING)

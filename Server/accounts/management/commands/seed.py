@@ -1,23 +1,19 @@
-"""Fill a development database with a trainer, a speaker, an open invite, and
-sessions with talks and voice results.
+"""Fill a development database with a trainer, a male and a female speaker
+under them, and sessions with talks and voice results.
 
     python manage.py seed
 
 Reads from .env (see .env.example):
-    SEED_ADMIN_EMAIL     the trainer (an admin), e.g. you
-    SEED_SPEAKER_EMAIL   a speaker linked to that trainer
-    SEED_INVITE_EMAIL    an email the trainer has invited, not a Pivot user yet
-                         (one that already has an account is skipped)
-    SEED_PASSWORD        the password of the trainer and the speaker
-    SEED_SECOND_ADMIN_EMAIL  optional: a second trainer ("Second Trainer")
-                         who invites the speaker, to try switching trainers
+    SEED_ADMIN_EMAIL            the trainer (an admin), e.g. you
+    SEED_MALE_SPEAKER_EMAIL     a male speaker ("Male Speaker"), linked to the trainer
+    SEED_FEMALE_SPEAKER_EMAIL   a female speaker ("Female Speaker"), linked to the trainer
+    SEED_PASSWORD               the password of all three
 
-The trainer and the speaker are marked verified, so they can log in straight
-away and no verification codes are emailed. The invite goes through
-create_invite(), so its email is printed (SEND_EMAILS=False) or really sent
-(SEND_EMAILS=True).
+All three are marked verified, so they can log in straight away and no
+verification codes are emailed. Two speakers, one of each sex, so both voice
+scoring bands can be tried.
 
-The speaker gets sessions with the trainer, to try the session and talk
+Both speakers get sessions with the trainer, to try the session and talk
 screens: one finished last week, one cancelled, one finished yesterday and
 one scheduled for tomorrow.
 
@@ -32,10 +28,8 @@ pause, scored -10 to +10. The values are made up but the same on every run.
 No session is left live, so one can be started by hand.
 
 Running it again changes nothing that is already there: existing accounts
-keep their password, an invite that is still open isn't sent again, and a
-speaker who already has sessions gets no new ones.
-A speaker who accepted the second trainer's invite is moved back to the
-first trainer and invited again, so the switch can be tried again.
+keep their password, and a speaker who already has sessions gets no new ones.
+A speaker linked to another trainer is linked back to this one.
 Only runs with DJANGO_DEBUG=True, unless --force is given.
 """
 
@@ -50,12 +44,11 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import Consent, User, UserInvite
+from accounts.models import Consent, User
 from accounts.services.accounts import register_speaker
-from accounts.services.invites import create_invite
 from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
 
-ENV_VARS = ["SEED_ADMIN_EMAIL", "SEED_SPEAKER_EMAIL", "SEED_INVITE_EMAIL", "SEED_PASSWORD"]
+ENV_VARS = ["SEED_ADMIN_EMAIL", "SEED_MALE_SPEAKER_EMAIL", "SEED_FEMALE_SPEAKER_EMAIL", "SEED_PASSWORD"]
 
 # Demo speakers for the Sessions page: (first name, last name, email).
 DEMO_SPEAKERS = [
@@ -83,7 +76,7 @@ STEP_SECONDS = 5
 
 
 class Command(BaseCommand):
-    help = ("Create a trainer, a speaker under them, an open invite and sessions "
+    help = ("Create a trainer, a male and a female speaker under them, and sessions "
             "with talks and voice results, from SEED_* in .env.")
 
     def add_arguments(self, parser):
@@ -100,35 +93,21 @@ class Command(BaseCommand):
         missing = [name for name, value in values.items() if not value]
         if missing:
             raise CommandError(f"Set {', '.join(missing)} in .env (see .env.example).")
-        second_admin_email = os.environ.get("SEED_SECOND_ADMIN_EMAIL", "").strip()
 
         try:
             # No verification codes: the seeded accounts are verified below.
             with transaction.atomic(), mock.patch(
                     "accounts.services.accounts.send_verification_code"):
                 trainer = self.trainer(values["SEED_ADMIN_EMAIL"], values["SEED_PASSWORD"], "Test")
-                speaker = self.speaker(
-                    values["SEED_SPEAKER_EMAIL"], values["SEED_PASSWORD"], trainer)
-                self.sessions(speaker)
+                for email, first_name, sex in [
+                        (values["SEED_MALE_SPEAKER_EMAIL"], "Male", "male"),
+                        (values["SEED_FEMALE_SPEAKER_EMAIL"], "Female", "female")]:
+                    speaker = self.speaker(
+                        email, values["SEED_PASSWORD"], trainer, first_name, "Speaker", sex)
+                    self.sessions(speaker)
                 for index, (first_name, last_name, email) in enumerate(DEMO_SPEAKERS):
                     demo = self.speaker(email, values["SEED_PASSWORD"], trainer, first_name, last_name)
                     self.demo_sessions(demo, index)
-                second_trainer = None
-                if second_admin_email:
-                    second_trainer = self.trainer(
-                        second_admin_email, values["SEED_PASSWORD"], "Second")
-            if User.objects.filter(email__iexact=values["SEED_INVITE_EMAIL"]).exists():
-                # Already in Pivot (e.g. the invite was accepted): nothing to invite.
-                self.stdout.write(
-                    f"Invite to {values['SEED_INVITE_EMAIL']}: skipped, already has a Pivot account")
-            else:
-                # Outside the patch: the invite emails are sent as usual.
-                with transaction.atomic():
-                    self.invite(trainer, values["SEED_INVITE_EMAIL"])
-            # Accepting this one in the app replaces the first trainer.
-            if second_trainer is not None:
-                with transaction.atomic():
-                    self.invite(second_trainer, values["SEED_SPEAKER_EMAIL"])
         except ValidationError as error:
             raise CommandError(f"Seeding failed: {error}") from error
 
@@ -147,14 +126,17 @@ class Command(BaseCommand):
         self.verify(user)
         return user.admin_profile
 
-    def speaker(self, email, password, trainer, first_name=None, last_name=None):
+    def speaker(self, email, password, trainer, first_name=None, last_name=None, sex=None):
         """The speaker with `email`, created if needed (with SPEAKER_DETAILS,
-        and the names if given), verified and linked to `trainer`."""
+        and the names and sex if given), verified and linked to `trainer`.
+        The sex of an existing speaker is left as it is."""
         user = User.objects.filter(email__iexact=email).first()
         if user is None:
             details = dict(SPEAKER_DETAILS)
             if first_name:
                 details.update(first_name=first_name, last_name=last_name)
+            if sex:
+                details["sex"] = sex
             user = register_speaker(
                 email=email, password=password, consents=Consent.Purpose.values,
                 **details)
@@ -334,14 +316,6 @@ class Command(BaseCommand):
             spl_dbfs=round(rng.uniform(-30, -20), 1),
             **voice_measures(rng))
         return ended_at
-
-    def invite(self, trainer, email):
-        if UserInvite.objects.pending().filter(invited_by=trainer, email__iexact=email).exists():
-            self.stdout.write(f"Invite to {email}: already open")
-            return
-        # Confirmed: the second trainer's invite is meant to replace the first.
-        create_invite(trainer, email, True)
-        self.stdout.write(f"Invite to {email}: sent")
 
     def verify(self, user):
         if user.email_verified_at is None:
