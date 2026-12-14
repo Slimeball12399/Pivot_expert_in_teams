@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from accounts.models import SpeakerProfile
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
+from core.models import FullStabilityResult, FullVoiceResult, PartialVoiceResult, Session, Talk
 from core.services.GraphsService import USUAL_RANGE, get_talk_graphs
 from core.services.ScoresService import measure_level, score_measure
 from core.services.TalksService import get_talk
@@ -66,6 +66,9 @@ class GetTalkGraphsTests(TestCase):
             self.assertEqual(graphs["speech_score"], 73)
             self.assertIsNone(graphs["stability_score"])
             self.assertEqual(graphs["stability_config"]["points"], [])
+        with self.subTest("its stability score, rounded, once the stability job saved it"):
+            FullStabilityResult.objects.create(talk=talk, stability_score=64.4)
+            self.assertEqual(self.graphs(talk)["stability_score"], 64)
 
     def test_marker_dots_where_the_line_leaves_the_usual_range(self):
         # On 0 to 100: 50 is the band's lower edge (inside), 45 and 10 below it.

@@ -328,7 +328,7 @@ RTC_RELAY_ONLY = os.environ.get("RTC_RELAY_ONLY", "False").lower() == "true"
 # the same folder. FILES_DIR in .env points somewhere else.
 FILES_DIR = Path(os.environ.get("FILES_DIR", "").strip() or BASE_DIR / "files")
 
-# The live process's internal API (live/views.py, served by pivot/live_asgi.py):
+# The live process's internal API:
 # where run_live listens, where Django reaches it, and the secret every request
 # carries. Localhost by default: both processes on the same machine, nothing
 # outside can reach it. In Docker, server reaches it as http://live:8100
@@ -341,7 +341,7 @@ LIVE_INTERNAL_TOKEN = os.environ.get("LIVE_INTERNAL_TOKEN", "").strip()
 # Seconds a trainer whose connection dropped has to reconnect before the live
 # process finishes the session (and its open talk fails). Default 10 minutes.
 LIVE_RECONNECT_SECONDS = int(os.environ.get("LIVE_RECONNECT_SECONDS", "").strip() or 600)
-# The live voice windows (live/Services/FeedbackService.py): one every this
+# The live voice windows: one every this
 # many seconds of a talk's clock (from its start or last resume), from the
 # minimum on: 10, 15, 20 s ... The ended talks' results are checked as often.
 LIVE_FEEDBACK_SECONDS = float(os.environ.get("LIVE_FEEDBACK_SECONDS", "").strip() or 5)
@@ -355,7 +355,7 @@ BOARD_ALLOW_INSECURE = os.environ.get("BOARD_ALLOW_INSECURE", "False").strip().l
 # Required. Never change it once boards exist: their tokens could not be
 # read any more and every board would have to be set up again.
 BOARD_TOKEN_KEY = os.environ["BOARD_TOKEN_KEY"]
-# The board gateway in the live process (live/Services/BoardService.py): the
+# The board gateway in the live process: the
 # ports it listens on. Plain TCP; TLS is done by NGINX in front of it.
 BOARD_TCP_PORT = int(os.environ.get("BOARD_TCP_PORT", "").strip() or 9001)
 BOARD_UDP_PORT = int(os.environ.get("BOARD_UDP_PORT", "").strip() or 9000)

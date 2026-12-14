@@ -5,7 +5,14 @@ from django.test import SimpleTestCase
 
 from core.models import FullStabilityResult, FullVoiceResult, PartialStabilityResult, PartialVoiceResult
 from core.services import ScoresService
-from core.services.ScoresService import measure_level, pause_rhythm_bands, score_measure, score_result, signed_score
+from core.services.ScoresService import (
+    measure_level,
+    pause_rhythm_bands,
+    score_level,
+    score_measure,
+    score_result,
+    signed_score,
+)
 
 # ScoresService: a measure's score from its bands (100 in good, 50 at the
 # medium edge, a bell curve in between and beyond), and a result's overall
@@ -148,6 +155,21 @@ class MeasureLevelTests(SimpleTestCase):
         self.assertIsNone(measure_level("mean_f1", None, "male"))
         self.assertIsNone(measure_level("mean_f1", 550))  # bands per sex, no sex
         self.assertIsNone(measure_level("mean_f2", 1500, "male"))  # no bands
+
+
+@mock.patch.object(ScoresService, "SCORE_LEVELS", {"good": 75, "medium": 50})
+class ScoreLevelTests(SimpleTestCase):
+    # The overall stability score's level, from its own cut-offs.
+    def test_the_cut_offs(self):
+        self.assertEqual(score_level(100), "good")
+        self.assertEqual(score_level(75), "good")
+        self.assertEqual(score_level(74.9), "medium")
+        self.assertEqual(score_level(50), "medium")
+        self.assertEqual(score_level(49.9), "bad")
+        self.assertIsNone(score_level(None))
+
+    def test_loaded_with_the_ranges_file(self):
+        self.assertEqual(set(ScoresService.SCORE_LEVELS) - {"_about"}, {"good", "medium"})
 
 
 @mock.patch.object(ScoresService, "RANGES", RANGES)

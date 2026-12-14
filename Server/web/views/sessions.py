@@ -209,6 +209,7 @@ def session(request, session_id):
         talks, latest = [], None
         for number, row in enumerate(session.talks.all(), start=1):
             result = getattr(row, "full_voice_result", None)
+            stability = getattr(row, "full_stability_result", None)
             if result is not None and row.status != Talk.Status.DISCARDED:
                 latest = row
             # For the talk going on, its pauses (the live screen's talk clock):
@@ -227,7 +228,7 @@ def session(request, session_id):
                 "started_at": row.started_at,
                 "duration": row.duration.total_seconds() if row.duration else None,
                 "speech": result.voice_score if result is not None else None,
-                "stability": None,  # until there is stability data
+                "stability": stability.stability_score if stability is not None else None,
                 "url": reverse("web:talk", args=[row.id]),
                 "finish_url": reverse("web:talk_finish", args=[row.id]),
                 "paused_seconds": paused_seconds,

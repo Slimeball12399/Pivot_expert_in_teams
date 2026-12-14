@@ -34,7 +34,7 @@ class InternalApiTests(SimpleTestCase):
         self.addCleanup(self.audio.close)
         self.connections = ConnectionService(
             ice_servers=[], commands=CommandsService(self.audio), audio=self.audio)
-        self.feedback = FeedbackService(self.audio, self.connections.connections)
+        self.feedback = FeedbackService(self.connections.connections)
         for name, service in [("AUDIO", self.audio), ("CONNECTIONS", self.connections),
                               ("FEEDBACK", self.feedback)]:
             patcher = mock.patch.object(runtime, name, service)

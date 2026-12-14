@@ -1,7 +1,7 @@
 """The live process's internal API: what Django (the web process) calls to set
 up a trainer's connection, close a session's connections and stop a talk's
 recording. Async views, on the same event loop as the connections they work
-with (live/runtime.py).
+with.
 
 Never for browsers: it is only reachable inside Docker's network (or on
 localhost in development), and every request needs LIVE_INTERNAL_TOKEN in the
@@ -133,10 +133,11 @@ async def stop_recording(request, talk_id):
     (then its file is still there, under recordings/<talk id>.pcm).
 
     Either way the talk is ending: it is watched for its final result, so the
-    trainer's screen hears when the analysis is done (FeedbackService)."""
+    trainer's screen hears when the analysis is done."""
     print(f"[live] stop_recording talk={talk_id}", flush=True)
     runtime.FEEDBACK.watch(talk_id)
     runtime.BOARDS.stop_recording(talk_id, timezone.now())
+    runtime.STABILITY.forget(talk_id)
     recording = runtime.AUDIO.finish_recording(talk_id)
     if recording is None:
         raise ValidationError("This talk isn't recording.", code=NOT_RECORDING)

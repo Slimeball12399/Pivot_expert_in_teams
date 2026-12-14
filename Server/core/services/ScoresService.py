@@ -45,6 +45,10 @@ for ranges_file in (settings.VOICE_RANGES_FILE, settings.STABILITY_RANGES_FILE):
                 raise ValueError(f"{key} has bands in two ranges files")
             RANGES[key] = entry
 
+# The overall stability score's levels: from the "_score_levels" entry of the
+# stability ranges file (good from, medium from).
+SCORE_LEVELS = json.loads(Path(settings.STABILITY_RANGES_FILE).read_text(encoding="utf-8"))["_score_levels"]
+
 
 def pause_rhythm_bands(duration: dict, frequency: dict) -> dict:
     """The ranges entry of pause rhythm, the seconds of each minute spent
@@ -137,6 +141,20 @@ def measure_level(key: str, value: float | None, sex: str | None = None, partial
     if (good["low"] is None or value >= good["low"]) and (good["high"] is None or value <= good["high"]):
         return "good"
     if (medium["low"] is None or value >= medium["low"]) and (medium["high"] is None or value <= medium["high"]):
+        return "medium"
+    return "bad"
+
+
+def score_level(score: float | None) -> str | None:
+    """The level of an overall stability score (0 to 100), on its own, not from
+    its measures' levels (they can all be bad while the score is good):
+    "good" from SCORE_LEVELS["good"] up, "medium" from SCORE_LEVELS["medium"]
+    up, else "bad"; None without a score."""
+    if score is None:
+        return None
+    if score >= SCORE_LEVELS["good"]:
+        return "good"
+    if score >= SCORE_LEVELS["medium"]:
         return "medium"
     return "bad"
 

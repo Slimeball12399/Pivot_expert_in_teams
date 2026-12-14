@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import Board, FullVoiceResult, PartialVoiceResult, Session, Talk
+from core.models import Board, FullStabilityResult, FullVoiceResult, PartialVoiceResult, Session, Talk
 from core.services.TalksService import finish_talk
 from live.client import LIVE_UNAVAILABLE, LiveError
 from live.models import Connection
@@ -319,6 +319,12 @@ class SessionPageTests(TestCase):
             self.assertEqual([talk["duration"] for talk in data["talks"]], [125.0, 40.0, 30.0])
             self.assertEqual([talk["speech"] for talk in data["talks"]], [60.2, 72.6, None])
             self.assertEqual(data["talks"][0]["url"], reverse("web:talk", args=[self.first.id]))
+
+        with self.subTest("each talk's stability score, once its stability job saved it"):
+            self.assertEqual([talk["stability"] for talk in data["talks"]], [None, None, None])
+            FullStabilityResult.objects.create(talk=self.first, stability_score=58.5)
+            data = self.get_json(self.url).json()
+            self.assertEqual([talk["stability"] for talk in data["talks"]], [58.5, None, None])
 
         with self.subTest("the graphs of the latest talk with results, not the one still processing"):
             self.assertEqual(data["talk"]["id"], str(self.talk.id))

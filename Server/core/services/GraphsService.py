@@ -50,13 +50,16 @@ def get_talk_graphs(talk: Talk | None) -> dict:
       0 to 100, rounded), "level" ("good", "medium" or "bad": the band of the
       ranges file the value is in)}; value, score and level None without a
       full voice result (or a measure it lacks, or no bands for it)
-    - `stability_score`: None until there is stability data
+    - `stability_score`: the talk's overall stability score, 0 to 100,
+      rounded (its full stability result), next to speech_score; None until
+      the worker's stability job has saved it (or without a board)
 
     The time axis is the talk's real length (recorded time plus its pauses),
     shown one minute at a time (window 60 s, ticks every 10 s): the chart
     moves on to the next minute when the playhead crosses into it.
     """
     meta, points, length, speech_score, result, sex = None, [], 60, None, None, None
+    stability_score = None
     if talk is not None:
         # The speaker's sex picks the tiles' bands (get_talk selects the speaker).
         sex = talk.session.speaker.sex
@@ -74,6 +77,8 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         length = round(talk.duration.total_seconds() + paused) if talk.duration else 60
         result = getattr(talk, "full_voice_result", None)
         speech_score = result.voice_score if result is not None else None
+        stability = getattr(talk, "full_stability_result", None)
+        stability_score = stability.stability_score if stability is not None else None
         meta = {
             "id": talk.id,
             "number": talk.session.talks.filter(started_at__lte=talk.started_at).count(),
@@ -113,5 +118,5 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         "stability_config": {"measure": "stability", "x": x, "points": [], "time": 0},
         "speech_score": round(speech_score) if speech_score is not None else None,
         "voice_tiles": tiles,
-        "stability_score": None,
+        "stability_score": round(stability_score) if stability_score is not None else None,
     }

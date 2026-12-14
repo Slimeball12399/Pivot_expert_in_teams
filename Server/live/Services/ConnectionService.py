@@ -83,12 +83,11 @@ class ConnectionService:
         self.connections: dict[tuple[uuid.UUID, Connection.Kind], Connection] = {}
         # The running reconnect timers (time_out), by the dropped connection's key.
         self.timeouts: dict[tuple[uuid.UUID, Connection.Kind], asyncio.Task] = {}
-        # Awaited when a session is closed: on_session_closed(session_id)
-        # (FeedbackService.close_session, live/runtime.py). None: nothing.
+        # Awaited when a session is closed: on_session_closed(session_id).
+        # None: nothing.
         self.on_session_closed = None
         # Whether a session's board is connected now: board_state(session_id) ->
-        # True, False, or None without a board (BoardService.board_connected,
-        # live/runtime.py). Told to the trainer's screen when its channel opens.
+        # True, False, or None without a board. Told to the trainer's screen when its channel opens.
         self.board_state = None
 
     async def create_offer(self, session_id: uuid.UUID, user_id: uuid.UUID,

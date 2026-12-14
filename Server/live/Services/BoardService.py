@@ -8,14 +8,14 @@ UDP (one socket for every board): LIVE packets, accepted only from a board
   with the live key from STATE (secure), and newer than the last one.
 
 Sessions and talks:
-  A session starting (its trainer's connection, live/views.py offer) turns
-  its board's streaming on, ending it (ConnectionService.on_session_closed)
+  A session starting (its trainer's connection) turns
+  its board's streaming on, ending it
   off: LIVE packets flow for the whole session. A board that connects while
   its session is live streams straight away; otherwise it connects with
   streaming off.
-  BATCH samples are stored (telemetry.TelemetryService) only while a talk
+  BATCH samples are stored only while a talk
   records: starting or resuming a talk opens a stretch, pausing or ending it
-  closes it (CommandsService, live/views.py stop_recording). A sample is
+  closes it. A sample is
   stored when its time, the board's clock, falls inside a stretch: a BATCH
   arrives seconds late, so the time it arrives says nothing. The rest is
   ACKed without being stored.
@@ -47,8 +47,7 @@ The gateway itself only speaks plain TCP: TLS is done by NGINX in front of
 it (on the VPS), which passes the connection on. Secure or bench is one
 switch for the whole server, BOARD_ALLOW_INSECURE: off, only secure boards
 may connect (through NGINX's TLS); on, only bench boards (plain TCP, for
-local testing). One instance per live process (live/runtime.py), started and
-stopped by pivot/live_asgi.py.
+local testing). One instance per live process, started and stopped with it.
 """
 
 import asyncio
@@ -111,12 +110,15 @@ class BoardService:
         # Sessions that ended but wait for their board's last BATCH.
         self.ending: set[uuid.UUID] = set()
         # Awaited with (session id, connected) when a live session's board drops
-        # (False) or is back (True): ConnectionService.board_changed (wired in
-        # live/runtime.py) pauses the talk and tells the screen. None: nothing.
+        # (False) or is back (True): pauses the talk and tells the screen. None: nothing.
         self.on_board_change = None
+        # Called with (session id, talk id, stretch start, samples) after each
+        # BATCH is stored, for each recorded stretch it has samples of: the live
+        # stability windows. None: nothing.
+        self.on_samples = None
         # Called with (session id, sample) for each LIVE packet of a board
-        # streaming for a session: its newest sample, for the trainer's screen
-        # (ConnectionService.send_board_sample, wired in live/runtime.py). None: nothing.
+        # streaming for a session: its newest sample, for the trainer's screen.
+        # None: nothing.
         self.on_live = None
         self.tcp_server: asyncio.Server | None = None
         self.udp_transport: asyncio.DatagramTransport | None = None
@@ -264,6 +266,14 @@ class BoardService:
                            for _, start, end in stretches)]
                 if recorded:
                     await sync_to_async(store_samples)(connection.session_id, connection.board_id, recorded)
+                    # The live stability windows: each stretch's own samples.
+                    if self.on_samples is not None:
+                        for talk_id, start, end in stretches:
+                            own = [sample for sample in recorded
+                                   if start <= EPOCH + timedelta(microseconds=sample.t_us)
+                                   and (end is None or EPOCH + timedelta(microseconds=sample.t_us) < end)]
+                            if own:
+                                self.on_samples(connection.session_id, talk_id, start, own)
                 logger.info("%s BATCH: %d samples, seq %d to %d, %d stored", connection,
                             len(samples), samples[0].seq, samples[-1].seq, len(recorded))
                 # The board sends in order, so a closed stretch that ends before

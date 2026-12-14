@@ -1,8 +1,11 @@
 # Stability measures
 
-**Status:** the scoring is in place (`core/services/ScoresService.py`);
-calculating the measures from the samples is not built yet. This file defines
-what we measure from the board, why, and how it is scored.
+**Status:** the scoring is in place (`core/services/ScoresService.py`), and so
+is calculating the measures from the samples (`core/services/StabilityAnalysis.py`,
+one function per measure below) for the whole talk: the worker's job
+`analyse_talk_stability` (`core/tasks.py`) saves each finished talk's
+`FullStabilityResult`. The live 5 s windows are not built yet. This file
+defines what we measure from the board, why, and how it is scored.
 
 ## The data
 
@@ -198,13 +201,16 @@ scores from before and after a change can't be compared.
 
 | Measure | Why not |
 |---|---|
-| Max deviation as a score | One moment decides it. Shown, not scored. |
+| Max deviation as a score | One moment decides it. Shown, not scored: `max_deviation`, the furthest the COP got from the board centre (mm), on every window and the whole talk. |
 | Edge contacts | Hard to detect on this board. Tilt quartiles and wrong-way pressure cover the same ground. |
 | Centre of mass speed | No sensor for it (see sway speed). |
 | Ellipse area, frequency measures, entropy, DFA, Lyapunov exponents | The least reliable or need a lot of data (Malmir 2017; Mancini 2012), or have no proven link to losing balance. |
 | Made-up game scores | Wii Fit's own balance scores mostly failed reliability and validity tests (Wikstrom 2012). Every measure here is either from research or marked as Pivot's own, to check on pilot data. |
 
 ## Starting values (not validated, tune on pilot data)
+
+The code reads them from the `_analysis` entry of `core/stability_ranges.json`,
+next to the bands they go with.
 
 | Value | Start | Used in |
 |---|---|---|
@@ -239,8 +245,9 @@ scores from before and after a change can't be compared.
   with it, but wrong-way pressure (always about 100%) and reaction time (no
   reaction to find) can't. That needs a simple balance model in the sim
   later, or real board data.
-- The service that calculates the measures from the samples and saves the
-  partial and full results (the scoring itself is done).
+- The live 5 s windows: calculating, saving and sending each
+  `PartialStabilityResult` while the talk records (the calculation itself is
+  `StabilityAnalysis.get_short_analysis`).
 
 ## References
 

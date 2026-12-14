@@ -95,8 +95,11 @@ class StabilityMeasures(UUIDModel):
     # Distance the centre of pressure travelled, divided by the time. From the
     # load cells.
     sway_speed = models.FloatField(null=True, blank=True)  # mm/s
+    # The furthest the centre of pressure got from the board centre. Shown,
+    # not scored (one moment decides it): it has no bands in the ranges file.
+    max_deviation = models.FloatField(null=True, blank=True)  # mm
 
-    # Calculated from the measures above; null until scored.
+    # Calculated from the scored measures above; null until scored.
     stability_score = models.FloatField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

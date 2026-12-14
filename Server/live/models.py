@@ -93,7 +93,7 @@ class Recording:
     """One talk's audio as the live process receives it: raw PCM appended to
     a file and, for the live voice windows, the audio not analysed yet (the
     next chunk) in memory, with the results of the chunks analysed so far
-    (FeedbackService). Its methods only change the recording itself;
+    Its methods only change the recording itself;
     AudioService decides when (which talk, when to start, pause and finish).
 
     The file is raw PCM, 16-bit little-endian, mono, at the AudioService's
@@ -112,7 +112,7 @@ class Recording:
         self.file = path.open("ab")
         self.state = Recording.State.RECORDING
         # When it started or last resumed (UTC): the clock the live voice
-        # windows go by (FeedbackService.audio_written), and how many of its
+        # windows go by, and how many of its
         # 5 s marks have passed since then.
         self.resumed_at = now
         self.marks_taken = 0

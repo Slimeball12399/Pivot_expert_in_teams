@@ -201,12 +201,13 @@ def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False)
     The talks come in the same call (two queries in total):
     session.talks.all() holds them oldest first, without discarded ones
     unless `with_discarded` (the session page, which shows them crossed out),
-    each with its full voice result. A talk without one yet raises on
-    talk.full_voice_result, so read it with getattr(talk, "full_voice_result", None).
+    each with its full voice and stability results. A talk without one yet
+    raises on talk.full_voice_result (or full_stability_result), so read it
+    with getattr(talk, "full_voice_result", None).
     session.talks.filter(...) still runs its own query over all talks.
     session.talk_count: its talks without discarded ones, either way.
     """
-    talks = Talk.objects.select_related("full_voice_result").order_by("started_at")
+    talks = Talk.objects.select_related("full_voice_result", "full_stability_result").order_by("started_at")
     if not with_discarded:
         talks = talks.exclude(status=Talk.Status.DISCARDED)
     sessions = (Session.objects.prefetch_related(Prefetch("talks", queryset=talks))

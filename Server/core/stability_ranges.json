@@ -1,5 +1,22 @@
 {
   "_about": "Bands for each stability measure the scores are calculated from: good, medium and bad, the same format as voice_ranges.json (a null limit means no limit on that side; medium always contains good; 'partial' bands are for the live 5 s windows). Reasoned starting values, not measured on Pivot users: replace them if pilot data shows otherwise. One entry per measure, keyed like the fields of core/models/results.py (StabilityMeasures). How each measure is calculated: core/Stability measures.md.",
+  "_score_levels": {
+    "_about": "The overall stability score's level (0 to 100), on its own, not from the measures' levels: good from 'good' up, medium from 'medium' up, bad below. A measure scores 100 anywhere in its good band and 50 at the edge of medium (core/services/ScoresService.py score_level).",
+    "good": 75,
+    "medium": 50
+  },
+  "_analysis": {
+    "_about": "How the measures are calculated from the board's samples (core/services/StabilityAnalysis.py): the md's starting values, not validated, tune on pilot data. Change them only together with the bands below: scores from before and after can't be compared. sample_rate_hz: the board's rate, the filter is made for it. cutoff_hz: the low-pass filter. gap_seconds: samples further apart are a gap, nothing is calculated across it. tilt_dead_zone_deg and cop_dead_zone_mm: below them the board counts as level and the weight as centred (wrong-way pressure, reaction time). shortest_wobble_seconds: shorter wobbles are noise. max_tilt_deg: the board's maximum tilt each way (to confirm). centre_zone_deg: time at centre counts a tilt below this (a third of the maximum tilt). min_samples: fewer than this (half a second) say nothing about a window or a talk.",
+    "sample_rate_hz": 100,
+    "cutoff_hz": 10,
+    "gap_seconds": 0.02,
+    "tilt_dead_zone_deg": 0.2,
+    "cop_dead_zone_mm": 5,
+    "shortest_wobble_seconds": 0.05,
+    "max_tilt_deg": 4,
+    "centre_zone_deg": 1.333,
+    "min_samples": 50
+  },
   "time_at_centre": {
     "label": "Time at centre",
     "unit": "%",

@@ -8,6 +8,7 @@ WebRTC state; these functions only look at the database.
 get_talk reads one talk with all its results, for the session's trainer and
 its speaker. A session's talks come with get_session.
 """
+from datetime import timedelta
 from functools import partial
 import uuid
 from pathlib import Path
@@ -23,13 +24,17 @@ from accounts.models import User
 from core.models import File, PartialVoiceResult, Session, Talk
 from core.services.FilesService import ALLOWED_TYPES, EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, get_session
-from core.tasks import analyse_talk
+from core.tasks import analyse_talk, analyse_talk_stability
 
 # Error codes (ValidationError.code) the web views and the API react to.
 # NOT_ADMIN and INVALID_TRANSITION are the same codes as for sessions.
 SESSION_NOT_LIVE = "session_not_live"
 TALK_ALREADY_OPEN = "talk_already_open"
 TALK_NOT_YOURS = "talk_not_yours"
+
+# The stability job runs this long after End talk (held in the task queue):
+# the board sends its samples in BATCHes every 2 s, after measuring them.
+STABILITY_DELAY_SECONDS = 5
 
 
 @transaction.atomic
@@ -110,7 +115,9 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
 
     With neither, there is nothing to analyse: the talk is FAILED at once.
     Otherwise the job is queued after the commit, so the worker never looks
-    for a talk that isn't saved yet.
+    for a talk that isn't saved yet. The stability job
+    (analyse_talk_stability) is queued next to it, with or without a
+    recording, to run STABILITY_DELAY_SECONDS later.
 
     The caller checks the browser's file type (FilesService.ALLOWED_TYPES)
     before anything changes; a file that doesn't fit raises unsupported_type
@@ -145,6 +152,13 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
         with (recordings / f"{talk.id}.browser.{extension}").open("wb") as kept:
             for chunk in audio.chunks():
                 kept.write(chunk)
+
+    # The stability job, next to the voice one: the board's samples, so with
+    # or without a recording; 5 s later (held in the queue), when the board's
+    # last BATCH is in.
+    transaction.on_commit(partial(
+        analyse_talk_stability.using(run_after=timezone.now() + timedelta(seconds=STABILITY_DELAY_SECONDS)).enqueue,
+        str(talk.id)))
 
     if audio is None and pcm is None:
         # No recording at all: nothing to analyse, so it fails now instead of
@@ -209,7 +223,7 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     Discarded talks are returned too; callers check the status they need.
     """
     talks = (Talk.objects
-             .select_related("full_voice_result", "session__speaker")
+             .select_related("full_voice_result", "full_stability_result", "session__speaker")
              .prefetch_related(Prefetch(
                  "partial_voice_results",
                  queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
