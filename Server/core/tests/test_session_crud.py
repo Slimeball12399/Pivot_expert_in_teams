@@ -7,8 +7,11 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import FullVoiceResult, Session, Talk
+from core.models import Board, FullVoiceResult, Session, Talk
 from core.services.SessionsService import (
+    BOARD_NOT_AVAILABLE,
+    BOARD_NOT_FOUND,
+    BOARD_REQUIRED,
     INVALID_FILTER,
     INVALID_PAGE,
     INVALID_TRANSITION,
@@ -370,14 +373,53 @@ class UpdateSessionTests(SessionServiceTestCase):
 
 
 class StartSessionTests(SessionServiceTestCase):
-    def test_starts_and_sets_started_at(self):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        # An online board (the gateway's status), free to start on.
+        cls.board = Board.objects.create(id=101, token="a" * 64, name="PV-0101", studio="Studio A", status=Board.Status.ONLINE)
+
+    def test_starts_on_the_board_and_sets_started_at(self):
         session = self.make_session()
-        started = start_session(trainer=self.trainer.user, session_id=session.pk)
+        started = start_session(trainer=self.trainer.user, session_id=session.pk, board_id=self.board.id)
 
         self.assertEqual(started.status, Session.Status.LIVE)
         self.assertIsNotNone(started.started_at)
         session.refresh_from_db()
         self.assertEqual(session.status, Session.Status.LIVE)
+        self.assertEqual(session.board, self.board)
+
+    def test_needs_a_free_online_board(self):
+        waiting = self.make_session()
+        in_session = Board.objects.create(id=102, token="b" * 64, name="PV-0102", studio="Studio B",
+                                          status=Board.Status.IN_SESSION)
+        offline = Board.objects.create(id=103, token="c" * 64, name="PV-0103", studio="Office")
+        cases = [
+            ("no board", BOARD_REQUIRED, None),
+            ("a board that isn't there", BOARD_NOT_FOUND, 999),
+            ("a board in a session", BOARD_NOT_AVAILABLE, in_session.id),
+            ("an offline board", BOARD_NOT_AVAILABLE, offline.id),
+        ]
+        for label, code, board_id in cases:
+            with self.subTest(label):
+                self.assertRaisesCode(code, start_session, trainer=self.trainer.user,
+                                      session_id=waiting.pk, board_id=board_id)
+
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.status, Session.Status.NOT_STARTED)
+        self.assertIsNone(waiting.board)
+
+    def test_one_live_session_per_board(self):
+        # Another trainer's session is live on it, and the gateway hasn't
+        # marked it in_session yet (that happens when the trainer connects).
+        self.make_session(Session.Status.LIVE, speaker=self.other_speaker,
+                          started_at=timezone.now(), board=self.board)
+        waiting = self.make_session()
+
+        self.assertRaisesCode(BOARD_NOT_AVAILABLE, start_session, trainer=self.trainer.user,
+                              session_id=waiting.pk, board_id=self.board.id)
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.status, Session.Status.NOT_STARTED)
 
     def test_rejects(self):
         waiting = self.make_session()
@@ -389,7 +431,8 @@ class StartSessionTests(SessionServiceTestCase):
         ]
         for label, code, user, session_id in cases:
             with self.subTest(label):
-                self.assertRaisesCode(code, start_session, trainer=user, session_id=session_id)
+                self.assertRaisesCode(code, start_session, trainer=user, session_id=session_id,
+                                      board_id=self.board.id)
 
         waiting.refresh_from_db()
         self.assertEqual(waiting.status, Session.Status.NOT_STARTED)
@@ -399,7 +442,7 @@ class StartSessionTests(SessionServiceTestCase):
         waiting = self.make_session()
 
         self.assertRaisesCode(SPEAKER_ALREADY_LIVE, start_session,
-                              trainer=self.trainer.user, session_id=waiting.pk)
+                              trainer=self.trainer.user, session_id=waiting.pk, board_id=self.board.id)
         waiting.refresh_from_db()
         self.assertEqual(waiting.status, Session.Status.NOT_STARTED)
 

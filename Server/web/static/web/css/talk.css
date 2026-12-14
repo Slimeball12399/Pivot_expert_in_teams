@@ -90,7 +90,8 @@
 }
 
 /* Status in words with a coloured dot, used by both cards ("In target range",
-   "On pace"): green and bold for "good", a yellow dot for "warn". */
+   "On pace"): green and bold for "good", a yellow dot for "warn", red text and
+   dot for "bad". */
 .live-status {
     display: inline-flex;
     align-items: center;
@@ -115,6 +116,14 @@
 
 .live-status.warn::before {
     background: var(--yellow);
+}
+
+.live-status.bad {
+    color: var(--error-text);
+}
+
+.live-status.bad::before {
+    background: var(--red);
 }
 
 /* The voice card's body: the measure cards, the voice graph and its legend,

@@ -19,10 +19,10 @@ POST web:session_finish. Styles in web/css/header.css.
         {% heroicon_outline "chevron-left" size=24 aria_hidden="true" %}
     </a>
     <div class="session-header-text">
-        <span class="title-section session-header-title">{{ user.get_full_name }} &middot; <span data-talk-name>Talk</span></span>
-        {# No boards yet. #}
-        <span class="text-meta session-header-meta">
-            Board &ndash; &middot; showing on this device{% if session.display == "BOTH" %} and {{ user.first_name }}&rsquo;s phone{% endif %}
+        <span class="session-header-title">{{ user.get_full_name }} &middot; <span data-talk-name>Talk</span></span>
+        {# The board it runs on (the talk header is only on the live screen). #}
+        <span class="session-header-meta">
+            Board {{ session.board.name|default:"&ndash;" }} &middot; showing on this device{% if session.display == "BOTH" %} and {{ user.first_name }}&rsquo;s phone{% endif %}
         </span>
     </div>
     <span class="session-header-status session-header-status-recording" data-talk-status>Recording</span>

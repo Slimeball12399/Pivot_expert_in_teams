@@ -90,9 +90,8 @@
    When the table is too narrow for all of them, columns drop out instead of
    squeezing, in this order (the date always stays). The widths are the
    table's own, not the screen's (a container query):
-     1128px and up   Date, User, Board, Length, Talks, Speech, Stability, Status, Actions
-     952 to 1127px   without Board
-     716 to 951px    also without User
+     952px and up    Date, User, Length, Talks, Speech, Stability, Status, Actions
+     716 to 951px    without User
      636 to 715px    also without Talks
      540 to 635px    also without Length
      below 540px     also without Speech and Stability
@@ -108,8 +107,8 @@
 }
 
 .session-table-row {
-    /* Date, User, Board, Length, Talks, Speech, Stability, Status, Actions */
-    --session-table-columns: 56px 220px 160px 80px 64px 96px 96px 120px minmax(76px, 1fr);
+    /* Date, User, Length, Talks, Speech, Stability, Status, Actions */
+    --session-table-columns: 56px 220px 80px 64px 96px 96px 120px minmax(76px, 1fr);
     display: grid;
     grid-template-columns: var(--session-table-columns);
     align-items: center;
@@ -143,22 +142,10 @@
     white-space: nowrap;
 }
 
-.session-table-board {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-muted);
-}
-
 .session-table-length,
 .session-table-talks {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-}
-
-/* The play button's form (it posts) lays out like the other buttons. */
-.session-table-actions form {
-    display: contents;
 }
 
 .session-table-actions {
@@ -169,16 +156,6 @@
 
 /* Columns dropping out. ".session-table .x" so it wins over a cell's own
    display (the user cell is a flex row). */
-@container session-table (width < 1128px) {
-    .session-table-row {
-        --session-table-columns: 56px 220px 80px 64px 96px 96px 120px minmax(76px, 1fr);
-    }
-
-    .session-table .session-table-board {
-        display: none;
-    }
-}
-
 @container session-table (width < 952px) {
     .session-table-row {
         --session-table-columns: 56px 80px 64px 96px 96px 120px minmax(76px, 1fr);
@@ -348,6 +325,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 16px;
+}
+
+.session-card-meta {
+    font-size: 14px;
+    color: var(--text-muted);
 }
 
 .session-card-clock {

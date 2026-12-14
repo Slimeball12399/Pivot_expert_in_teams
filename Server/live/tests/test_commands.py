@@ -15,6 +15,7 @@ from core.services.TalksService import TALK_ALREADY_OPEN
 from live.models import Connection, Recording
 from live.Services.AudioService import AudioService
 from live.Services.CommandsService import (
+    BOARD_OFFLINE,
     INVALID_COMMAND,
     NO_OPEN_TALK,
     NOT_ALLOWED,
@@ -165,3 +166,56 @@ class CommandTests(CommandsServiceTestCase):
         self.assertEqual(closed.channel.sent, [])
         # The command still ran.
         self.assertTrue(Talk.objects.filter(session=self.session, status=Talk.Status.RECORDING).exists())
+
+
+class FakeBoards:
+    """Stands in for the board gateway: whether the session's board is
+    connected (board_connected), and what the commands told it."""
+
+    def __init__(self, connected=True):
+        self.connected = connected
+        self.calls = []
+
+    def board_connected(self, session_id):
+        return self.connected
+
+    def start_recording(self, session_id, talk_id, at):
+        self.calls.append("start")
+
+    def pause_recording(self, session_id, at):
+        self.calls.append("pause")
+
+
+class BoardOfflineTests(CommandsServiceTestCase):
+    """While the session's board is away, no talk starts or resumes: it would
+    be recorded without stability data. Pausing still works."""
+
+    def setUp(self):
+        super().setUp()
+        self.boards = FakeBoards()
+        self.service = CommandsService(self.audio, self.boards)
+
+    def test_start_and_resume_are_refused(self):
+        self.command(Command.START_TALK)
+        self.command(Command.PAUSE_TALK)
+        self.boards.connected = False
+        for command in [Command.RESUME_TALK, Command.START_TALK]:
+            with self.subTest(command):
+                reply = self.command(command)
+                self.assertEqual((reply["type"], reply["code"]), ("error", BOARD_OFFLINE))
+        talk = Talk.objects.get(session=self.session)
+        self.assertEqual(talk.status, Talk.Status.PAUSED)
+        self.assertEqual(self.boards.calls, ["start", "pause"])
+
+        with self.subTest("back: resume works again"):
+            self.boards.connected = True
+            self.assertEqual(self.command(Command.RESUME_TALK)["type"], "ok")
+
+    def test_pause_works_while_it_is_away(self):
+        self.command(Command.START_TALK)
+        self.boards.connected = False
+        self.assertEqual(self.command(Command.PAUSE_TALK)["type"], "ok")
+
+    def test_a_session_without_a_board_is_not_held_up(self):
+        self.boards.connected = None
+        self.assertEqual(self.command(Command.START_TALK)["type"], "ok")

@@ -1,6 +1,6 @@
 """python manage.py run_live: starts the live process in development, which
-holds the WebRTC connections and serves the internal API Django calls
-(live/views.py), on LIVE_INTERNAL_HOST and LIVE_INTERNAL_PORT.
+holds the WebRTC connections and serves the internal API Django calls,
+on LIVE_INTERNAL_HOST and LIVE_INTERNAL_PORT.
 
 It runs uvicorn with pivot/live_asgi.py (its own settings, pivot/settings_live.py,
 and exactly one worker) in a process of its own: this command's process is

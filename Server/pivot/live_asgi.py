@@ -24,7 +24,6 @@ from django.core.exceptions import ImproperlyConfigured  # noqa: E402
 
 from live import runtime  # noqa: E402
 
-
 async def application(scope, receive, send):
     """Django for the requests; startup and shutdown here."""
     if scope["type"] != "lifespan":
@@ -44,6 +43,8 @@ async def application(scope, receive, send):
                         " without them nothing could connect.")
                 # The shared working folder (FILES_DIR); the recordings go in it.
                 settings.FILES_DIR.mkdir(parents=True, exist_ok=True)
+                # The board gateway: TCP and UDP listeners.
+                await runtime.BOARDS.start()
             except Exception as error:
                 await send({"type": "lifespan.startup.failed", "message": str(error)})
                 return

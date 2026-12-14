@@ -8,17 +8,16 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from accounts.models import User, UserInvite
+from accounts.models import User
 from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
 
 from ..management.commands.seed import DEMO_SPEAKERS
 
 ENV = {
     "SEED_ADMIN_EMAIL": "trainer@example.com",
-    "SEED_SPEAKER_EMAIL": "speaker@example.com",
-    "SEED_INVITE_EMAIL": "invited@example.com",
+    "SEED_MALE_SPEAKER_EMAIL": "male@example.com",
+    "SEED_FEMALE_SPEAKER_EMAIL": "female@example.com",
     "SEED_PASSWORD": "Str0ng-test-pass!",
-    "SEED_SECOND_ADMIN_EMAIL": "",
 }
 
 
@@ -31,41 +30,43 @@ class SeedCommandTests(TestCase):
                 self.captureOnCommitCallbacks(execute=True):
             call_command("seed", stdout=StringIO())
 
-    def test_seeds_a_trainer_a_speaker_and_an_invite(self):
+    def test_seeds_a_trainer_and_two_speakers(self):
         self.seed()
         trainer = User.objects.get(email="trainer@example.com")
-        speaker = User.objects.get(email="speaker@example.com")
+        male = User.objects.get(email="male@example.com")
+        female = User.objects.get(email="female@example.com")
 
         with self.subTest("the trainer: an admin, verified, with the password"):
             self.assertEqual(trainer.role, User.Role.ADMIN)
             self.assertIsNotNone(trainer.email_verified_at)
             self.assertTrue(trainer.check_password(ENV["SEED_PASSWORD"]))
 
-        with self.subTest("the speaker: verified, linked to the trainer"):
-            self.assertEqual(speaker.role, User.Role.SPEAKER)
-            self.assertIsNotNone(speaker.email_verified_at)
-            self.assertEqual(speaker.speaker_profile.admin, trainer.admin_profile)
+        with self.subTest("the speakers: one of each sex, verified, linked to the trainer"):
+            for user, sex in [(male, "male"), (female, "female")]:
+                self.assertEqual(user.role, User.Role.SPEAKER)
+                self.assertEqual(user.speaker_profile.sex, sex)
+                self.assertEqual(user.get_full_name(), f"{sex.capitalize()} Speaker")
+                self.assertIsNotNone(user.email_verified_at)
+                self.assertTrue(user.check_password(ENV["SEED_PASSWORD"]))
+                self.assertEqual(user.speaker_profile.admin, trainer.admin_profile)
 
-        with self.subTest("an open invite, emailed; no verification codes"):
-            invite = UserInvite.objects.get()
-            self.assertEqual(invite.email, "invited@example.com")
-            self.assertEqual(invite.status, UserInvite.Status.PENDING)
-            self.assertEqual([message.to for message in mail.outbox], [["invited@example.com"]])
+        with self.subTest("no emails: no invites, no verification codes"):
+            self.assertEqual(mail.outbox, [])
 
         with self.subTest("running it again changes nothing"):
             sessions, talks = Session.objects.count(), Talk.objects.count()
             self.seed()
-            self.assertEqual(User.objects.count(), 2 + len(DEMO_SPEAKERS))
-            self.assertEqual(UserInvite.objects.count(), 1)
-            self.assertEqual(len(mail.outbox), 1)
+            self.assertEqual(User.objects.count(), 3 + len(DEMO_SPEAKERS))
             self.assertEqual(Session.objects.count(), sessions)
             self.assertEqual(Talk.objects.count(), talks)
 
     def test_seeds_sessions_with_talks_and_results(self):
         self.seed()
-        speaker = User.objects.get(email="speaker@example.com").speaker_profile
+        speaker = User.objects.get(email="male@example.com").speaker_profile
 
-        with self.subTest("four sessions of the speaker with their trainer, none live"):
+        with self.subTest("four sessions of each speaker with their trainer, none live"):
+            female = User.objects.get(email="female@example.com").speaker_profile
+            self.assertEqual(Session.objects.filter(speaker=female, trainer=female.admin).count(), 4)
             sessions = Session.objects.filter(speaker=speaker, trainer=speaker.admin)
             self.assertEqual(
                 sorted(sessions.values_list("status", flat=True)),
@@ -130,22 +131,6 @@ class SeedCommandTests(TestCase):
                 self.assertGreaterEqual(session.ended_at, session.started_at)
             for session in demo_sessions.filter(status="ABORTED"):
                 self.assertTrue(session.talks.filter(status=Talk.Status.FAILED).exists())
-
-    def test_second_trainer_invites_the_speaker(self):
-        self.seed(SEED_SECOND_ADMIN_EMAIL="second@example.com")
-        second = User.objects.get(email="second@example.com")
-        speaker = User.objects.get(email="speaker@example.com")
-        self.assertEqual(second.role, User.Role.ADMIN)
-        self.assertEqual(second.get_full_name(), "Second Trainer")
-        self.assertEqual(speaker.speaker_profile.admin.user.email, "trainer@example.com")
-        invite = UserInvite.objects.get(invited_by=second.admin_profile)
-        self.assertEqual(invite.email, "speaker@example.com")
-        self.assertEqual(invite.status, UserInvite.Status.PENDING)
-
-    def test_skips_an_invite_email_that_has_an_account(self):
-        self.seed(SEED_INVITE_EMAIL="speaker@example.com")  # registered by the seed itself
-        self.assertTrue(Session.objects.exists())
-        self.assertFalse(UserInvite.objects.filter(email="speaker@example.com").exists())
 
     def test_rejects(self):
         cases = [

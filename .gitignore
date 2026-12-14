@@ -1,4 +1,5 @@
 # Local-only reference material — must never reach the remote
 /VoiceMock/__pycache__
-# Screenshots and other files Claude makes while working
-/Claude outputs/
+
+# Board simulator settings (a token)
+/pivot-board-sim/.env

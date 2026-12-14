@@ -367,6 +367,45 @@
     color: var(--text-muted);
 }
 
+/* The board answering, next to the mic level and as small: two tiny tracks,
+   left-right and back-front, with a dot where the weight is (live.js). */
+.board-level {
+    flex: none;
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: 16px;
+    color: var(--green);
+}
+
+.board-level[hidden] {
+    display: none;
+}
+
+.board-level-track {
+    position: relative;
+    width: 28px;
+    height: 5px;
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.board-level-dot {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin-left: -2.5px;
+    border-radius: 3px;
+    background: currentColor;
+}
+
+.board-level[data-state="off"] {
+    color: var(--text-muted);
+}
+
 .session-header-actions {
     display: flex;
     flex-wrap: wrap;

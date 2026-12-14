@@ -5,6 +5,9 @@ from django.test import TestCase
 
 
 class MigrationsTests(TestCase):
+    # makemigrations also checks the time-series database (telemetry).
+    databases = {"default", "timeseries"}
+
     def test_models_and_migrations_match(self):
         """Like `makemigrations --check`: a model change without a migration
         fails here, including the hand-written ones (0005_userinvite and the

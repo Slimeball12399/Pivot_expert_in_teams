@@ -39,8 +39,8 @@ class Session(UUIDModel):
     )
     # The board the session runs on. SET_NULL: deleting a board keeps the
     # session history; null for sessions without a board.
-    device = models.ForeignKey(
-        "core.Device",
+    board = models.ForeignKey(
+        "core.Board",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -64,6 +64,12 @@ class Session(UUIDModel):
                 fields=["speaker"],
                 condition=Q(status="LIVE"),
                 name="one_live_session_per_speaker",
+            ),
+            # Only one LIVE session per board at a time (sessions without a board don't count).
+            models.UniqueConstraint(
+                fields=["board"],
+                condition=Q(status="LIVE"),
+                name="one_live_session_per_board",
             ),
             # Can't end before it started (null passes: unfinished sessions have no end).
             models.CheckConstraint(

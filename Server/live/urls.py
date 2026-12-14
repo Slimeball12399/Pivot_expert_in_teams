@@ -1,5 +1,4 @@
-"""The live process's internal API (live/views.py), its whole URLconf
-(pivot/settings_live.py). Not included in pivot/urls.py: the web process
+"""The live process's internal API, its whole URLconf. Not included in pivot/urls.py: the web process
 never serves these."""
 
 from django.urls import path
