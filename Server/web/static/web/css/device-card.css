@@ -5,7 +5,7 @@
 
 .device-card {
     /* Offline by default; the status classes below (device-card-<status>,
-       Device.Status lowercased) set the colour, matching the badge's dot. */
+       the board's status) set the colour, matching the badge's dot. */
     --device-accent: var(--text-muted);
     display: flex;
     flex-direction: column;
@@ -15,7 +15,7 @@
     border-top: 4px solid var(--device-accent);
 }
 
-.device-card-ready {
+.device-card-online {
     --device-accent: var(--green);
 }
 

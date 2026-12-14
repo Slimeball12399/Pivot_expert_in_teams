@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
 from accounts.models import AdminProfile, User
-from core.models import Device, Session
+from core.models import Board, Session
 
 
 def page_not_found(request, exception):
@@ -18,18 +18,17 @@ def page_not_found(request, exception):
 def home(request):
     """Placeholder home page; also where a login goes without ?next=.
 
-    For now example devices and users, only to show the cards (never saved),
-    until the boards and the users' scores exist. The device in session gets
-    an example live session with its trainer, where the card reads them
-    (device.live_sessions, see device_card.html)."""
+    For now example boards and users, only to show the cards (never saved),
+    until the users' scores exist. The board in session gets an example live
+    session with its trainer, where the card reads them (device.live_sessions)."""
     now = datetime.now(timezone.utc)
     devices = [
-        Device(name="PV-0142", studio="Studio A", status=Device.Status.READY, wifi="Studio-WiFi",
-               calibrated_at=datetime(2026, 9, 25, tzinfo=timezone.utc), last_online_at=now),
-        Device(name="PV-0139", studio="Studio B", status=Device.Status.IN_SESSION, wifi="Studio-WiFi",
-               calibrated_at=datetime(2026, 9, 22, tzinfo=timezone.utc), last_online_at=now),
-        Device(name="PV-0101", studio="Office", status=Device.Status.OFFLINE, wifi="Office-WiFi",
-               calibrated_at=datetime(2026, 9, 2, tzinfo=timezone.utc), last_online_at=now - timedelta(days=2)),
+        Board(name="PV-0142", studio="Studio A", status=Board.Status.ONLINE, wifi="Studio-WiFi",
+              calibrated_at=datetime(2026, 9, 25, tzinfo=timezone.utc), last_online_at=now),
+        Board(name="PV-0139", studio="Studio B", status=Board.Status.IN_SESSION, wifi="Studio-WiFi",
+              calibrated_at=datetime(2026, 9, 22, tzinfo=timezone.utc), last_online_at=now),
+        Board(name="PV-0101", studio="Office", status=Board.Status.OFFLINE, wifi="Office-WiFi",
+              calibrated_at=datetime(2026, 9, 2, tzinfo=timezone.utc), last_online_at=now - timedelta(days=2)),
     ]
     devices[1].live_sessions = [Session(
         status=Session.Status.LIVE, started_at=now - timedelta(minutes=25),
