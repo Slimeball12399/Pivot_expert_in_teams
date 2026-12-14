@@ -174,7 +174,7 @@ class VoiceLiveServiceTests(CommandsServiceTestCase):
                 self.recording.write(pcm(audio), start + timedelta(seconds=seconds))
             self.voice.audio_written(self.session.id, self.recording, start + timedelta(seconds=seconds))
 
-        with mock.patch.object(self.feedback, "analyse", new=mock.MagicMock()) as analyse, \
+        with mock.patch.object(self.voice, "analyse", new=mock.MagicMock()) as analyse, \
                 mock.patch("live.Services.VoiceLiveService.asyncio.create_task") as create_task, \
                 redirect_stdout(io.StringIO()):
             with self.subTest("the 5 s mark: a chunk, kept but not sent before the minimum"):
@@ -221,7 +221,7 @@ class VoiceLiveServiceTests(CommandsServiceTestCase):
     def test_a_sessions_runner_starts_with_its_first_frame(self):
         del self.voice.runners[self.session.id]
         with mock.patch("live.Services.VoiceLiveService.VoiceRunner") as runner_class, \
-                mock.patch.object(self.feedback, "start_runner", new=mock.MagicMock()) as start_runner, \
+                mock.patch.object(self.voice, "start_runner", new=mock.MagicMock()) as start_runner, \
                 mock.patch("live.Services.VoiceLiveService.asyncio.create_task"):
             for _ in range(2):
                 self.voice.audio_written(self.session.id, self.recording, self.recording.resumed_at)

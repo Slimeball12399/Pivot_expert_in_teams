@@ -35,8 +35,11 @@ class InternalApiTests(SimpleTestCase):
         self.connections = ConnectionService(
             ice_servers=[], commands=CommandsService(self.audio), audio=self.audio)
         self.feedback = FeedbackService(self.connections.connections)
+        # The boards (which read the session's board from the database) only
+        # as a mock: what they do is tested in test_board_service.
+        self.boards = mock.AsyncMock()
         for name, service in [("AUDIO", self.audio), ("CONNECTIONS", self.connections),
-                              ("FEEDBACK", self.feedback)]:
+                              ("FEEDBACK", self.feedback), ("BOARDS", self.boards)]:
             patcher = mock.patch.object(runtime, name, service)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -78,6 +81,8 @@ class InternalApiTests(SimpleTestCase):
                 self.assertIn("m=application", sdp)
                 connection = self.connections.connections[(self.session_id, Connection.Kind.TRAINER_AUDIO)]
                 self.assertEqual(connection.state, Connection.State.WAITING_FOR_ANSWER)
+            with self.subTest("the trainer connecting starts the session's board"):
+                self.boards.start_session.assert_awaited_once_with(self.session_id)
             with self.subTest("and the board channel: unordered, never resent"):
                 self.assertEqual(connection.board_channel.label, "board")
                 self.assertFalse(connection.board_channel.ordered)
