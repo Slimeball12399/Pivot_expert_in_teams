@@ -1,3 +1,6 @@
+import uuid
+from types import SimpleNamespace
+
 from asgiref.sync import async_to_sync
 
 from core.models import Session, Talk
@@ -5,7 +8,7 @@ from live.models import Connection, Recording
 from live.Services.CommandsService import Command
 from live.Services.ConnectionService import ConnectionService
 
-from .test_commands import CommandsServiceTestCase
+from .test_commands import CommandsServiceTestCase, FakeChannel
 
 # ConnectionService.connection_dropped: what a lost connection does, and the
 # reconnect timeout (time_out). No WebRTC: the connection has no peer, a fake
@@ -49,6 +52,76 @@ class ConnectionDroppedTests(CommandsServiceTestCase):
         self.drop(phone)
         self.assertEqual(phone.state, Connection.State.DISCONNECTED)
         self.assertEqual(Talk.objects.get(session=self.session).status, Talk.Status.RECORDING)
+
+
+class BoardSampleTests(CommandsServiceTestCase):
+    """send_board_sample: a board's live sample to the session's trainer, on
+    the "board" channel (a fake one here)."""
+
+    def setUp(self):
+        super().setUp()
+        self.connections = ConnectionService(ice_servers=[], commands=self.service, audio=self.audio)
+        self.connections.connections[self.connection.key] = self.connection
+        self.sample = SimpleNamespace(t_us=1_765_600_000_123_456, roll=1.234, pitch=-0.567, cop_x=12.34, cop_y=-5.67)
+
+    def test_sends_the_sample(self):
+        self.connection.board_channel = FakeChannel()
+        self.assertIs(self.connections.send_board_sample(self.session.id, self.sample), True)
+        self.assertEqual(self.connection.board_channel.sent, [
+            {"t": 1_765_600_000_123, "roll": 1.23, "pitch": -0.57, "cop_x": 12.3, "cop_y": -5.7}])
+        # Nothing on the control channel: the board has its own.
+        self.assertEqual(self.connection.channel.sent, [])
+
+    def test_nothing_without_an_open_channel(self):
+        cases = [
+            ("no board channel", None),
+            ("not open yet, or closed", FakeChannel("connecting")),
+        ]
+        for label, channel in cases:
+            with self.subTest(label):
+                self.connection.board_channel = channel
+                self.assertIs(self.connections.send_board_sample(self.session.id, self.sample), False)
+        with self.subTest("no connection for the session"):
+            self.assertIs(self.connections.send_board_sample(uuid.uuid4(), self.sample), False)
+
+
+class BoardChangedTests(CommandsServiceTestCase):
+    """board_changed: the session's board dropped or came back (from the
+    board gateway). The talk pauses on a drop and stays paused; the screen
+    is told either way."""
+
+    def setUp(self):
+        super().setUp()
+        self.connections = ConnectionService(ice_servers=[], commands=self.service, audio=self.audio)
+        self.connections.connections[self.connection.key] = self.connection
+
+    def change(self, connected, session_id=None):
+        async_to_sync(self.connections.board_changed)(session_id or self.session.id, connected)
+
+    def test_a_drop_pauses_the_talk_and_tells_the_screen(self):
+        self.command(Command.START_TALK)
+        self.change(False)
+        talk = Talk.objects.get(session=self.session)
+        with self.subTest("the talk: paused, through the pause command"):
+            self.assertEqual(talk.status, Talk.Status.PAUSED)
+            self.assertEqual(self.audio.recordings[self.session.id].state, Recording.State.PAUSED)
+        with self.subTest("the screen: told"):
+            self.assertEqual(self.connection.channel.sent[-1], {"type": "board_status", "state": "offline"})
+
+        with self.subTest("back: the screen is told, the talk stays paused (the trainer resumes)"):
+            self.change(True)
+            self.assertEqual(self.connection.channel.sent[-1], {"type": "board_status", "state": "online"})
+            talk.refresh_from_db()
+            self.assertEqual(talk.status, Talk.Status.PAUSED)
+
+    def test_without_a_talk_only_the_screen_is_told(self):
+        self.change(False)
+        self.assertFalse(Talk.objects.exists())
+        self.assertEqual(self.connection.channel.sent, [{"type": "board_status", "state": "offline"}])
+
+    def test_no_trainer_connection_nothing_happens(self):
+        self.change(False, session_id=uuid.uuid4())
+        self.assertEqual(self.connection.channel.sent, [])
 
 
 class ReconnectTimeoutTests(CommandsServiceTestCase):

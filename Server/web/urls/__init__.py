@@ -14,4 +14,5 @@ urlpatterns = [
     path("", include("web.urls.accounts")),
     path("sessions/", include("web.urls.sessions")),
     path("talks/", include("web.urls.talks")),
+    path("boards/", include("web.urls.boards")),
 ]
