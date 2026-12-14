@@ -5,9 +5,10 @@ not while the board is in a live session) run in
 core.services.BoardsService, which the views call.
 """
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from core.models import Board
+from core.models import Board, Session
 
 # Base serializer: the fields an admin sets on a board, defined once here.
 
@@ -48,6 +49,14 @@ class BoardUpdateSerializer(BoardBaseSerializer):
 # Output
 
 
+class BoardLiveSessionSerializer(serializers.Serializer):
+    """The live session a board is in: its trainer's name (their email if
+    they have none; blank if the trainer was deleted) and when it started (UTC)."""
+
+    trainer = serializers.CharField()
+    started_at = serializers.DateTimeField(allow_null=True)
+
+
 class BoardSerializer(BoardBaseSerializer):
     """A board, as in the list and on its own. Never the token."""
 
@@ -60,6 +69,20 @@ class BoardSerializer(BoardBaseSerializer):
     last_online_at = serializers.DateTimeField(allow_null=True)
     calibrated_at = serializers.DateTimeField(allow_null=True)
     created_at = serializers.DateTimeField()
+    live_session = serializers.SerializerMethodField()
+
+    @extend_schema_field(BoardLiveSessionSerializer(allow_null=True))
+    def get_live_session(self, board):
+        """The board's live session, or None. From the list's prefetch
+        (live_sessions) when there is one, else one query."""
+        sessions = getattr(board, "live_sessions", None)
+        if sessions is None:
+            sessions = list(board.sessions.filter(status=Session.Status.LIVE).select_related("trainer__user")[:1])
+        if not sessions:
+            return None
+        trainer = sessions[0].trainer.user if sessions[0].trainer else None
+        return BoardLiveSessionSerializer({"trainer": (trainer.get_full_name() or trainer.email) if trainer else "",
+                                           "started_at": sessions[0].started_at}).data
 
 
 class BoardCreatedSerializer(BoardSerializer):

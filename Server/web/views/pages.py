@@ -1,12 +1,21 @@
 """General pages: the home page and the 404 page."""
 
-from datetime import datetime, timedelta, timezone
+import random
 
 from django.contrib.auth.decorators import login_required
+from django.db.models import F, OuterRef, Subquery
 from django.shortcuts import render
+from django.urls import reverse
+from django.utils import timezone
 
-from accounts.models import AdminProfile, User
-from core.models import Board, Session
+from accounts.models import User
+from accounts.services.invites import get_users
+from core.models import Session
+
+# How many speakers the home page's Users row shows.
+HOME_SPEAKERS = 8
+# The user cards' trend badges, picked at random for now: (text, badge tone).
+TRENDS = [("Improving", "success"), ("Steady", "warning"), ("Needs attention", "error")]
 
 
 def page_not_found(request, exception):
@@ -16,39 +25,37 @@ def page_not_found(request, exception):
 
 @login_required  # also covered by LoginRequiredMiddleware; kept so the view says it
 def home(request):
-    """Placeholder home page; also where a login goes without ?next=.
+    """The home page; also where a login goes without ?next=.
 
-    For now example boards and users, only to show the cards (never saved),
-    until the users' scores exist. The board in session gets an example live
-    session with its trainer, where the card reads them (device.live_sessions)."""
-    now = datetime.now(timezone.utc)
-    devices = [
-        Board(name="PV-0142", studio="Studio A", status=Board.Status.ONLINE, wifi="Studio-WiFi",
-              calibrated_at=datetime(2026, 9, 25, tzinfo=timezone.utc), last_online_at=now),
-        Board(name="PV-0139", studio="Studio B", status=Board.Status.IN_SESSION, wifi="Studio-WiFi",
-              calibrated_at=datetime(2026, 9, 22, tzinfo=timezone.utc), last_online_at=now),
-        Board(name="PV-0101", studio="Office", status=Board.Status.OFFLINE, wifi="Office-WiFi",
-              calibrated_at=datetime(2026, 9, 2, tzinfo=timezone.utc), last_online_at=now - timedelta(days=2)),
-    ]
-    devices[1].live_sessions = [Session(
-        status=Session.Status.LIVE, started_at=now - timedelta(minutes=25),
-        trainer=AdminProfile(user=User(first_name="Jonas", last_name="Berg")))]
-    speakers = [
-        {"name": "Maja Holm", "initials": "MH", "last_session": "25 Sep", "speech": 72, "stability": 64,
-         "trend": "Improving", "tone": "success"},
-        {"name": "Ahmed Karimi", "initials": "AK", "last_session": "today", "speech": 66, "stability": 58,
-         "trend": "Improving", "tone": "success"},
-        {"name": "Sofie Lund", "initials": "SL", "last_session": "23 Sep", "speech": 59, "stability": 61,
-         "trend": "Needs attention", "tone": "warning"},
-        {"name": "Peter Nielsen", "initials": "PN", "last_session": "23 Sep", "speech": 78, "stability": 70,
-         "trend": "Improving", "tone": "success"},
-        {"name": "Laura Veres", "initials": "LV", "last_session": "22 Sep", "speech": 61, "stability": 52,
-         "trend": "Needs attention", "tone": "warning"},
-        {"name": "Tobias Bach", "initials": "TB", "last_session": "19 Sep", "speech": 70, "stability": 67,
-         "trend": "Improving", "tone": "success"},
-        {"name": "Emma Jensen", "initials": "EJ", "last_session": "9 Sep", "speech": 63, "stability": 55,
-         "trend": "No session in 2 weeks", "tone": None},
-        {"name": "Rasmus M\u00f8rk", "initials": "RM", "last_session": "2 Sep", "speech": 68, "stability": 60,
-         "trend": "No session in 2 weeks", "tone": None},
-    ]
-    return render(request, "web/home.html", {"devices": devices, "speakers": speakers})
+    The Devices row is filled by the page's script from the boards JSON.
+    The Users row: a trainer's speakers (HOME_SPEAKERS of them), the one
+    whose last session with them started most recently first, then those
+    without a session, newest first. Their speech and stability scores and
+    their trend are random for now, until they are worked out."""
+    speakers = []
+    if request.user.role == User.Role.ADMIN:
+        trainer = request.user.admin_profile
+        last_started = (Session.objects
+                        .filter(trainer=trainer, speaker__user_id=OuterRef("id"), started_at__isnull=False)
+                        .order_by("-started_at")
+                        .values("started_at")[:1])
+        rows = (get_users(trainer, "speakers")
+                .annotate(last_session_at=Subquery(last_started))
+                .order_by(F("last_session_at").desc(nulls_last=True), "-since")[:HOME_SPEAKERS])
+        today = timezone.now().date()  # UTC, as the session times
+        for row in rows:
+            name = f"{row.first_name or ''} {row.last_name or ''}".strip() or row.email
+            last = row.last_session_at
+            trend, tone = random.choice(TRENDS)
+            speakers.append({
+                "name": name,
+                "initials": ((row.first_name or "")[:1] + (row.last_name or "")[:1]).upper() or row.email[:1].upper(),
+                "last_session": None if last is None else "today" if last.date() == today else f"{last.day} {last:%b}",
+                "speech": random.randint(40, 90),
+                "stability": random.randint(40, 90),
+                "trend": trend,
+                "tone": tone,
+                # The card links to the speaker's page.
+                "url": reverse("web:user", args=[row.id]),
+            })
+    return render(request, "web/home.html", {"speakers": speakers})

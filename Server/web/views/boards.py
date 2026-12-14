@@ -18,7 +18,8 @@ from ..decorators import role_required
 def board_list(request):
     """GET: {"boards": [...]}, by number, each as the API shows it
     (BoardSerializer: id, name, studio, wifi, status, firmware_version,
-    last_online_at, calibrated_at, created_at; never the token). ?status=
+    last_online_at, calibrated_at, created_at, live_session: {"trainer",
+    "started_at"} or null; never the token). ?status=
     (repeatable: ?status=online&status=in_session) keeps only those statuses;
     none: every board. ?q= searches: part of the name or the studio (any
     case), or of the board number. The session dialog asks for ?status=online, the free ones

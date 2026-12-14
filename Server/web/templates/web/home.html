@@ -6,8 +6,14 @@
 <link rel="stylesheet" href="{% static 'web/css/user-card.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/device-card.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
+{# Start new coaching opens the new session dialog. #}
+<link rel="stylesheet" href="{% static 'web/css/dialog.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/combobox.css' %}">
+<script src="{% static 'web/js/new-session-dialog.js' %}" defer></script>
 {# The in-session device cards' clock. #}
 <script src="{% static 'web/js/session-header.js' %}" defer></script>
+{# The device cards, from the boards JSON every 10 s. #}
+<script src="{% static 'web/js/home.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -20,15 +26,15 @@
             <h2 class="title-section home-section-title" id="home-devices-title">{% heroicon_outline "wifi" size=24 aria_hidden="true" %}Devices</h2>
             <span class="text-meta">Boards are added and set up in the Pivot mobile app</span>
         </div>
-        <div class="home-devices">
-            {% for device in devices %}
-            {% include "web/components/device_card.html" with device=device %}
-            {% endfor %}
+        {# Outside the row, so it isn't counted when the cards are hidden by position. #}
+        <template id="device-card-template">{% include "web/components/device_card.html" %}</template>
+        {# A card per board goes before Start new coaching, every 10 s. #}
+        <div class="home-devices" data-home-devices data-boards-url="{% url 'web:boards' %}">
             <div class="card home-coaching">
                 <strong class="text-name">Start new coaching</strong>
                 <span class="text-meta">Pick a speaker, a ready board and where to show feedback</span>
-                {# Does nothing yet. #}
-                {% include "web/components/button.html" with text="Start" icon="play" %}
+                {# Opens the new session dialog. #}
+                {% include "web/components/button.html" with text="Start" icon="play" id="new-session-open" %}
             </div>
         </div>
     </section>
@@ -46,9 +52,10 @@
         </div>
         <div class="home-users">
             {% for speaker in speakers %}
-            {% include "web/components/user_card.html" with name=speaker.name initials=speaker.initials last_session=speaker.last_session speech=speaker.speech stability=speaker.stability trend=speaker.trend tone=speaker.tone %}
+            {% include "web/components/user_card.html" with name=speaker.name initials=speaker.initials last_session=speaker.last_session speech=speaker.speech stability=speaker.stability trend=speaker.trend tone=speaker.tone url=speaker.url %}
             {% endfor %}
         </div>
     </section>
 </div>
+{% include "web/components/new_session_dialog.html" %}
 {% endblock %}

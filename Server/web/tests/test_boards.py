@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import Board
+from core.models import Board, Session
 
 URL = reverse("web:boards")
 
@@ -37,6 +40,19 @@ class BoardListTests(TestCase):
         with self.subTest("?q=: by name or studio"):
             boards = self.client.get(URL, {"q": "studio b"}).json()["boards"]
             self.assertEqual([board["id"] for board in boards], [102])
+
+    def test_a_board_in_session_has_its_live_session(self):
+        board = Board.objects.get(id=102)
+        board.status = Board.Status.IN_SESSION
+        board.save()
+        session = Session.objects.create(trainer=self.trainer, speaker=self.speaker.speaker_profile,
+                                         status=Session.Status.LIVE, board=board,
+                                         started_at=timezone.now() - timedelta(minutes=5))
+        boards = {board["id"]: board for board in self.client.get(URL).json()["boards"]}
+        self.assertIsNone(boards[101]["live_session"])
+        self.assertEqual(boards[102]["live_session"], {
+            "trainer": "Anne Trainer",
+            "started_at": session.started_at.isoformat().replace("+00:00", "Z")})
 
     def test_rejects(self):
         with self.subTest("an unknown status: 400"):

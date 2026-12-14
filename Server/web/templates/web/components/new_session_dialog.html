@@ -1,28 +1,21 @@
 {% comment %}
-New session dialog (new-session-dialog.js): pick one of your users, whether
-the live feedback also goes to their phone, and start now or later. Now
-needs a board: the Board dropdown, filled with the free online boards from
-web:boards?status=online, shows only then ("No free online boards" when
-there are none, and Start stays off).
+New session dialog: pick one of your users, whether the live feedback also
+goes to their phone, and start now or later. Now needs a board: the Board
+dropdown, filled with the free online boards, shows only then ("No free
+online boards" when there are none, and Start stays off).
 Opens with a button id="new-session-open" on the page:
 
   {% include "web/components/button.html" with text="New session" icon="plus" id="new-session-open" %}
   {% include "web/components/new_session_dialog.html" %}
 
 It is also the edit dialog: a button with data-edit-session (the session's
-web:session URL) and data-first-name, -last-name, -email, -display and
--scheduled-at opens it as "Edit session", with that user fixed, and Save
-sends a PATCH there (see session_row.html). With data-live-url too (the
-session's web:session_live), Now there starts it after the PATCH; with
-data-start as well (every Start button of a session that hasn't started:
-session_row.html, session_card.html, session_header.html) it opens as
-"Start session" with Now chosen.
+URL) and data-first-name, -last-name, -email, -display and -scheduled-at
+opens it as "Edit session", with that user fixed, and Save sends a PATCH
+there. With data-live-url too (the session's live URL), Now there starts it
+after the PATCH; with data-start as well it opens as "Start session" with
+Now chosen.
 
-The page loads in its head: web/css/dialog.css, combobox.css and
-web/js/new-session-dialog.js (checkbox.css and input.css come with base.html).
-Used on the Sessions page (web/sessions.html) and a session's page (web/session.html).
-The search asks web:invite_suggestions with own=1; Start / Save post the form to web:sessions;
-Start then posts the board to the session's web:session_live.
+The page loads dialog.css, combobox.css and new-session-dialog.js in its head.
 {% endcomment %}
 <dialog class="dialog" id="new-session-dialog" aria-labelledby="new-session-title"
     data-speakers-url="{% url 'web:invite_suggestions' %}" data-boards-url="{% url 'web:boards' %}">

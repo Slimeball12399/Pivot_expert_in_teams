@@ -14,7 +14,7 @@ from collections.abc import Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import CharField, Q
+from django.db.models import CharField, Prefetch, Q
 from django.db.models.functions import Cast
 
 from accounts.models import User
@@ -79,7 +79,10 @@ def list_boards(user: User, statuses: Iterable[str] = (), query: str = "") -> li
     board number (as typed; blank: no search). The one filter for every
     board list: the API's GET /api/boards/?status=&q= and the web's GET
     /boards/?status=&q= (the start dialog asks for the online ones). Not
-    paged: a handful of boards per studio. An unknown status: INVALID_STATUS."""
+    paged: a handful of boards per studio. Each comes with its live session,
+    if it is in one, in board.live_sessions (a list of at most one, with its
+    trainer), so a list needs no query per board. An unknown status:
+    INVALID_STATUS."""
     if user.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage boards.", code=NOT_ADMIN)
     statuses = set(statuses)
@@ -88,7 +91,9 @@ def list_boards(user: User, statuses: Iterable[str] = (), query: str = "") -> li
         raise ValidationError(
             f"Unknown board status {', '.join(sorted(unknown))}; use {', '.join(Board.Status.values)}.",
             code=INVALID_STATUS)
-    boards = Board.objects.order_by("id")
+    boards = Board.objects.order_by("id").prefetch_related(Prefetch(
+        "sessions", to_attr="live_sessions",
+        queryset=Session.objects.filter(status=Session.Status.LIVE).select_related("trainer__user")))
     if statuses:
         boards = boards.filter(status__in=statuses)
     query = query.strip()
