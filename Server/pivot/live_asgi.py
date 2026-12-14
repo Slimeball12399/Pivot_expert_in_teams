@@ -24,7 +24,6 @@ from django.core.exceptions import ImproperlyConfigured  # noqa: E402
 
 from live import runtime  # noqa: E402
 
-
 async def application(scope, receive, send):
     """Django for the requests; startup and shutdown here."""
     if scope["type"] != "lifespan":

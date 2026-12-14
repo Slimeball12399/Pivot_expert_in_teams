@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import uuid
@@ -103,6 +104,15 @@ class InternalApiTests(SimpleTestCase):
                 response = await self.post("/answer/", answer)
                 self.assertEqual((response.status_code, response.json()["code"]), (409, NOT_WAITING_FOR_ANSWER))
         finally:
+            # An answered connection connects first (up to 5 s): closing it
+            # while aiortc is still connecting makes aiortc's own connect task
+            # fail ("RTCIceTransport is closed", "Task exception was never
+            # retrieved").
+            current = self.connections.connections.get((self.session_id, Connection.Kind.TRAINER_AUDIO))
+            for _ in range(50):
+                if current is None or current.state != Connection.State.CONNECTING:
+                    break
+                await asyncio.sleep(0.1)
             await self.connections.close_session(self.session_id)
             await browser.close()
 
