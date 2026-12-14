@@ -17,7 +17,8 @@ PartialStabilityResult) is scored on the measures it has, with a measure's
 the whole talk. Measures with bands per sex (men, women) need the speaker's
 sex; without it they are left out, and only the measures the same for
 everyone (both) count. Every stability measure is the same for everyone.
-How the stability measures are calculated and why: core/Stability measures.md.
+How the stability measures are calculated and why: the stability measures
+document.
 
 signed_score gives the same as -10 to +10 for the live voice graph's lines
 (PartialVoiceResult.pace_score, pitch_variation_score): 0 inside good, -5 or

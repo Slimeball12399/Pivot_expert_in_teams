@@ -1,4 +1,4 @@
-"""Sessions, under sessions/ (api/urls/__init__.py)."""
+"""Sessions, under sessions/."""
 
 from django.urls import path
 

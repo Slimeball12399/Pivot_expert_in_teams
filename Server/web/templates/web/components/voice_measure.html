@@ -2,8 +2,7 @@
 Voice measure: one live voice score as a small card. The name with a line
 swatch (the same line as on the voice graph), the score from -10 to +10 with
 the raw value next to it, a bar with the optimal band (-5 to +5) and a dot at
-the score, and a status at the bottom. Styled by web/css/voice-measure.css;
-the page loads it once (see talk.html). No JS: CSS places the dot from --score.
+the score, and a status at the bottom. The page loads its styles once. No JS: CSS places the dot from --score.
 
   {% include "web/components/voice_measure.html" with id="pace" name="Pace" line="solid" score=1.6 raw="4.8 syl/s" status="On pace" level="good" %}
 

@@ -1,8 +1,8 @@
-/* A speaker's page (web/user.html): profile, data row, progress and detailed
-   data, one under the other. The cards are the shared .card (components.css), as on the home page;
+/* A speaker's page: profile, data row, progress and detailed
+   data, one under the other. The cards are the shared .card, as on the home page;
    this file only lays them out. Full width inside main's padding, like the
    home page. The min-heights only make the empty cards visible until they
-   have content. */
+   have content (the profile card has its content already). */
 
 .user-page {
     display: flex;
@@ -10,9 +10,71 @@
     gap: 1.5rem;
 }
 
-/* 1. Profile: one card. */
-.user-profile {
-    min-height: 120px;
+/* 1. Profile: the avatar with the name (the page's h1) and email on the
+   left; on the right the details toggle (an icon button) and Start training,
+   which go under them when they don't fit. The details open under the row. */
+.user-profile-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.user-profile-person {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.user-profile-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.user-profile-name h1 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.user-profile-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* The chevron points up while the details are open. */
+.user-profile-toggle svg {
+    transition: transform 0.2s;
+}
+
+.user-profile-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+/* The details: label over value, as many columns as fit (each at least
+   180px). */
+.user-profile-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem 1.5rem;
+    margin: 1rem 0 0;
+}
+
+/* display: grid above would show it while it has the hidden attribute. */
+.user-profile-details[hidden] {
+    display: none;
+}
+
+.user-profile-details dd {
+    margin: 0.125rem 0 0;
+}
+
+/* The goals take a whole line. */
+.user-profile-goals {
+    grid-column: 1 / -1;
 }
 
 /* 2. Data row: four equal cards that always fit the width; 2 by 2 below

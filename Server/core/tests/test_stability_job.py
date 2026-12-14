@@ -17,7 +17,7 @@ from core.tasks import analyse_talk_stability as stability_task
 # The stability of a finished talk: AnalysisService.analyse_talk_stability
 # (its samples read, measured, scored, saved) and the worker's task around it.
 # The time-series database is mocked (get_samples): its samples are made up
-# here; the measures themselves are tested in test_stability_analysis.py.
+# here; the measures themselves are tested on their own.
 
 GET_SAMPLES = "core.services.AnalysisService.get_samples"
 

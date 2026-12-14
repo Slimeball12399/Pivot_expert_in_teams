@@ -82,9 +82,9 @@ class FullVoiceResult(VoiceMeasures):
 
 
 class StabilityMeasures(UUIDModel):
-    """The board measures that are scored, live and on the full talk (see
-    core/Stability measures.md for how each one is calculated and why). Null
-    when a value could not be produced."""
+    """The board measures that are scored, live and on the full talk (the
+    stability measures document says how each one is calculated and why).
+    Null when a value could not be produced."""
 
     # % of the time (0 to 100) the board was near level: tilt below a third of
     # the board's maximum tilt. From the IMU.

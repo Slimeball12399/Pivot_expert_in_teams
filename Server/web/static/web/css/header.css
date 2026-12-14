@@ -154,7 +154,7 @@
 }
 
 /* Below 680px: no role text, and the nav becomes a menu under the bar,
-   opened with the menu button (nav-menu.js sets data-nav-open on the header). */
+   opened with the menu button (it sets data-nav-open on the header). */
 @media (max-width: 679px) {
     /* Name, theme button and menu button close together. The buttons' own
        padding around their icons already gives some space. */
@@ -256,7 +256,7 @@
     height: 20px;
 }
 
-/* Session header (web/components/session_header.html): the app bar of the
+/* Session header: the app bar of the
    session page in place of the site header. Back arrow, the name with the
    board, talks and time under it, the status, and the actions on the right.
    Wraps on narrow screens: the actions go to a row of their own. */
@@ -337,7 +337,7 @@
     --status-text: var(--success-text);
 }
 
-/* The microphone level on the live screen (live.js): three bars that jump with
+/* The microphone level on the live screen: three bars that jump with
    the mic's volume (--level, 0 to 1, set many times a second). "off": grey and
    flat, while the audio isn't reaching the server. */
 .mic-level {
@@ -368,7 +368,7 @@
 }
 
 /* The board answering, next to the mic level and as small: two tiny tracks,
-   left-right and back-front, with a dot where the weight is (live.js). */
+   left-right and back-front, with a dot where the weight is. */
 .board-level {
     flex: none;
     display: inline-flex;
@@ -417,12 +417,12 @@
     display: none;
 }
 
-/* The live screen shows one of its two headers (live.js). */
+/* The live screen shows one of its two headers. */
 .session-header[hidden] {
     display: none;
 }
 
-/* Talk header (talk_header.html): the talk's state and its clock. */
+/* Talk header: the talk's state and its clock. */
 .session-header-status-recording {
     --status-dot: var(--red);
     --status-text: var(--error-text);

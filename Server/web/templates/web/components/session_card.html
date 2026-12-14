@@ -1,15 +1,15 @@
 {% comment %}
-Session card, above the sessions table (web/sessions.html), as in the design:
+Session card, above the sessions table, as in the design:
 
 - live: the session going on, with a red edge: "Live now", the user, when
   it started and where the feedback shows, how long it has run (counting,
-  web/js/session-header.js) and Reconnect, which opens its live screen
+  like the session header) and Reconnect, which opens its live screen
   (GET web:session_live).
 - upcoming: one of the next sessions, with a blue edge: its time (and how
   soon, or its day), the user and Start, which opens the session dialog as
   Start session (the board is chosen there), like the play button in the table.
 
-Styles in web/css/sessions.css. Times are UTC, like the table's.
+Times are UTC, like the table's.
 
   {% include "web/components/session_card.html" with session=live kind="live" %}
   {% include "web/components/session_card.html" with session=next kind="upcoming" %}
@@ -58,7 +58,7 @@ Styles in web/css/sessions.css. Times are UTC, like the table's.
     <span class="session-card-text">
         <strong class="session-card-person">{{ user.get_full_name }}</strong>
     </span>
-    {# Opens the session dialog as Start session (new-session-dialog.js): Now chosen, the board required. #}
+    {# Opens the session dialog as Start session: Now chosen, the board required. #}
     <button type="button" class="button button-primary"
         data-edit-session="{% url 'web:session' session.id %}" data-start
         data-first-name="{{ user.first_name }}" data-last-name="{{ user.last_name }}"

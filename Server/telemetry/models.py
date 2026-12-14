@@ -1,5 +1,5 @@
 """The boards' stability samples. In the time-series database (TimescaleDB),
-not the main one: the router (pivot/db_routers.py) sends every query on these
+not the main one: the router sends every query on these
 models there.
 
 No foreign keys to Board or Session: Django can't link tables in two
@@ -15,7 +15,7 @@ class StabilitySample(models.Model):
     """One sample from a board, 100 a second while it streams for a session,
     from its BATCH frames (the complete record; the UDP LIVE packets are only
     shown, not stored). Only collected during sessions. Measured values in
-    mm and degrees, as the board sends them (live/board_comms/protocol.py).
+    mm and degrees, as the board sends them.
 
     A hypertable partitioned on `time` (set up in the migration), so it can
     hold millions of rows and still be read fast by time range."""

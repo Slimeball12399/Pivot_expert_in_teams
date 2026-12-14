@@ -1,6 +1,5 @@
-/* Home page (web/home.html): the greeting, the Devices row and the Users
-   grid. The cards, search box and text are shared (components.css,
-   typography.css, device-card.css, user-card.css); this file only lays them out. */
+/* Home page: the greeting, the Devices row and the Users grid. The cards,
+   search box and text are shared; this file only lays them out. */
 
 .home {
     display: flex;

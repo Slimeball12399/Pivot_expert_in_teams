@@ -1,4 +1,4 @@
-/* Voice measure (web/components/voice_measure.html): one live voice score as
+/* Voice measure: one live voice score as
    a small card. Several sit in a row and share the width equally. */
 .voice-measure {
     --line-color: var(--speech);

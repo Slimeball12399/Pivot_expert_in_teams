@@ -1,24 +1,24 @@
 {% comment %}
 The session's content: the voice and stability cards of one talk, the talk
-slider and the "Talks in this session" card, on the session page
-(session.html), which puts the header around it.
+slider and the "Talks in this session" card, on the session page, which
+puts the header around it.
 
 Only the frame is rendered here. What changes (the graphs, the scores, the
-talk rows) web/js/session.js draws from the session's JSON: the same as
+talk rows) its script draws from the session's JSON: the same as
 GET web:session with Accept: application/json, in the page as
 <script id="session-data"> (json_script). A row is a copy of
 <template id="talk-row-template">, filled in with textContent. The eye in a
-row shows that talk in the graphs (web:talk, JSON); session.js comes with
+row shows that talk in the graphs (web:talk, JSON); the script comes with
 this file (deferred, so it runs after the chart scripts).
 
   {% include "web/content/session_content.html" %}
 
-Needs from the view: session (the Session) and, on the session page
-(web.views.sessions.session, GET), data (its JSON). Without data (the live
-screen) nothing is drawn until a script calls content.session.refresh(). The page loads ECharts, timeline-chart.css,
-score-ring.css, score-card.css, user-table.css and session.css, and
-timeline-chart.js and score-ring.js. Its ids (voice-chart, talk-slider, ...)
-are plain: one per page. session.js only looks inside [data-session-content].
+Needs from the view: session (the Session) and, on the session page, data
+(its JSON). Without data (the live screen) nothing is drawn until a script
+calls content.session.refresh(). The page loads ECharts and the styles and
+scripts of the timeline chart and the score ring, the score card, the users
+table and the session page. Its ids (voice-chart, talk-slider, ...) are
+plain: one per page. The script only looks inside [data-session-content].
 {% endcomment %}
 {% load static %}
 {% if data %}{{ data|json_script:"session-data" }}{% endif %}
@@ -28,7 +28,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
             <div class="graph">
                 <h3>Voice dynamics</h3>
                 <div class="graph-plot">
-                    {% include "web/components/timeline_chart.html" with id="voice-chart" measure="speech" %}
+                    {% include "web/graphs/timeline_chart.html" with id="voice-chart" measure="speech" %}
                 </div>
                 <div class="score-scale">
                     <span class="score-scale-level score-scale-range">Your usual range</span>
@@ -38,8 +38,8 @@ are plain: one per page. session.js only looks inside [data-session-content].
                 </div>
             </div>
             <div class="score">
-                {% include "web/components/score_ring.html" with id="voice-score" measure="speech" label="Speech" %}
-                {# The talk's four measures (GraphsService.VOICE_TILES), filled in by session.js: the measured value with its unit, green inside the good band of the ranges file, yellow inside medium, red outside. #}
+                {% include "web/graphs/score_ring.html" with id="voice-score" measure="speech" label="Speech" %}
+                {# The talk's four measures, filled in by the script: the measured value with its unit, green inside the good band of the ranges file, yellow inside medium, red outside. #}
                 <div class="data-grid">
                     <div class="data" data-voice-tile="pitch_range">
                         <h4 class="text-label-small">Pitch Range</h4>
@@ -64,7 +64,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
             <div class="graph">
                 <h3>Stability over the talk</h3>
                 <div class="graph-plot">
-                    {% include "web/components/timeline_chart.html" with id="stability-chart" measure="stability" %}
+                    {% include "web/graphs/timeline_chart.html" with id="stability-chart" measure="stability" %}
                 </div>
                 <div class="score-scale">
                     <span class="score-scale-level score-scale-range">Your usual range</span>
@@ -74,7 +74,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
                 </div>
             </div>
             <div class="score">
-                {% include "web/components/score_ring.html" with id="stability-score" measure="stability" label="Stability" %}
+                {% include "web/graphs/score_ring.html" with id="stability-score" measure="stability" label="Stability" %}
                 <div class="data-grid">
                     <div class="data good">
                         <h4 class="text-label-small">Sway Area</h4>
@@ -111,7 +111,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
         <input class="talk-slider" id="talk-slider" type="range" min="0" max="60" step="0.5" value="0" aria-label="Position in the talk">
     </div>
 
-    {# The session's talks, drawn by session.js from the JSON. The eye shows that talk in the graphs above (web:talk); the one shown is aria-current. #}
+    {# The session's talks, drawn by the script from the JSON. The eye shows that talk in the graphs above (web:talk); the one shown is aria-current. #}
     <section class="panel session-talks" aria-labelledby="session-talks-title">
         <div class="session-talks-head">
             <h2 class="title-section session-talks-title" id="session-talks-title">Talks in this session</h2>
@@ -137,7 +137,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
         </div>
     </section>
 
-    {# One talk row, copied and filled in by session.js for each talk (data-field: what goes where). #}
+    {# One talk row, copied and filled in by the script for each talk (data-field: what goes where). #}
     <template id="talk-row-template">
         <div class="talk-table-row" role="row" data-talk-row>
             <div class="talk-table-name" role="cell" data-field="name"></div>
@@ -159,7 +159,7 @@ are plain: one per page. session.js only looks inside [data-session-content].
                 </span>
             </div>
             <div class="talk-table-actions" role="cell">
-                {# Discards the talk after the confirm dialog (session.js sets it up; only on completed or failed talks). #}
+                {# Discards the talk after the confirm dialog (the script sets it up; only on completed or failed talks). #}
                 <button type="button" class="icon-button" data-field="delete">
                     {% heroicon_outline "trash" size=20 aria_hidden="true" %}
                 </button>

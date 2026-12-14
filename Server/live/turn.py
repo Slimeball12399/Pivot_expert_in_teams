@@ -1,5 +1,5 @@
 """Short-lived TURN credentials for coturn (its use-auth-secret mode, see the
-coturn service in docker-compose.yml). No accounts on the TURN server: whoever
+coturn service in Docker Compose). No accounts on the TURN server: whoever
 knows TURN_SECRET signs a username that carries its own expiry, and coturn
 checks the signature with the same secret. The live process gets them for its
 own peers, the browser (later) from Django with its offer.

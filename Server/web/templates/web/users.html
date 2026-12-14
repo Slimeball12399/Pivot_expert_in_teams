@@ -72,7 +72,7 @@
     </div>
 </section>
 
-{# Invite dialog (invite-dialog.js). Suggestions from web:invite_suggestions; Send invite posts to web:invite_create. #}
+{# Invite dialog. Suggestions from web:invite_suggestions; Send invite posts to web:invite_create. #}
 <dialog class="dialog" id="invite-dialog" aria-labelledby="invite-dialog-title"
     data-suggestions-url="{% url 'web:invite_suggestions' %}">
     <form class="dialog-panel" method="post" action="{% url 'web:invite_create' %}" novalidate>
@@ -94,7 +94,7 @@
                 </ul>
             </div>
             <p class="input-message" id="invite-email-hint">Speakers already in Pivot show up as you type.</p>
-            {# Filled by invite-dialog.js when the server says no. #}
+            {# Filled by the invite dialog's script when the server says no. #}
             <p class="input-message input-message-error" id="invite-email-error" hidden></p>
             {# "Already trains with ..." from the server; the next Send confirms it. #}
             <div class="input-callout input-callout-warning" id="invite-email-warning" role="alert" hidden>

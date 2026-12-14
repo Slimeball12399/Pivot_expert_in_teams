@@ -1,9 +1,8 @@
 {% comment %}
 User card, as on the design's home page: the speaker's initials and name,
 their last session, the speech score as a ring, the stability score and a
-trend as a badge. Styles in web/css/user-card.css; the box, avatar and text
-are the shared classes (components.css, typography.css); the page also loads
-badge.css.
+trend as a badge. The box, avatar and text are the shared classes; the page
+also loads the badge styles.
 
   {% include "web/components/user_card.html" with name="Maja Holm" initials="MH" last_session="25 Sep" speech=72 stability=64 trend="Improving" tone="success" %}
 

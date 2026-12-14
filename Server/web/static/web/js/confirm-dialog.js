@@ -1,4 +1,4 @@
-// Confirm dialog (web/components/confirm_dialog.html), one per page.
+// Confirm dialog, one per page.
 //
 // Any button with data-confirm-url opens it, also one drawn after the page
 // loaded (the talk rows: one listener on the document), with its data-confirm-title,
@@ -12,7 +12,7 @@
 // A page can give a button a body for the request: button.confirmBody, a
 // function called on confirm that returns the body (e.g. FormData) or null,
 // or a promise of one; the dialog waits for it, then sends. The live screen's
-// Finish session uses it to send the talk's recording (live.js).
+// Finish session uses it to send the talk's recording.
 // Optimistic: a button with button.confirmStart() has it called on confirm and
 // the dialog closes at once, so the page can show the result straight away
 // while the request goes on; success still reloads, and a failure goes to

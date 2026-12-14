@@ -1,5 +1,5 @@
 """The graphs of a talk, as the config the timeline charts and score rings
-take (web/components/timeline_chart.html, score_ring.html), so every page
+take, so every page
 and endpoint that shows them builds them the same way.
 
 The caller has already checked the user may see the talk (get_talk).
@@ -13,7 +13,7 @@ from core.services.ScoresService import measure_level, score_measure
 # speaker has their own range from earlier talks.
 USUAL_RANGE = {"low": 50, "high": 100}
 
-# The four tiles next to the Speech ring (session_content.html), from the
+# The four tiles next to the Speech ring, from the
 # talk's full voice result: (key, label, measure in the ranges file, unit).
 # pause_seconds_per_minute isn't a field: mean pause duration times pauses
 # per minute, the seconds of each minute spent pausing.

@@ -1,6 +1,5 @@
-/* Talk page (talk.html): the live console. Page layout and the "Stability now"
-   card. The card surface itself is in score-card.css, the polar chart in
-   polar-chart.css. */
+/* Talk page: the live console. Page layout and the "Stability now"
+   card. The card surface itself and the polar chart are shared. */
 
 /* Page layout, like the session page: the two cards sit next to each other
    whenever both fit at their base width, otherwise the voice card wraps under
@@ -149,7 +148,7 @@
     overflow: hidden;   /* while the window shrinks, the chart can't poke out before it redraws */
 }
 
-/* The voice measure cards (voice-measure.css) side by side. */
+/* The voice measure cards side by side. */
 .voice-measures {
     display: flex;
     gap: 0.75rem;
@@ -180,7 +179,7 @@
 }
 
 /* The tiles under the chart: 3 in a row, the same size as the session page
-   tiles (score-card.css), in a light tint of the stability colour. */
+   tiles, in a light tint of the stability colour. */
 .stability-now .data-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }

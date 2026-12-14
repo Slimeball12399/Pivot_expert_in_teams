@@ -4,7 +4,7 @@
    Units in the whole app: fonts, line heights, gaps, padding and margins in
    rem; widths, heights, positions and radii in px; borders and shadows in px.
    Jost (the Futura stand-in) for titles, names and numbers; Outfit (the
-   Garet stand-in) for everything else. Loaded in base.html after base.css. */
+   Garet stand-in) for everything else. */
 
 /* Body text: 14px unless a style below says otherwise. */
 body {

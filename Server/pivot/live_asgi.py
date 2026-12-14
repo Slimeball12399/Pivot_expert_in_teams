@@ -1,11 +1,11 @@
 """ASGI entry point of the live process: the live app's internal API with
-pivot/settings_live.py, plus what Django doesn't do for an ASGI app: checking
+the live settings, plus what Django doesn't do for an ASGI app: checking
 the live settings at startup and closing the connections and recordings at
 shutdown (uvicorn's "lifespan" messages).
 
 Run with exactly one worker (the connections live in this process's memory):
 python manage.py run_live does that, and so does the "live" service in
-docker-compose.yml:
+Docker Compose:
 
   python -m uvicorn pivot.live_asgi:application --host 0.0.0.0 --port 8100 --workers 1
 """

@@ -42,7 +42,7 @@
         </div>
     </div>
 
-    {# The session cards (session_card.html): the live session to reconnect to, else the next two upcoming ones side by side (only the first where both don't fit). Empty without either. #}
+    {# The session cards: the live session to reconnect to, else the next two upcoming ones side by side (only the first where both don't fit). Empty without either. #}
     <div class="sessions-top">{% if live %}
         {% include "web/components/session_card.html" with session=live kind="live" %}
     {% elif upcoming %}

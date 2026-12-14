@@ -1,6 +1,5 @@
 /* Shared elements: cards, panels and avatars. A component adds its own class
-   for its layout and only overrides what it really needs (e.g. padding).
-   Loaded in base.html after typography.css. */
+   for its layout and only overrides what it really needs (e.g. padding). */
 
 /* Card: a small white box (user card, device card, session cards, voice measures). */
 .card {

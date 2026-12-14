@@ -1,5 +1,5 @@
-"""Talks inside a live session, as in the talk state machine in
-core/LogicGraphs.md: start, pause, resume, finish and discard.
+"""Talks inside a live session, as in the talk state machine of the logic
+graphs document: start, pause, resume, finish and discard.
 
 Only the session's trainer controls talks. Whether the devices are connected
 (needed before starting or resuming) is checked by the caller, which knows the
@@ -100,7 +100,7 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
     """Finishes a recording or paused talk (-> PROCESSING) and sets its
     duration: the time recorded, without the pauses. Its recordings stay on
     disk, in the folder the web, live and worker processes share
-    (FILES_DIR/recordings), for the job (core/tasks.py): it chooses one,
+    (FILES_DIR/recordings), for the job: it chooses one,
     stores it in the file storage and analyses it, with retries. So End talk
     never waits on the file storage, and a storage that is down doesn't
     stop it. Two recordings can come with it:
@@ -166,7 +166,7 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
         talk.status = Talk.Status.FAILED
         talk.save(update_fields=["status"])
         return talk
-    # The job: store a recording, then analyse it (core/tasks.py). The PCM
+    # The job: store a recording, then analyse it. The PCM
     # only if the live process confirmed it closed it.
     transaction.on_commit(partial(analyse_talk.enqueue, str(talk.id), pcm is not None))
     return talk

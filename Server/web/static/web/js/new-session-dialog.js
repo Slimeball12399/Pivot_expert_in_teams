@@ -1,4 +1,4 @@
-// New session dialog (web/components/new_session_dialog.html).
+// New session dialog.
 //
 // Opens with a button id="new-session-open"; closes with Escape, Cancel, the
 // cross or a click on the backdrop. Closing resets it.
@@ -32,6 +32,9 @@
 // data-live-url, Start then starts it on the board. With data-start (the
 // Start buttons of a session that hasn't started) it opens as "Start session"
 // with Now chosen. Closing puts it back to a new session.
+// Fixed user: with data-speaker-id (and -first-name, -last-name, -email) on
+// the dialog itself, as on a speaker's page, the open button picks that user
+// (no Change) each time it opens.
 document.addEventListener("DOMContentLoaded", function () {
     var dialog = document.getElementById("new-session-dialog");
     if (!dialog) {
@@ -605,9 +608,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (opener) {
         opener.addEventListener("click", function () {
+            var data = dialog.dataset;
+            if (data.speakerId) {
+                pick({id: data.speakerId, first_name: data.firstName, last_name: data.lastName, email: data.email});
+                change.hidden = true;
+            }
             dialog.showModal();
             updateStart();
-            input.focus();
+            (data.speakerId ? phone : input).focus();
         });
     }
 

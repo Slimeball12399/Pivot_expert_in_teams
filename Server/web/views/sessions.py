@@ -1,8 +1,8 @@
 """Session pages: the Sessions page with creating a session from the new
 session dialog, one session's page (and editing and deleting it), its
-live screen (live.html) and the live screen's WebRTC connection
-(session_connect, through live/client.py; live.js). The new session dialog's user
-search is web:invite_suggestions with own=1 (web/views/users.py)."""
+live screen and the live screen's WebRTC connection
+(session_connect, through the live client). The new session dialog's user
+search is web:invite_suggestions with own=1."""
 
 import json
 import logging
@@ -45,7 +45,7 @@ from ..forms import SessionBaseForm, SessionCreateForm
 
 logger = logging.getLogger(__name__)
 
-# The live voice graph on the live screen's talk view (talk_content.html): pace
+# The live voice graph on the live screen's talk view: pace
 # (the solid line) and pitch variation (the dashed one, second_points) as
 # scores from -10 to +10, with the optimal band from -5 to +5. Live: it shows
 # the minute the newest score is in and moves on as the data gets there.
@@ -91,7 +91,7 @@ def session_list(request):
     two upcoming ones (Start).
 
     POST: create a session, from the new session dialog
-    (new-session-dialog.js posts the form). 201 {"id": ..., "url": ... (web:session,
+    (its script posts the form). 201 {"id": ..., "url": ... (web:session,
     where the dialog PATCHes it if starting it fails), "live_url": ...}:
     created; the message also waits as a toast for the next page (the live
     screen after Start, the reloaded Sessions page after Save). 400 {"errors": {field:
@@ -108,7 +108,7 @@ def session_list(request):
         query = request.GET.get("q", "").strip()
         trainer = request.user.admin_profile
         rows = list(get_sessions(trainer, status, query, period))
-        # The cards above the table (session_card.html): the live session, to
+        # The cards above the table: the live session, to
         # reconnect to; without one the next two upcoming ones, the soonest
         # first, those without a time after them.
         live = (Session.objects.filter(trainer=trainer, status=Session.Status.LIVE)
@@ -120,9 +120,6 @@ def session_list(request):
             .select_related("speaker__user")
             .order_by(F("scheduled_at").asc(nulls_last=True), "created_at")[:2])
         for row in rows:
-            # Whole minutes from start to end; None until it has ended.
-            row.minutes = (round((row.ended_at - row.started_at).total_seconds() / 60)
-                           if row.started_at and row.ended_at else None)
             # Until there are session scores: the score columns stay empty.
             row.speech = row.stability = None
         return render(request, "web/sessions.html", {
@@ -133,7 +130,7 @@ def session_list(request):
             "status": status,
             "period": period,
             "rows": rows,
-            # The filter menu (web/components/filter_menu.html), as on the Users page.
+            # The filter menu, as on the Users page.
             "filter_groups": [
                 {"name": "status", "label": "Status", "multiple": False,
                  "options": STATUS_OPTIONS, "selected": [status]},
@@ -178,7 +175,7 @@ def session_list(request):
 @role_required(User.Role.ADMIN)
 @vary_on_headers("Accept")
 def session(request, session_id):
-    """GET: the session as JSON, for the page's script (session.js) to draw:
+    """GET: the session as JSON, for the page's script to draw:
     {"session": {"id", "status", "started_at", "ended_at"}, "talks": [{"id",
     "number", "status", "started_at", "duration" (seconds), "speech",
     "stability", "url" (its graphs, web:talk; DELETE there discards it),
@@ -298,7 +295,7 @@ def session(request, session_id):
 @role_required(User.Role.ADMIN)
 def session_live(request, session_id):
     """GET: the live screen of a live session: its header and its WebRTC
-    connection, which live.js sets up by itself (web:session_connect). A
+    connection, which the page's script sets up by itself (web:session_connect). A
     session that isn't live: its session page.
 
     POST: start the session on the board in board_id (the session dialog's
@@ -346,7 +343,7 @@ def session_live(request, session_id):
 @role_required(User.Role.ADMIN)
 def session_connect(request, session_id):
     """The trainer's WebRTC connection to the live process, for the live
-    screen (live.js), through the live client (live/client.py). JSON, both
+    screen, through the live client. JSON, both
     ways; the session must be yours (else 404) and live (else 409).
 
     GET: a new connection and its offer (an older one of this session is

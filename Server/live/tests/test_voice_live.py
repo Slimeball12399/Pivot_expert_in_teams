@@ -16,8 +16,8 @@ from live.Services.VoiceLiveService import VoiceLiveService
 from .test_commands import CommandsServiceTestCase
 
 # VoiceLiveService: the live voice windows of a talk being recorded. The voice
-# analysis tool is mocked (it is tested in core/tests/test_voice_analysis.py);
-# the scores come from ScoresService with the bands in core/voice_ranges.json.
+# analysis tool is mocked (it is tested on its own);
+# the scores come from the scores service with the voice bands.
 
 
 def pcm(seconds):

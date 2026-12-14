@@ -1,19 +1,18 @@
 {% comment %}
 The talk screen's content, while a talk goes on: stability now (the polar
 chart) and the live voice graph with pace and pitch variation. Only on the
-live screen (live.html), next to session_content.html, so its ids start with
-live- (session_content has a voice-chart of its own). Its script comes with
-it: web/js/talk.js, demo data for the stability chart for now (deferred, so
-it runs after the chart scripts). The voice graph and cards and the
-stability card's numbers are live.js's: the live voice and stability windows
+live screen, next to the session content, so its ids start with live- (the
+session content has a voice-chart of its own). Its script comes with it:
+demo data for the stability chart for now (deferred, so it runs after the
+chart scripts). The voice graph and cards and the stability card's numbers
+come from the live screen's script: the live voice and stability windows
 from the live process.
 
   {% include "web/content/talk_content.html" %}
 
-Needs from the view: live_voice_config (the live voice graph,
-LIVE_VOICE_CHART in web/views/sessions.py). The page loads ECharts, timeline-chart.css,
-score-card.css, polar-chart.css, voice-measure.css and talk.css, and
-timeline-chart.js and polar-chart.js.
+Needs from the view: live_voice_config (the live voice graph). The page
+loads ECharts and the styles and scripts of the timeline chart and the polar
+chart, the score card, the voice measures and the talk page.
 {% endcomment %}
 {% load static %}
 <section class="talk-graphs">
@@ -27,13 +26,13 @@ timeline-chart.js and polar-chart.js.
                 <div class="stability-now-summary">
                     <span class="live-status good" id="live-stability-status">Waiting</span>
                     <span class="stability-now-meta" id="live-stability-meta">Session average &ndash; · best &ndash;</span>
-                    {# live.js: "Updated 3 s ago", from when the last window ended. #}
+                    {# The live screen's script: "Updated 3 s ago", from when the last window ended. #}
                     <span class="voice-updated" id="live-stability-updated">No stability data yet</span>
                 </div>
             </div>
             <div class="stability-now-plot">
                 {# The board's tilt in degrees: ±5 at the edge, the green circle at 1. #}
-                {% include "web/components/polar_chart.html" with id="live-balance-polar" max=5 target=1 trail=40 %}
+                {% include "web/graphs/polar_chart.html" with id="live-balance-polar" max=5 target=1 trail=40 %}
             </div>
             <div class="data-grid">
                 <div class="data">
@@ -53,7 +52,7 @@ timeline-chart.js and polar-chart.js.
         <section class="panel score-card live-talk" aria-labelledby="live-voice-title">
             <div class="voice-head">
                 <h2 class="text-label" id="live-voice-title">Voice</h2>
-                {# live.js: "Updated 3 s ago", from when the last window was recorded. #}
+                {# The live screen's script: "Updated 3 s ago", from when the last window was recorded. #}
                 <span class="live-voice-updated" id="live-voice-updated">No voice data yet</span>
             </div>
             <div class="scores">
@@ -62,7 +61,7 @@ timeline-chart.js and polar-chart.js.
                     {% include "web/components/voice_measure.html" with id="live-pitch" name="Pitch variation" line="dashed" score=0 raw="–" status="Waiting" level="good" %}
                 </div>
                 <div class="voice-plot">
-                    {% include "web/components/timeline_chart.html" with id="live-voice-chart" config=live_voice_config %}
+                    {% include "web/graphs/timeline_chart.html" with id="live-voice-chart" config=live_voice_config %}
                 </div>
                 {# The graph's legend: the same line swatches as the cards, and the band. #}
                 <div class="score-scale">
@@ -74,4 +73,4 @@ timeline-chart.js and polar-chart.js.
         </section>
     </div>
 </section>
-<script src="{% static 'web/js/talk.js' %}" defer></script>{# demo stability data, see talk.js #}
+<script src="{% static 'web/js/talk.js' %}" defer></script>{# demo stability data #}

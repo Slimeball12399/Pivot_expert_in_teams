@@ -1,6 +1,6 @@
-/* User card (web/components/user_card.html), as on the design's home page.
-   The box, avatar and text are the shared classes (components.css,
-   typography.css) and the trend is a badge (badge.css); this file only adds
+/* User card, as on the design's home page.
+   The box, avatar and text are the shared classes and the trend is a badge;
+   this file only adds
    the layout, the speech ring and the stability pill. */
 
 .user-card {

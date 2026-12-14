@@ -12,7 +12,7 @@ from django.core.validators import validate_email
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from accounts.models import User, UserInvite
@@ -24,6 +24,8 @@ from accounts.services.invites import (
     revoke_invite,
     suggest_invite_emails,
 )
+from accounts.services.users import get_speaker
+from core.services.SessionsService import get_speaker_sessions
 
 from ..decorators import role_required
 
@@ -79,13 +81,23 @@ def user_list(request):
 
 @role_required(User.Role.ADMIN)
 def user_detail(request, user_id):
-    """One speaker's page, empty for now. Only the trainer's own speakers,
-    the same rows as the Users page (get_users); anyone else is a 404."""
-    speaker = get_users(request.user.admin_profile,
-                        "speakers").filter(id=user_id).first()
-    if speaker is None:
+    """One speaker's page: the profile card (get_speaker) and at the bottom
+    their sessions (get_speaker_sessions), with Show all, the Sessions page
+    searched by their email. Anyone who isn't the trainer's speaker is a 404."""
+    trainer = request.user.admin_profile
+    try:
+        speaker = get_speaker(trainer, user_id)
+    except ValidationError:
         raise Http404
-    return render(request, "web/user.html", {"speaker": speaker})
+    sessions = get_speaker_sessions(trainer, speaker.id)
+    for row in sessions:
+        # Until there are session scores: the score columns stay empty.
+        row.speech = row.stability = None
+    return render(request, "web/user.html", {
+        "speaker": speaker,
+        "sessions": sessions,
+        "show_all_url": f"{reverse('web:sessions')}?{urlencode({'q': speaker.email})}",
+    })
 
 
 @role_required(User.Role.ADMIN)
@@ -118,7 +130,7 @@ def invite_suggestions(request):
 @require_POST
 @role_required(User.Role.ADMIN)
 def invite_create(request):
-    """Send invite, from the invite dialog (invite-dialog.js posts the form).
+    """Send invite, from the invite dialog (its script posts the form).
 
     201 {"message": ...}: sent; the message also waits as a toast for the
     reload that shows the new row. 400 {"errors": {"email": [...]}}: shown

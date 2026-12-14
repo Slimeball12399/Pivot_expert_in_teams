@@ -1,6 +1,6 @@
-"""Runs the voice analysis tool (VoiceMock/FeatureExtractor.py for now, the
-real extractor later) and turns its output into the voice result models in
-core/models/results.py (PartialVoiceResult, FullVoiceResult).
+"""Runs the voice analysis tool (the mock for now, the real extractor later)
+and turns its output into the voice result models (PartialVoiceResult,
+FullVoiceResult).
 
 How the tool is run: as a normal program, the same as by hand,
 
@@ -24,8 +24,7 @@ server down, and its error output ends up in the raised error. Every
 failure raises VoiceAnalysisError; nothing fails silently.
 
 The live windows don't start the tool for every window:
-each live session keeps it loaded in a process of its own (VoiceRunner,
-running voice_runner.py), so the tool's Python and its imports start once
+each live session keeps it loaded in a process of its own (VoiceRunner), so the tool's Python and its imports start once
 per session instead of every 5 seconds. Its output is the same <file.wav>.txt.
 """
 import json
@@ -101,7 +100,7 @@ def combine_chunks(chunks: list[PartialVoiceResult]) -> PartialVoiceResult | Non
 
 
 class VoiceRunner:
-    """The tool kept loaded in a process of its own (voice_runner.py) for
+    """The tool kept loaded in a process of its own for
     one live session's chunks. The process starts early (start, with the
     session's first frame) or else with the first chunk (run), and ends when
     the session finishes (close). One that crashed or was stopped for taking

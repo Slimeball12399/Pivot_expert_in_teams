@@ -12,7 +12,7 @@ from core.services.StabilityAnalysis import (
     StabilityAnalysisError,
 )
 
-# StabilityAnalysis: each measure of core/Stability measures.md on made-up
+# StabilityAnalysis: each measure of the stability measures document on made-up
 # samples (100 a second) whose answer is known. Nothing is saved: the results
 # are unsaved models, the talk None.
 

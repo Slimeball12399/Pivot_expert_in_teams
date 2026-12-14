@@ -61,7 +61,7 @@ class NewPasswordForm(forms.Form):
 class SessionBaseForm(forms.Form):
     """The session dialog's shared fields, defined once here: whether the live
     feedback also goes to the speaker's phone, and whether it starts now or
-    later (then with a time, sent as UTC by new-session-dialog.js). Editing a
+    later (then with a time, sent as UTC by the dialog's script). Editing a
     session uses this form as it is (the speaker can't be changed); "now"
     removes the schedule. Whether the time is in the future is the services' job."""
 

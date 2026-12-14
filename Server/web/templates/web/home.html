@@ -20,7 +20,7 @@
 <div class="home">
     <h1>Hello {{ user.first_name|default:user.email }}</h1>
 
-    {# Devices: one row from the left, as many boards as fit (home.css), then Start new coaching (always shown). #}
+    {# Devices: one row from the left, as many boards as fit, then Start new coaching (always shown). #}
     <section class="home-section" aria-labelledby="home-devices-title">
         <div class="home-section-head">
             <h2 class="title-section home-section-title" id="home-devices-title">{% heroicon_outline "wifi" size=24 aria_hidden="true" %}Devices</h2>

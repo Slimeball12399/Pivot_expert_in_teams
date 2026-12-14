@@ -14,7 +14,7 @@ may do it; this only does it.
   POST /talks/<id>/stop-recording/                                        -> {"talk_id", "path"}
 
 Errors: {"code", "detail"}, 400 for a bad body (with "errors" per field, from
-the serializers in live/serializers.py), 401 without the token, 404
+the serializers), 401 without the token, 404
 for nothing found (or not that user's, or a malformed id in the URL), 409 for
 the wrong state. "path" is the recording's PCM, relative to FILES_DIR (the
 folder both processes share, mounted in different places on the host and in
@@ -78,7 +78,7 @@ def internal_only(view):
 
 
 def read_body(request, serializer_class) -> dict:
-    """The JSON body, checked by the serializer (live/serializers.py): its
+    """The JSON body, checked by the serializer: its
     validated data. Raises the serializer's ValidationError (400, with the
     field errors) for anything that isn't JSON or doesn't fit."""
     try:

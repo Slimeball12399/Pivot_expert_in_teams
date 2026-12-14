@@ -1,6 +1,6 @@
 {% comment %}
-One row of the users table (web/users.html), for a speaker or an invite.
-Styles in web/css/user-table.css. Needs `row` with the fields of
+One row of the users table, for a speaker or an invite.
+Needs `row` with the fields of
 accounts.dbviews.TrainerUser (kind, state, first_name, last_name, email,
 since, expires), speakers also sessions, last_session, speech, stability and their _change,
 and `layout`: "mixed" (Status, Activity and Since columns) or "speakers"
@@ -72,7 +72,7 @@ narrow list layout a meta line under it stands in for the hidden columns.
     <div class="user-table-since" role="cell">{{ row.since|date:"j M Y" }}</div>
     {% endif %}
     {# Actions. Invites: Resend, and Cancel while open; both post and come back to this page. #}
-    {# Speakers: the arrow opens their page; it covers the whole row (user-table.css). #}
+    {# Speakers: the arrow opens their page; it covers the whole row. #}
     <div class="user-table-actions" role="cell">
         {% if row.kind == "speaker" %}
         <a class="icon-button user-table-open" href="{% url 'web:user' row.id %}"

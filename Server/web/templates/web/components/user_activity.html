@@ -1,5 +1,5 @@
 {% comment %}
-The Activity text of a users table row (user_row.html): what is happening
+The Activity text of a users table row: what is happening
 with that speaker or invite now.
 {% endcomment %}
 {% if row.kind == "speaker" %}{% if row.last_session %}Last session {{ row.last_session|date:"j M" }}{% else %}No sessions yet{% endif %}

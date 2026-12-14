@@ -24,7 +24,7 @@ again at every mark (it needs about 0.35 s per second of audio): at each
 mark, the 5 s one too, only the audio since the last one (the next chunk,
 about 5 s, Recording.take_chunk) goes through the tool, its result joins the
 recording's chunks (Recording.add_chunk keeps about the last 30 s of them),
-and combine_chunks (core/services/VoiceAnalysis.py) makes the window from
+and combine_chunks makes the window from
 them: speaking rate as syllables over the whole time, the other measures as
 length-weighted means (the F0 range an estimate). At 10 s the window is
 about 10 s, at 15 s about 15 s, from 30 s on about the last 30 s

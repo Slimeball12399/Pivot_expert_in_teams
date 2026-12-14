@@ -1,6 +1,6 @@
-/* Session page (session.html): page layout, the score card as a row (graph
+/* Session page: page layout, the score card as a row (graph
    left, score right), the chart frame and the talk timeline. The card itself
-   is in score-card.css. */
+   is the shared score card. */
 
 /* Page layout. talk-stats stacks its parts in a column (no minimum width of
    its own: on a 320px screen it has 288px inside the page margins). graphs puts the score cards next to each other only when both are
@@ -86,7 +86,7 @@
 }
 
 /* Talk timeline: the time with a microphone icon, and a full-width slider that
-   moves the playhead of every chart (js/session.js). The design system has no
+   moves the playhead of every chart. The design system has no
    slider, so it is built from its parts: the meter track (6px, rounded, --line),
    ink focus ring its controls use. */
 /* The talk slider in a card of its own, like the score cards above it (white
@@ -330,7 +330,7 @@
     color: var(--text-muted);
 }
 
-/* Score bar (web/components/score_bar.html): the number, then a line in the
+/* Score bar: the number, then a line in the
    measure's colour, as long as the score (--value, 0 to 100) out of the space
    next to it. Nothing else: no track behind it. */
 .score-bar {

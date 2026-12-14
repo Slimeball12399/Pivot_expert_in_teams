@@ -26,7 +26,7 @@ def talk(request, talk_id):
     """GET: the talk's graphs, as get_talk_graphs() gives them: {"talk": {"id",
     "number", "started_at", "length"}, "voice_config", "stability_config",
     "speech_score", "stability_score"}, the same keys as the graphs in the
-    session's JSON (web:session). session.js shows it with showTalk().
+    session's JSON (web:session). The session page shows it with showTalk().
 
     DELETE: discard it (the trash button, after the confirm dialog): it stays
     in the session's list crossed out, with its scores, and no longer counts.
@@ -55,7 +55,7 @@ def talk(request, talk_id):
 @require_POST
 @role_required(User.Role.ADMIN)
 def talk_finish(request, talk_id):
-    """POST: End talk (live.js), optionally with the browser's recording of
+    """POST: End talk, optionally with the browser's recording of
     the talk in "audio" (multipart; WebM, Ogg or MP4). In this order: the
     checks (400 for a file that isn't audio we take or is empty; 404 for a
     talk that doesn't exist or isn't yours; 409 for one that isn't recording

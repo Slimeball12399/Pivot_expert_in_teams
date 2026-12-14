@@ -5,7 +5,14 @@
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">{# the icon buttons #}
+<link rel="stylesheet" href="{% static 'web/css/dialog.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/combobox.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/sessions.css' %}">{# the sessions table #}
+<link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/user.css' %}">
+<script src="{% static 'web/js/new-session-dialog.js' %}" defer></script>
+<script src="{% static 'web/js/user-profile.js' %}" defer></script>
+<script src="{% static 'web/js/confirm-dialog.js' %}" defer></script>
 {% endblock %}
 
 {# Back to the Users page, before the logo; the rest of the header is the usual one. #}
@@ -16,10 +23,55 @@
 {% endblock %}
 
 {% block content %}
-{# One speaker's page, four sections; empty cards for now. Layout in web/css/user.css. #}
+{# One speaker's page, five sections; the profile and the sessions table have content so far. #}
 <div class="user-page">
-    {# 1. Profile: one card (expandable later). #}
-    <section class="card user-profile" aria-label="Profile"></section>
+    {# 1. Profile: initials, name and email; on the right the details toggle and Start training. The details open under the row. #}
+    <section class="card user-profile" aria-label="Profile">
+        <div class="user-profile-top">
+            <div class="user-profile-person">
+                <span class="avatar avatar-large" aria-hidden="true">{{ speaker.first_name|first }}{{ speaker.last_name|first }}</span>
+                <div class="user-profile-name">
+                    <h1>{{ speaker.first_name }} {{ speaker.last_name }}</h1>
+                    <span class="text-meta">{{ speaker.email }}</span>
+                </div>
+            </div>
+            <div class="user-profile-actions">
+                {# Shows or hides the details under the row. #}
+                <button type="button" class="icon-button user-profile-toggle" id="user-profile-toggle"
+                    aria-expanded="false" aria-controls="user-profile-details" aria-label="Show details">
+                    {% heroicon_outline "chevron-down" size=24 aria_hidden="true" %}
+                </button>
+                {# Opens the new session dialog with this speaker picked (data-speaker-* on the dialog). #}
+                {% include "web/components/button.html" with text="Start training" icon="play" id="new-session-open" %}
+            </div>
+        </div>
+        <dl class="user-profile-details" id="user-profile-details" hidden>
+            <div>
+                <dt class="text-label-small">Phone</dt>
+                <dd>{{ speaker.phone|default:"&ndash;" }}</dd>
+            </div>
+            <div>
+                <dt class="text-label-small">Birth date</dt>
+                <dd>{{ speaker.birth_date|date:"j M Y" }} ({{ speaker.age }} years)</dd>
+            </div>
+            <div>
+                <dt class="text-label-small">Height</dt>
+                <dd>{{ speaker.profile.height_cm }} cm</dd>
+            </div>
+            <div>
+                <dt class="text-label-small">Sex</dt>
+                <dd>{{ speaker.profile.get_sex_display }}</dd>
+            </div>
+            <div>
+                <dt class="text-label-small">Training with you since</dt>
+                <dd>{{ speaker.since|date:"j M Y" }}</dd>
+            </div>
+            <div class="user-profile-goals">
+                <dt class="text-label-small">Improvement goals</dt>
+                <dd>{{ speaker.profile.improvement_goals|default:"&ndash;"|linebreaksbr }}</dd>
+            </div>
+        </dl>
+    </section>
 
     {# 2. Data row: four cards, 2 by 2 when narrow. #}
     <section class="user-data" aria-label="Data">
@@ -42,5 +94,34 @@
         <div class="card user-details-card"></div>
         <div class="card user-details-card"></div>
     </section>
+
+    {# 5. Their sessions: the next scheduled one and the last 5 finished ones, in the Sessions page's table and rows without the User column. #}
+    <section aria-label="Sessions">
+        <div class="session-table session-table-no-user" role="table" aria-label="Sessions">
+            <div class="text-label session-table-row session-table-head" role="row">
+                <div class="session-table-date" role="columnheader">Date</div>
+                <div class="session-table-length" role="columnheader">Length</div>
+                <div class="session-table-talks" role="columnheader">Talks</div>
+                <div class="session-table-speech" role="columnheader">Speech</div>
+                <div class="session-table-stability" role="columnheader">Stability</div>
+                <div class="session-table-status" role="columnheader">Status</div>
+                {# Over the row buttons: Show all, the Sessions page searched by their email. #}
+                <div class="session-table-actions" role="columnheader">
+                    <span class="visually-hidden">Actions</span>
+                    {% include "web/components/button.html" with text="Show all" variant="text" href=show_all_url %}
+                </div>
+            </div>
+            {% for row in sessions %}
+            {% include "web/components/session_row.html" with without_user=True %}
+            {% empty %}
+            <p class="session-table-empty">No sessions yet.</p>
+            {% endfor %}
+        </div>
+    </section>
 </div>
+
+{# New session (Start training), and editing one from the table (the pencil). #}
+{% include "web/components/new_session_dialog.html" with speaker=speaker %}
+{# Deleting a session from the table (the bin). #}
+{% include "web/components/confirm_dialog.html" %}
 {% endblock %}

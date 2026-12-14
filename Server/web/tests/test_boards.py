@@ -11,7 +11,7 @@ URL = reverse("web:boards")
 
 # GET /boards/: the boards as JSON for the web pages (the session dialog asks
 # for ?status=online). The filter and search themselves are list_boards',
-# tested in core/tests/test_boards_service.py.
+# tested with the boards service.
 
 
 class BoardListTests(TestCase):

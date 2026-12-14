@@ -15,10 +15,16 @@ there. With data-live-url too (the session's live URL), Now there starts it
 after the PATCH; with data-start as well it opens as "Start session" with
 Now chosen.
 
-The page loads dialog.css, combobox.css and new-session-dialog.js in its head.
+On a speaker's page, include it with speaker= (a row of get_users) and the
+open button starts a new session for them: that user picked and fixed.
+
+  {% include "web/components/new_session_dialog.html" with speaker=speaker %}
+
+The page loads the dialog and combobox styles and the dialog's script in its head.
 {% endcomment %}
 <dialog class="dialog" id="new-session-dialog" aria-labelledby="new-session-title"
-    data-speakers-url="{% url 'web:invite_suggestions' %}" data-boards-url="{% url 'web:boards' %}">
+    data-speakers-url="{% url 'web:invite_suggestions' %}" data-boards-url="{% url 'web:boards' %}"
+    {% if speaker %}data-speaker-id="{{ speaker.id }}" data-first-name="{{ speaker.first_name }}" data-last-name="{{ speaker.last_name }}" data-email="{{ speaker.email }}"{% endif %}>
     <form class="dialog-panel" method="post" action="{% url 'web:sessions' %}" novalidate>
         {% csrf_token %}
         <button type="button" class="dialog-close" data-dialog-close aria-label="Close">
@@ -54,7 +60,7 @@ The page loads dialog.css, combobox.css and new-session-dialog.js in its head.
             </div>
             <input type="hidden" name="speaker_id" id="new-session-speaker-id" value="">
             <p class="input-message" id="new-session-speaker-hint">Type at least 2 letters of a name or email.</p>
-            {# Filled by new-session-dialog.js when the server says no. #}
+            {# Filled by the script when the server says no. #}
             <p class="input-message input-message-error" id="new-session-speaker-error" hidden></p>
         </div>
 
@@ -86,7 +92,7 @@ The page loads dialog.css, combobox.css and new-session-dialog.js in its head.
             <p class="input-message input-message-error" id="new-session-time-error" hidden></p>
         </div>
 
-        {# Only for "Now": the board to start on, required. Picked like the user (new-session-dialog.js); up to 4 a dropdown, 5 or more a search. #}
+        {# Only for "Now": the board to start on, required. Picked like the user; up to 4 a dropdown, 5 or more a search. #}
         <div class="input-field dialog-field" id="new-session-board-field" hidden>
             <label class="input-label" for="new-session-board-query">Board</label>
             {# Up to 4 boards it looks and works like a dropdown (session-search-dropdown: the chevron, no typing); more, a search. #}

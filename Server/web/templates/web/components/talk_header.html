@@ -1,13 +1,13 @@
 {% comment %}
 Talk header: the live screen's app bar while a talk goes on, in place of the
-session header (live.js shows one or the other), as in the design: a back
+session header (the live screen shows one or the other), as in the design: a back
 arrow, "<user> · Talk n", where the feedback shows, the talk's state
 (Recording, red; Paused, yellow), how long it has recorded (large, without
 the pauses, counting while it records), and Pause / Resume, End talk and
-Finish session. live.js fills in the talk and runs the buttons: Pause and
+Finish session. The live screen's script fills in the talk and runs the buttons: Pause and
 Resume go to the live process on the connection, End talk is POST
-web:talk_finish, Finish session asks first (confirm_dialog.html) and is
-POST web:session_finish. Styles in web/css/header.css.
+web:talk_finish, Finish session asks first and is
+POST web:session_finish.
 
   {% include "web/components/talk_header.html" with session=session %}
 
@@ -26,7 +26,7 @@ POST web:session_finish. Styles in web/css/header.css.
         </span>
     </div>
     <span class="session-header-status session-header-status-recording" data-talk-status>Recording</span>
-    {# The microphone level (live screen only: live.js shows it): three bars that jump with the mic's volume, grey and flat while the audio isn't reaching the server. #}
+    {# The microphone level (live screen only: its script shows it): three bars that jump with the mic's volume, grey and flat while the audio isn't reaching the server. #}
     <span class="mic-level" data-mic-level data-state="off" hidden title="Microphone level">
         <span class="mic-level-bar"></span><span class="mic-level-bar"></span><span class="mic-level-bar"></span>
     </span>

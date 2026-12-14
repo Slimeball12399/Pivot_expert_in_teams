@@ -1,6 +1,6 @@
 """Accounts: logging in and out, the password reset (email -> code -> new
 password), and the Users page with its invite actions. Included at the site
-root by web/urls/__init__.py, so the paths here are the full ones."""
+root, so the paths here are the full ones."""
 
 from django.urls import path
 

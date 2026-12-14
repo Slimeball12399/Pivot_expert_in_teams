@@ -33,7 +33,7 @@
     color-scheme: light;
 }
 
-/* Dark theme, set by theme.js as data-theme="dark" on <html>. */
+/* Dark theme: data-theme="dark" on <html>, set by the theme script. */
 [data-theme="dark"] {
     --background: var(--navy);
     --text: var(--paper);
@@ -51,7 +51,7 @@
     color-scheme: dark;
 }
 
-/* Fonts from Google Fonts (see base.html): Jost stands in for Futura, Outfit for Garet. */
+/* Fonts from Google Fonts: Jost stands in for Futura, Outfit for Garet. */
 body {
     margin: 0;
     background: var(--background);

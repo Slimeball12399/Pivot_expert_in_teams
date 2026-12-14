@@ -1,5 +1,5 @@
-/* Sessions page (web/sessions.html). The head is laid out like the Users
-   page's (users.css). */
+/* Sessions page. The head is laid out like the Users
+   page's. */
 
 .sessions-page {
     display: flex;
@@ -80,7 +80,7 @@
     }
 }
 
-/* Sessions table, built like the Users table (user-table.css): raised box,
+/* Sessions table, built like the Users table: raised box,
    line border, small uppercase column headers, a line between rows, a grid
    per row with the same column widths everywhere so the columns line up.
 
@@ -242,6 +242,29 @@
     color: var(--navy);
 }
 
+/* Without the User column (a speaker's page, session-table-no-user): the
+   time under the date tile, and from 952px the wide columns without User
+   (below that the container queries above already leave it out). */
+.session-date-time {
+    display: block;
+    width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+@container session-table (width >= 952px) {
+    .session-table-no-user .session-table-row {
+        --session-table-columns: 56px 80px 64px 96px 96px 120px minmax(76px, 1fr);
+    }
+}
+
+/* A link in the header row (Show all on a speaker's page): normal text,
+   not the uppercase column label. */
+.session-table-head .button-text {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
 /* User cell: initials, then the name with the time under it. */
 .session-table-user {
     display: flex;
@@ -270,7 +293,7 @@
     display: none;
 }
 
-/* Session cards (session_card.html), as in the design: white, rounded, a
+/* Session cards, as in the design: white, rounded, a
    coloured edge on the left (red live, blue upcoming). */
 .sessions-top {
     container: sessions-top / inline-size;

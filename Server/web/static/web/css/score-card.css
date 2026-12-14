@@ -1,7 +1,6 @@
-/* Score card, shared by the session page (session.html) and the talk page
-   (talk.html): the card surface, its colour modifiers, the data tiles and the
-   legend. How the card is laid out inside is up to each page (session.css,
-   talk.css). */
+/* Score card, shared by the session page and the talk page: the card
+   surface, its colour modifiers, the data tiles and the legend. How the card
+   is laid out inside is up to each page. */
 
 /* Card: the raised surface (white in light mode, raised navy in dark mode),
    with a top border in the measure colour. */
@@ -70,7 +69,7 @@
     color: var(--text-muted);
 }
 
-/* Below usual / Good / Excellent: yellow, green and blue dots (base.css). */
+/* Below usual / Good / Excellent: yellow, green and blue dots. */
 .score-scale {
     display: flex;
     flex-wrap: wrap;

@@ -40,8 +40,8 @@ offline on disconnect, and every board offline when the gateway starts (none
 is connected yet). Django offers the online boards when a session starts.
 LIVE packets: each one's newest sample goes to the session's trainer
 (on_live: ConnectionService's "board" data channel, for the dart chart), and
-once a second per board a line goes to the log. See
-live/board_comms/BoardComms.md for the design and what comes next.
+once a second per board a line goes to the log. See the board comms design
+document for the design and what comes next.
 
 The gateway itself only speaks plain TCP: TLS is done by NGINX in front of
 it (on the VPS), which passes the connection on. Secure or bench is one

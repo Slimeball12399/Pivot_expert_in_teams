@@ -1,7 +1,7 @@
 """What the server can ask a board to do and what a board reports, as the
 rest of `live` talks about it: the values, nothing about bytes. How they
-travel (frames, packets, signatures) is in live/board_comms/protocol.py; the flow is in
-live/board_comms/BoardComms.md. The values are agreed with the embedded team."""
+travel (frames, packets, signatures) is the protocol's job; the flow is in the
+design document. The values are agreed with the embedded team."""
 
 from enum import IntEnum
 

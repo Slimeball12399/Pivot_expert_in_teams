@@ -14,7 +14,7 @@ class Board(models.Model):
     session starts."""
 
     class Status(models.TextChoices):
-        # The same values as the mobile app (MobileApp/src/components/BoardRow.js).
+        # The same values as the mobile app.
         ONLINE = "online", "Online"  # connected, free for a session
         IN_SESSION = "in_session", "In session"  # connected, streaming for a live session
         OFFLINE = "offline", "Offline"  # not connected

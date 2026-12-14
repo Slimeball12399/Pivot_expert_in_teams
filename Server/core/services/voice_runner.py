@@ -1,5 +1,5 @@
 """Keeps the voice analysis tool loaded for one live session's windows.
-VoiceRunner (core/services/VoiceAnalysis.py) starts it, on the tool's own
+VoiceRunner starts it, on the tool's own
 Python (VOICE_ANALYSIS_PYTHON), from the tool's folder, so it finds its setup
 and log there as when it runs by hand. Standard library only: the tool's
 Python has no Django.

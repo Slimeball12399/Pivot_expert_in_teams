@@ -18,7 +18,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     var coaching = row.querySelector(".home-coaching");
     var REFRESH_MS = 10000;
-    // Each status's badge: its text and tone (badge.css; null: a grey dot).
+    // Each status's badge: its text and tone (null: a grey dot).
     var STATUSES = {
         online: ["Online", "success"],
         in_session: ["In session", "info"],

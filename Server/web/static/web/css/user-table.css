@@ -1,5 +1,4 @@
-/* Users table (web/users.html, rows in web/components/user_row.html), like
-   the design system's Table: raised box, line border, small uppercase column
+/* Users table, like the design system's Table: raised box, line border, small uppercase column
    headers, a line between rows.
 
    A grid per row instead of a <table>, so on narrow screens the same rows can

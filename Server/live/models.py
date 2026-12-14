@@ -200,7 +200,7 @@ class BoardConnection:
     """One board's connection to the gateway: its TCP connection, open for as
     long as the board is on, and what the UDP side needs to accept its LIVE
     packets. Made after a valid HELLO; its methods only change the connection
-    itself, BoardService decides when. See live/board_comms/BoardComms.md."""
+    itself, BoardService decides when. See the board comms design document."""
 
     def __init__(self, board_id: int, token: str, boot_id: int, firmware: int,
                  writer: asyncio.StreamWriter, live_key: bytes, now: datetime):

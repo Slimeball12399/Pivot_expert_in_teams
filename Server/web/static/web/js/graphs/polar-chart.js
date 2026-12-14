@@ -1,4 +1,4 @@
-// Polar chart (web/components/polar_chart.html): where the speaker leans, seen
+// Polar chart: where the speaker leans, seen
 // from above, drawn with ECharts on a square x/y plot from -max to max.
 //   x: left (-) to right (+)      y: back (-) to front (+)
 // Three rings: the outer disc at max in the page background, the green one at
@@ -10,8 +10,8 @@
 //   div.polarChart.addPoint(lr, fb)          add the newest point
 //   div.polarChart.setData([[lr, fb], ...])  replace all points
 // Only the trail and the newest point are updated per point, so it keeps up
-// with live data. Colours come from base.css; they are read again and the
-// chart redrawn whenever the theme switches (data-theme on <html>, see theme.js).
+// with live data. Colours come from the CSS variables; they are read again and the
+// chart redrawn whenever the theme switches (data-theme on <html>).
 document.addEventListener("DOMContentLoaded", function () {
     var colors;
 

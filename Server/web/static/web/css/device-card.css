@@ -1,6 +1,6 @@
-/* Device card (web/components/device_card.html), as on the design's home page.
-   The box is the shared .card and the text uses the shared text classes
-   (components.css, typography.css); this file only adds the layout and the
+/* Device card, as on the design's home page.
+   The box is the shared .card and the text uses the shared text classes;
+   this file only adds the layout and the
    top edge in the colour of the status badge. */
 
 .device-card {

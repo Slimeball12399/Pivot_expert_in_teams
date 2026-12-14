@@ -19,8 +19,8 @@ from live.views import INVALID_BODY, NOT_RECORDING, UNAUTHORIZED
 TOKEN = "test-token"
 HEADERS = {"X-Live-Token": TOKEN}
 
-# The live process's internal API (live/views.py), with its own URLconf and
-# no middleware, as pivot/settings_live.py has them. The services are fresh
+# The live process's internal API, with its own URLconf and
+# no middleware, as the live settings have them. The services are fresh
 # for each test, on a temporary folder. The offer and answer are real: a
 # second aiortc peer plays the browser. What the services do with them is
 # tested in their own files.

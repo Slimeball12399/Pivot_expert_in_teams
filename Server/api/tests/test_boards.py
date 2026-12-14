@@ -6,7 +6,7 @@ from accounts.tests.utils import make_speaker, make_trainer
 from core.models import Board
 
 # The board endpoints' HTTP layer. The rules are list_boards' and
-# reset_token's, tested in core/tests/test_boards_service.py.
+# reset_token's, tested with the boards service.
 
 
 class BoardListEndpointTests(APITestCase):
