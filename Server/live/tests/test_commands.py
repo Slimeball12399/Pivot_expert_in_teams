@@ -26,8 +26,8 @@ from live.Services.CommandsService import (
 # CommandsService: the control channel's commands and replies, and the
 # recording following them. No WebRTC: a fake channel records what is sent,
 # the recordings go to a temporary folder. A dropped connection pausing the talk is
-# in test_connections.py.
-# The talk rules themselves are tested in core/tests/test_talk_crud.py.
+# tested with the connections.
+# The talk rules themselves are tested with the talks service.
 
 
 class FakeChannel:

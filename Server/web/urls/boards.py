@@ -1,4 +1,4 @@
-"""Boards, under boards/ (web/urls/__init__.py)."""
+"""Boards, under boards/."""
 
 from django.urls import path
 

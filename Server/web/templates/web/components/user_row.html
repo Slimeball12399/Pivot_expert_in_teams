@@ -1,33 +1,33 @@
 {% comment %}
-One row of the users table (web/users.html), for a speaker or an invite.
-Styles in web/css/user-table.css. Needs `row` with the fields of
+One row of the users table, for a speaker or an invite.
+Needs `row` with the fields of
 accounts.dbviews.TrainerUser (kind, state, first_name, last_name, email,
-since, expires), speakers also sessions, last_session, speech, stability and their _change,
+since, expires), speakers also sessions, last_session, speech, stability and their _change, trend (the status of get_speakers_summary's trend),
 and `layout`: "mixed" (Status, Activity and Since columns) or "speakers"
-(Sessions, Last session, Speech and Stability columns).
+(Sessions, Last session, Speech, Stability and Trend columns).
 
 The email is always under the name ("Not joined yet" for an invite). In the
 narrow list layout a meta line under it stands in for the hidden columns.
 {% endcomment %}
-<div class="user-table-row" role="row">
+<div class="user-table-row{% if row.kind == "speaker" %} user-table-row-link{% endif %}" role="row">
     <div class="user-table-name" role="cell">
         {% if row.kind == "speaker" %}
-        <span class="user-avatar" aria-hidden="true">
+        <span class="avatar user-avatar" aria-hidden="true">
             {{ row.first_name|first }}{{ row.last_name|first }}
         </span>
         {% else %}
-        <span class="user-avatar user-avatar-invite" aria-hidden="true">
+        <span class="avatar user-avatar user-avatar-invite" aria-hidden="true">
             {% heroicon_outline "envelope" size=16 %}
         </span>
         {% endif %}
         <span class="user-name">
             {% if row.kind == "speaker" %}
-            <span class="user-name-text">{{ row.first_name }} {{ row.last_name }}</span>
+            <span class="text-name user-name-text">{{ row.first_name }} {{ row.last_name }}</span>
             {% else %}
-            <span class="user-name-text user-name-none">Not joined yet</span>
+            <span class="user-name-text text-secondary">Not joined yet</span>
             {% endif %}
-            <span class="user-email">{{ row.email }}</span>
-            <span class="user-meta">
+            <span class="text-meta user-email">{{ row.email }}</span>
+            <span class="text-meta user-meta">
                 {% if layout == "speakers" %}
                 {{ row.sessions }} session{{ row.sessions|pluralize }}
                 {% if row.last_session %}&middot; last {{ row.last_session|date:"j M" }}{% endif %}
@@ -52,6 +52,9 @@ narrow list layout a meta line under it stands in for the hidden columns.
     <div class="user-table-stability" role="cell">
         {% include "web/components/score.html" with value=row.stability change=row.stability_change measure="stability" %}
     </div>
+    <div class="user-table-trend" role="cell">
+        {% include "web/components/trend_badge.html" with status=row.trend %}
+    </div>
     {% else %}
     <div class="user-table-status" role="cell">
         {% if row.state == "active" %}
@@ -72,13 +75,13 @@ narrow list layout a meta line under it stands in for the hidden columns.
     <div class="user-table-since" role="cell">{{ row.since|date:"j M Y" }}</div>
     {% endif %}
     {# Actions. Invites: Resend, and Cancel while open; both post and come back to this page. #}
-    {# Speakers: their page doesn't exist yet, so the arrow is disabled. #}
+    {# Speakers: the arrow opens their page; it covers the whole row. #}
     <div class="user-table-actions" role="cell">
         {% if row.kind == "speaker" %}
-        <button type="button" class="icon-button" disabled
-            aria-label="Open {{ row.first_name }} {{ row.last_name }} (coming soon)" title="Coming soon">
+        <a class="icon-button user-table-open" href="{% url 'web:user' row.id %}"
+            aria-label="Open {{ row.first_name }} {{ row.last_name }}">
             {% heroicon_outline "chevron-right" size=20 aria_hidden="true" %}
-        </button>
+        </a>
         {% else %}
         <form method="post" action="{% url 'web:invite_resend' row.id %}">
             {% csrf_token %}

@@ -1,7 +1,7 @@
 """One-time email codes: making them and checking them.
 
 Shared by email verification and password reset (EmailCode.Purpose). This
-module knows nothing about either flow: services.py decides when a code is
+module knows nothing about either flow: the services decide when a code is
 made, what happens once it is right, and sends the emails.
 
 Settings ("Security"): EMAIL_CODE_LENGTH, EMAIL_CODE_LIFETIME,

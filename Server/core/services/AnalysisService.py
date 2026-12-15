@@ -1,5 +1,5 @@
 """The job of a finished talk, run in the background by the worker
-(core/tasks.py, python manage.py ox_worker), never in a request: first its
+(python manage.py ox_worker), never in a request: first its
 recording stored (store_talk_audio), then analysed (analyse_talk).
 
 The store step: End talk (TalksService.finish_talk) left the talk's
@@ -17,7 +17,7 @@ storage, converted to a WAV the voice analysis tool reads (16 kHz, mono,
 16-bit: the same as the live process's recording), analysed as a whole and
 scored (ScoresService); the FullVoiceResult is saved and the talk is
 COMPLETED. The tool is stopped after ANALYSIS_TIMEOUT_SECONDS (settings),
-which counts as a failure; core/tasks.py sets a failed talk FAILED. The windows (PartialVoiceResult) come from the live process while
+which counts as a failure; the worker's task sets a failed talk FAILED. The windows (PartialVoiceResult) come from the live process while
 the talk is recorded, not from here.
 Still to come: the converted WAV kept, retries.
 

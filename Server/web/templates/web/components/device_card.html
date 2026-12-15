@@ -1,0 +1,24 @@
+{% comment %}
+Device card, as on the design's home page: a board's name and studio, its
+status as a badge (the card's top edge in the badge's colour), and one line
+that depends on the status: in session, its trainer and how long it has run
+(a live 10:30 clock); online, its Wi-Fi and last calibration; offline, its
+Wi-Fi and when it was last online.
+
+Only the empty card: the page puts it in a <template> and its script fills a
+copy for each board from the boards JSON.
+
+  <template id="device-card-template">{% include "web/components/device_card.html" %}</template>
+
+  data-device-name, data-device-studio, data-device-badge, data-device-meta:
+  where the script puts the board's name, studio, status badge and status line;
+  it adds device-card-<status> to the card for the top edge's colour.
+{% endcomment %}
+<div class="card device-card" data-device-card>
+    <div class="device-card-title">
+        <strong class="text-name" data-device-name></strong>
+        <span class="text-secondary" data-device-studio></span>
+    </div>
+    <span class="badge" data-device-badge></span>
+    <span class="text-meta device-card-meta" data-device-meta></span>
+</div>

@@ -1,4 +1,4 @@
-// One-time code boxes from the code input component (code_input.html).
+// One-time code boxes from the code input component.
 // Typing a digit moves to the next box, Backspace on an empty box goes back,
 // the arrow keys move between boxes, and pasting or autofilling the whole
 // code (autocomplete="one-time-code") spreads it over the boxes.

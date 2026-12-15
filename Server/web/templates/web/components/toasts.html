@@ -2,9 +2,8 @@
 Toasts: Django's messages (messages.success / messages.error in a view),
 shown at the bottom of the screen, like the design system's Toast. Each
 one closes with its cross and goes by itself after a few seconds.
-Styles in web/css/toast.css, behaviour in web/js/toast.js; base.html
-includes this, so every page shows them. Scripts make the same toasts with
-window.showToast(text, level) (toast.js), from the templates at the bottom.
+The base template includes this, so every page shows them. Scripts make the same toasts with
+window.showToast(text, level), from the templates at the bottom.
 {% endcomment %}
 {% if messages %}
 <div class="toast-stack" role="status" aria-live="polite">
@@ -29,7 +28,7 @@ window.showToast(text, level) (toast.js), from the templates at the bottom.
     {% endfor %}
 </div>
 {% endif %}
-{# For window.showToast (toast.js): a toast of each level a script uses, text empty. #}
+{# For window.showToast: a toast of each level a script uses, text empty. #}
 <template data-toast-template="warning">
     <div class="toast toast-warning" data-toast>
         <span class="toast-icon" aria-hidden="true">{% heroicon_outline "exclamation-triangle" size=20 %}</span>

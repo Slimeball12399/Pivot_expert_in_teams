@@ -1,4 +1,4 @@
-"""Talks, under talks/ (api/urls/__init__.py)."""
+"""Talks, under talks/."""
 
 from django.urls import path
 

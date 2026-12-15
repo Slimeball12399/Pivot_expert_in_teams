@@ -1,4 +1,4 @@
-// Live screen (live.html): the trainer's WebRTC connection to the live
+// Live screen: the trainer's WebRTC connection to the live
 // process, set up by itself when the page opens.
 //
 // 1. The microphone, once, with the browser's voice processing off (echo
@@ -16,21 +16,21 @@
 //
 // The screen: the loading screen ([data-live-loading], its status line saying
 // connecting, reconnecting or a stop) until the connection is up the first
-// time; then the session content ([data-live-content], session.js), fetched
+// time; then the session content ([data-live-content]), fetched
 // fresh with content.session.refresh(), and the loading screen only shows
 // again, as a slim bar above it, while the connection is down.
 //
 // The content has two views, as the session's JSON says: while a talk is
-// recording or paused, the talk view (talk_content.html) under the talk
-// header (talk_header.html: "Talk n", Recording or Paused, its clock); else
-// the session view (session_content.html) under the session header. After
+// recording or paused, the talk view under the talk
+// header ("Talk n", Recording or Paused, its clock); else
+// the session view under the session header. After
 // every change (a talk started, paused, resumed or ended) the JSON is
 // fetched again (refresh), and the screen follows it.
 //
 // The buttons: Start talk (the session header's and the talks card's),
 // Pause / Resume send start_talk, pause_talk, resume_talk on the "control"
 // channel; End talk is POST the talk's finish_url (web:talk_finish). Finish
-// session is the confirm dialog's (confirm-dialog.js). A refusal (a talk is
+// session is the confirm dialog's. A refusal (a talk is
 // already going, the connection isn't up) shows in [data-live-message].
 // Commands go as {"id": n, "type": ...}; the reply has the same id.
 //
@@ -81,7 +81,7 @@
 // closes, or it goes silent) the live process pauses the talk and sends
 // {"type": "board_status", "state": "offline"}; the screen reloads the
 // session (the talk shows paused) and a red toast stays at the bottom
-// (toast.js showToast, sticky, without a cross) until "online" comes. Then a toast says the
+// (showToast, sticky, without a cross) until "online" comes. Then a toast says the
 // board is back, and the trainer resumes with Resume. While it is away Resume
 // and Start talk are disabled (holdButtons; the live process would refuse them). The state also comes when the channel
 // opens, so a reload during a drop shows it.
@@ -158,7 +158,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var stabilityEndAt = null;  // when the last stability window ended (ms), for its "Updated" line
     var stabilityUpdated = document.getElementById("live-stability-updated");
     // The stability card's status for each level: good green, medium a yellow
-    // dot, bad red (talk.css .live-status).
+    // dot, bad red (.live-status).
     var STABILITY_WORDS = {good: "In target range", medium: "Nearly there", bad: "Out of range"};
     // The card's tiles: the measure, its value's element, its decimals.
     var STABILITY_TILES = [["time_at_centre", "live-time-centred", 0],
@@ -236,7 +236,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // The session's JSON again (session.js draws the session view), then
+    // The session's JSON again (the session content draws the session view), then
     // the view and header for it.
     function refresh() {
         return sessionContent.session.refresh().then(show).catch(function (error) {
@@ -253,7 +253,7 @@ document.addEventListener("DOMContentLoaded", function () {
         // "Start talk N": the next talk's number (discarded talks are in data.talks: they keep their numbers).
         var label = "Start talk " + (data.talks.length + 1);
         startButtons.forEach(function (button) {
-            // The text after the icon (button.html); the icon stays.
+            // The text after the icon; the icon stays.
             button.lastChild.textContent = " " + label + " ";
         });
         // Another talk than the voice graph's: it starts empty, not with the last talk's data.
@@ -516,7 +516,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // follows the new state (or the refusal shows).
     // One live voice window: a point on each line, the cards, the time.
     // The live voice graph, the two cards and the time line back to how they
-    // start (talk_content.html), for the talk `talkId`.
+    // start, for the talk `talkId`.
     function resetVoice(talkId) {
         voice = {talkId: talkId, pace: [], pitch: [], endAt: null};
         if (voiceChart && voiceChart.timeline) {
@@ -665,7 +665,7 @@ document.addEventListener("DOMContentLoaded", function () {
         updateTimes();
     }
 
-    // A voice card (voice_measure.html): the score (-10 to +10) places its
+    // A voice card: the score (-10 to +10) places its
     // dot (--score), with the raw value and a word for it: low, fine
     // (-5 to +5), high.
     function updateCard(card, score, raw, words) {
@@ -848,13 +848,13 @@ document.addEventListener("DOMContentLoaded", function () {
     // recording with it, if a talk is going on and recorded here.
     document.querySelectorAll("#session-finish, #talk-finish-session").forEach(function (button) {
         button.confirmBody = recordingBody;
-        // Optimistic (confirm-dialog.js): finished on the screen right away.
+        // Optimistic: finished on the screen right away.
         button.confirmStart = function () {
             finishing = true;
             clearInterval(clockTimer);
             clearTimeout(retryTimer);
             showMessage("");
-            // session-header.js reads data-ended-at every second: the session's clock stops.
+            // The session header reads data-ended-at every second: the session's clock stops.
             var now = new Date().toISOString();
             document.querySelectorAll("[data-session-elapsed]").forEach(function (element) {
                 element.dataset.endedAt = now;

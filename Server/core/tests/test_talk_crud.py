@@ -30,7 +30,7 @@ from core.services.TalksService import (
 # finish, discard), that only the session's trainer controls talks, and the
 # pause bookkeeping behind a talk's duration, and reading talks with their
 # voice results.
-# Storing the audio itself is tested in test_files_service.py.
+# Storing the audio itself is tested with the files service.
 
 IN_MEMORY_STORAGES = {
     **settings.STORAGES,
@@ -154,7 +154,7 @@ class PauseAndResumeTalkTests(TalkServiceTestCase):
 
 class FinishTalkTests(TalkServiceTestCase):
     """End talk keeps the recordings on disk (FILES_DIR/recordings) for the
-    job, which stores and analyses them (test_analysis_service.py)."""
+    job, which stores and analyses them."""
 
     def setUp(self):
         super().setUp()

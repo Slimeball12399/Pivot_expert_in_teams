@@ -79,7 +79,7 @@ INSTALLED_APPS = [
 
 # Background tasks (Django's Tasks framework): enqueued in the database by
 # django-ox, run by its worker, python manage.py ox_worker (the "worker"
-# service in docker-compose.yml). Queues: core/tasks.py. A task that fails is
+# service in Docker Compose). A task that fails is
 # tried again, TASK_MAX_ATTEMPTS times in all, waiting BACKOFF_INITIAL seconds
 # and doubling up to BACKOFF_MAX; then it is FAILED. A worker that dies
 # mid-task loses its lease after LOCK_TIMEOUT, and the task goes back to the
@@ -99,7 +99,7 @@ TASKS = {
     },
 }
 
-# Logs: the app's own INFO lines (e.g. an analysis's results, core/tasks.py)
+# Logs: the app's own INFO lines (e.g. an analysis's results)
 # in the console of the process that writes them; Django's own stay as they are.
 LOGGING = {
     "version": 1,
@@ -281,8 +281,8 @@ STORAGES = {
 # The tool core.services.VoiceAnalysis runs (the mock for now, the real
 # extractor later): ANALYSIS_HOST_DIR, its folder (relative to Server/, or
 # absolute), and VOICE_ANALYSIS_SCRIPT_NAME, its .py file in it. The Python
-# that runs it isn't in .env: docker-compose.yml sets it to the tool's own env
-# (entrypoint.sh) and the folder to its mount, /analysis.
+# that runs it isn't in .env: Docker Compose sets it to the tool's own env
+# (set up by the entrypoint) and the folder to its mount, /analysis.
 # Empty: the mock next to Server, and this Python.
 
 VOICE_ANALYSIS_SCRIPT = str(
@@ -290,17 +290,16 @@ VOICE_ANALYSIS_SCRIPT = str(
     / (os.environ.get("ANALYSIS_HOST_DIR", "").strip() or "../VoiceMock")
     / (os.environ.get("VOICE_ANALYSIS_SCRIPT_NAME", "").strip() or "FeatureExtractor.py"))
 VOICE_ANALYSIS_PYTHON = os.environ.get("VOICE_ANALYSIS_PYTHON", "").strip() or sys.executable
-# Seconds the tool may take on a finished talk (the worker's analysis,
-# core/services/AnalysisService.py) before it is stopped and the talk FAILED.
+# Seconds the tool may take on a finished talk (the worker's analysis) before
+# it is stopped and the talk FAILED.
 # Default 5 minutes.
 ANALYSIS_TIMEOUT_SECONDS = int(os.environ.get("ANALYSIS_TIMEOUT_SECONDS", "").strip() or 300)
-# The bands the voice scores are calculated from (core/services/ScoresService.py):
+# The bands the voice scores are calculated from:
 # a JSON file shaped like core/voice_ranges.json. Relative to Server/, or an
 # absolute path. Empty: core/voice_ranges.json. Read once when a process starts.
 VOICE_RANGES_FILE = str(BASE_DIR / (
     os.environ.get("VOICE_RANGES_FILE", "").strip() or "core/voice_ranges.json"))
-# The bands the stability scores are calculated from
-# (core/services/ScoresService.py): a JSON file shaped like
+# The bands the stability scores are calculated from: a JSON file shaped like
 # core/stability_ranges.json. Relative to Server/, or an absolute path. Empty:
 # core/stability_ranges.json. Read once when a process starts.
 STABILITY_RANGES_FILE = str(BASE_DIR / (
@@ -314,7 +313,7 @@ STABILITY_RANGES_FILE = str(BASE_DIR / (
 
 RTC_ICE_SERVERS = [url.strip() for url in os.environ.get("RTC_ICE_SERVERS", "").split(",")
                    if url.strip()]
-# Signs the short-lived TURN credentials (live/turn.py); the coturn service has
+# Signs the short-lived TURN credentials; the coturn service has
 # the same secret. Empty: no credentials, so no TURN.
 TURN_SECRET = os.environ.get("TURN_SECRET", "").strip()
 # Only relayed connections, through the TURN server in RTC_ICE_SERVERS: on the
@@ -324,7 +323,7 @@ RTC_RELAY_ONLY = os.environ.get("RTC_RELAY_ONLY", "False").lower() == "true"
 
 # Working files the web and live processes share (talk recordings while a talk
 # runs, later more). In Docker it is the "files" folder next to manage.py,
-# mounted from FILES_HOST_DIR on the host (docker-compose.yml); outside Docker
+# mounted from FILES_HOST_DIR on the host (Docker Compose); outside Docker
 # the same folder. FILES_DIR in .env points somewhere else.
 FILES_DIR = Path(os.environ.get("FILES_DIR", "").strip() or BASE_DIR / "files")
 
@@ -332,7 +331,7 @@ FILES_DIR = Path(os.environ.get("FILES_DIR", "").strip() or BASE_DIR / "files")
 # where run_live listens, where Django reaches it, and the secret every request
 # carries. Localhost by default: both processes on the same machine, nothing
 # outside can reach it. In Docker, server reaches it as http://live:8100
-# (docker-compose.yml). The token is required to start the live process.
+# (Docker Compose). The token is required to start the live process.
 LIVE_INTERNAL_HOST = os.environ.get("LIVE_INTERNAL_HOST", "").strip() or "127.0.0.1"
 LIVE_INTERNAL_PORT = int(os.environ.get("LIVE_INTERNAL_PORT", "").strip() or 8100)
 LIVE_INTERNAL_URL = (os.environ.get("LIVE_INTERNAL_URL", "").strip()
@@ -392,7 +391,7 @@ if SEND_EMAILS:
         },
     }
 else:
-    # Prints only the text version (see accounts/mail_backends.py).
+    # Prints only the text version.
     MAILERS = {
         "default": {
             "BACKEND": "accounts.mail_backends.EmailBackend",

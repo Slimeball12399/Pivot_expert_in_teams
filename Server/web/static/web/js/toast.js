@@ -1,11 +1,11 @@
-// Toasts (web/components/toasts.html): each closes with its cross, and by
+// Toasts: each closes with its cross, and by
 // itself after a few seconds unless the mouse is over it.
 //
 // Scripts make the same toasts with
 //   var toast = window.showToast("The board is back.", "success")
 //   var toast = window.showToast("Waiting for the board.", "error", {sticky: true, dismissible: false})
 //   toast.close()
-// level: a level with a template in toasts.html ("error", "warning",
+// level: a level with a toast template on the page ("error", "warning",
 // "success"). A sticky toast doesn't go by itself: it stays until its cross
 // or close(). dismissible false: no cross either, only close() takes it away.
 (function () {

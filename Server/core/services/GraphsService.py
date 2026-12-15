@@ -1,8 +1,9 @@
-"""The graphs of a talk, as the config the timeline charts and score rings
-take (web/components/timeline_chart.html, score_ring.html), so every page
-and endpoint that shows them builds them the same way.
+"""The graphs as the config the charts take, so every page and endpoint that
+shows them builds them the same way: a talk's (the timeline charts and score
+rings) and a speaker's progress (the progress chart).
 
-The caller has already checked the user may see the talk (get_talk).
+The caller has already checked the user may see the talk (get_talk) or the
+speaker.
 """
 
 from core.models import Talk
@@ -13,7 +14,7 @@ from core.services.ScoresService import measure_level, score_measure
 # speaker has their own range from earlier talks.
 USUAL_RANGE = {"low": 50, "high": 100}
 
-# The four tiles next to the Speech ring (session_content.html), from the
+# The four tiles next to the Speech ring, from the
 # talk's full voice result: (key, label, measure in the ranges file, unit).
 # pause_seconds_per_minute isn't a field: mean pause duration times pauses
 # per minute, the seconds of each minute spent pausing.
@@ -144,4 +145,29 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         "speech_score": round(speech_score) if speech_score is not None else None,
         "voice_tiles": tiles,
         "stability_score": round(stability_score) if stability_score is not None else None,
+    }
+
+
+def get_progress_graph(progress: dict) -> dict:
+    """The progress graph's config, from a speaker's progress (get_progress),
+    for the page or as JSON:
+
+    - "labels": one per point, its day: the Monday of a week or the day of a
+      session ("8 Dec"), with the year when the range spans more than one
+    - "speech", "stability": each point's score, 0 to 100; None is a gap
+    - "per": "week" or "session"
+    - "y": the axis, 0 to 100
+    """
+    points = progress["points"]
+    with_year = progress["start"].year != progress["end"].year
+    labels = []
+    for point in points:
+        day = point["start"] if progress["per"] == "week" else point["date"]
+        labels.append(f"{day.day} {day:%b}" + (f" {day.year}" if with_year else ""))
+    return {
+        "labels": labels,
+        "speech": [point["speech"] for point in points],
+        "stability": [point["stability"] for point in points],
+        "per": progress["per"],
+        "y": {"min": 0, "max": 100, "interval": 20},
     }

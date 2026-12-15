@@ -1,0 +1,32 @@
+{% comment %}
+Pagination: Previous and Next buttons with "Page 2 of 5" between them, under
+a table. Nothing when everything fits on one page. Keeps the search and the
+filters (`querystring`, from web.pagination.paginate).
+
+  {% include "web/components/pagination.html" with page=page querystring=querystring %}
+{% endcomment %}
+{% if page.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="Pages">
+    {% if page.has_previous %}
+    <a class="icon-button" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.previous_page_number }}"
+        aria-label="Previous page" rel="prev">
+        {% heroicon_outline "chevron-left" size=20 aria_hidden="true" %}
+    </a>
+    {% else %}
+    <button type="button" class="icon-button" disabled aria-label="Previous page">
+        {% heroicon_outline "chevron-left" size=20 aria_hidden="true" %}
+    </button>
+    {% endif %}
+    <span class="text-meta pagination-status">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}
+    <a class="icon-button" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.next_page_number }}"
+        aria-label="Next page" rel="next">
+        {% heroicon_outline "chevron-right" size=20 aria_hidden="true" %}
+    </a>
+    {% else %}
+    <button type="button" class="icon-button" disabled aria-label="Next page">
+        {% heroicon_outline "chevron-right" size=20 aria_hidden="true" %}
+    </button>
+    {% endif %}
+</nav>
+{% endif %}

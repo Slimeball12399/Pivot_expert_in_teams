@@ -21,8 +21,8 @@ URL = reverse("web:sessions")
 
 # The Sessions page and creating a session from the new session dialog: the
 # HTTP layer only. The rules (your own speaker, active account, a future
-# time) are tested in core/tests/test_session_crud.py (create_session). The
-# dialog's user search (web:invite_suggestions with own=1) is in test_users.py.
+# time) are tested with the sessions service (create_session). The
+# dialog's user search (web:invite_suggestions with own=1) is tested with the Users page.
 
 
 class SessionsPageTests(TestCase):
@@ -91,8 +91,8 @@ class SessionsPageTests(TestCase):
                 self.assertContains(response, f'name="period" value="{expected}"')
 
     def test_lists_sessions_by_filter_and_search(self):
-        """Which sessions get_sessions() returns is tested in
-        core/tests/test_session_crud.py; here, that the page passes the filter
+        """Which sessions get_sessions() returns is tested with the sessions
+        service; here, that the page passes the filter
         and the search on and shows the rows."""
         maja = make_speaker("maja@example.com", trainer=self.trainer, first_name="Maja", last_name="Holm")
         now = timezone.now()
@@ -136,7 +136,7 @@ class SessionsPageTests(TestCase):
 
 
 class SessionCardTests(TestCase):
-    """The session cards above the table (session_card.html): the live
+    """The session cards above the table: the live
     session to reconnect to, else the next two upcoming ones."""
 
     @classmethod
@@ -266,9 +266,9 @@ class SessionCreateViewTests(TestCase):
 
 class SessionPageTests(TestCase):
     """GET /sessions/<id>/: one session, with the graphs of its latest talk
-    that has a full voice result and the talks card. The graphs are tested in
-    core/tests/test_graphs_service.py (get_talk_graphs), get_session() in
-    core/tests/test_session_crud.py, the eye's JSON in test_talks.py."""
+    that has a full voice result and the talks card. The graphs
+    (get_talk_graphs) and get_session() are tested with their services, the
+    eye's JSON with the talk endpoints."""
 
     @classmethod
     def setUpTestData(cls):
@@ -401,7 +401,7 @@ class SessionPageTests(TestCase):
             response = self.client.get(self.url)
             self.assertTemplateUsed(response, "web/components/session_header.html")
             self.assertContains(response, "Mikkel Jensen &middot; Session")
-            # How long it ran: session-header.js shows it from these.
+            # How long it ran: the session header's script shows it from these.
             self.assertContains(response, "<span data-session-talk-count>3 talks</span>", html=False)
             self.assertContains(response, "data-session-elapsed")
             self.assertContains(response, f'data-ended-at="{self.session.ended_at.isoformat()}"')
@@ -464,7 +464,7 @@ class SessionPageTests(TestCase):
 class SessionEditDeleteTests(TestCase):
     """PATCH and DELETE /sessions/<id>/: the edit dialog and the confirm
     dialog from the Sessions table. The HTTP layer only: the rules are tested
-    in core/tests/test_session_crud.py (update_session, delete_session)."""
+    with the sessions service (update_session, delete_session)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -563,7 +563,7 @@ class SessionEditDeleteTests(TestCase):
 class LiveScreenTests(TestCase):
     """/sessions/<id>/live/: GET the live screen of a live session, POST start
     the session. start_session's rules are in core/tests; the connection
-    itself is live.js, in the browser (its endpoint: ConnectTests)."""
+    itself is the live screen's script, in the browser (its endpoint: ConnectTests)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -716,8 +716,8 @@ class LiveScreenTests(TestCase):
 class ConnectTests(TestCase):
     """/sessions/<id>/connect/: GET the live process's offer, POST the
     browser's answer. The live process is mocked (LiveClient); the client,
-    with the ICE servers it adds to the offer, is tested in
-    live/tests/test_client.py, the live process in live/tests."""
+    with the ICE servers it adds to the offer, and the live process itself are
+    tested in the live app."""
 
     @classmethod
     def setUpTestData(cls):

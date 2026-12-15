@@ -1,31 +1,30 @@
 {% comment %}
-New session dialog (new-session-dialog.js): pick one of your users, whether
-the live feedback also goes to their phone, and start now or later. Now
-needs a board: the Board dropdown, filled with the free online boards from
-web:boards?status=online, shows only then ("No free online boards" when
-there are none, and Start stays off).
+New session dialog: pick one of your users, whether the live feedback also
+goes to their phone, and start now or later. Now needs a board: the Board
+dropdown, filled with the free online boards, shows only then ("No free
+online boards" when there are none, and Start stays off).
 Opens with a button id="new-session-open" on the page:
 
   {% include "web/components/button.html" with text="New session" icon="plus" id="new-session-open" %}
   {% include "web/components/new_session_dialog.html" %}
 
 It is also the edit dialog: a button with data-edit-session (the session's
-web:session URL) and data-first-name, -last-name, -email, -display and
--scheduled-at opens it as "Edit session", with that user fixed, and Save
-sends a PATCH there (see session_row.html). With data-live-url too (the
-session's web:session_live), Now there starts it after the PATCH; with
-data-start as well (every Start button of a session that hasn't started:
-session_row.html, session_card.html, session_header.html) it opens as
-"Start session" with Now chosen.
+URL) and data-first-name, -last-name, -email, -display and -scheduled-at
+opens it as "Edit session", with that user fixed, and Save sends a PATCH
+there. With data-live-url too (the session's live URL), Now there starts it
+after the PATCH; with data-start as well it opens as "Start session" with
+Now chosen.
 
-The page loads in its head: web/css/dialog.css, combobox.css and
-web/js/new-session-dialog.js (checkbox.css and input.css come with base.html).
-Used on the Sessions page (web/sessions.html) and a session's page (web/session.html).
-The search asks web:invite_suggestions with own=1; Start / Save post the form to web:sessions;
-Start then posts the board to the session's web:session_live.
+On a speaker's page, include it with speaker= (a row of get_users) and the
+open button starts a new session for them: that user picked and fixed.
+
+  {% include "web/components/new_session_dialog.html" with speaker=speaker %}
+
+The page loads the dialog and combobox styles and the dialog's script in its head.
 {% endcomment %}
 <dialog class="dialog" id="new-session-dialog" aria-labelledby="new-session-title"
-    data-speakers-url="{% url 'web:invite_suggestions' %}" data-boards-url="{% url 'web:boards' %}">
+    data-speakers-url="{% url 'web:invite_suggestions' %}" data-boards-url="{% url 'web:boards' %}"
+    {% if speaker %}data-speaker-id="{{ speaker.id }}" data-first-name="{{ speaker.first_name }}" data-last-name="{{ speaker.last_name }}" data-email="{{ speaker.email }}"{% endif %}>
     <form class="dialog-panel" method="post" action="{% url 'web:sessions' %}" novalidate>
         {% csrf_token %}
         <button type="button" class="dialog-close" data-dialog-close aria-label="Close">
@@ -35,7 +34,7 @@ Start then posts the board to the session's web:session_live.
         <div class="dialog-head">
             <div class="dialog-icon">{% heroicon_outline "microphone" size=24 aria_hidden="true" %}</div>
             <div class="dialog-head-text">
-                <h2 class="dialog-title" id="new-session-title">New session</h2>
+                <h2 class="title-card dialog-title" id="new-session-title">New session</h2>
                 <p class="dialog-body" id="new-session-intro">Choose the user and when the session starts.</p>
             </div>
         </div>
@@ -52,16 +51,16 @@ Start then posts the board to the session's web:session_live.
             </div>
             {# The picked user, shown instead of the search field. #}
             <div class="session-speaker" id="new-session-picked" hidden>
-                <span class="session-speaker-initials" id="new-session-picked-initials" aria-hidden="true"></span>
+                <span class="avatar session-speaker-initials" id="new-session-picked-initials" aria-hidden="true"></span>
                 <span class="session-speaker-text">
                     <strong id="new-session-picked-name"></strong>
-                    <span class="session-speaker-email" id="new-session-picked-email"></span>
+                    <span class="text-meta session-speaker-email" id="new-session-picked-email"></span>
                 </span>
                 {% include "web/components/button.html" with text="Change" variant="text" id="new-session-change" %}
             </div>
             <input type="hidden" name="speaker_id" id="new-session-speaker-id" value="">
             <p class="input-message" id="new-session-speaker-hint">Type at least 2 letters of a name or email.</p>
-            {# Filled by new-session-dialog.js when the server says no. #}
+            {# Filled by the script when the server says no. #}
             <p class="input-message input-message-error" id="new-session-speaker-error" hidden></p>
         </div>
 
@@ -93,7 +92,7 @@ Start then posts the board to the session's web:session_live.
             <p class="input-message input-message-error" id="new-session-time-error" hidden></p>
         </div>
 
-        {# Only for "Now": the board to start on, required. Picked like the user (new-session-dialog.js); up to 4 a dropdown, 5 or more a search. #}
+        {# Only for "Now": the board to start on, required. Picked like the user; up to 4 a dropdown, 5 or more a search. #}
         <div class="input-field dialog-field" id="new-session-board-field" hidden>
             <label class="input-label" for="new-session-board-query">Board</label>
             {# Up to 4 boards it looks and works like a dropdown (session-search-dropdown: the chevron, no typing); more, a search. #}

@@ -2,7 +2,7 @@
 holds the WebRTC connections and serves the internal API Django calls,
 on LIVE_INTERNAL_HOST and LIVE_INTERNAL_PORT.
 
-It runs uvicorn with pivot/live_asgi.py (its own settings, pivot/settings_live.py,
+It runs uvicorn with the live ASGI app (its own settings, the live settings,
 and exactly one worker) in a process of its own: this command's process is
 already set up with the web settings and can't switch. Ctrl+C stops both;
 open connections and recordings are closed on the way out (live_asgi).

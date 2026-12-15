@@ -15,8 +15,8 @@ CREATE_URL = reverse("web:invite_create")
 
 
 class UsersViewTests(TestCase):
-    """The Users page. Which rows each filter and search returns is tested in
-    accounts/tests/test_trainer_user_view.py (get_users)."""
+    """The Users page. Which rows each filter and search returns is tested
+    with the trainer user view (get_users)."""
 
     def setUp(self):
         self.trainer = make_trainer("anne@example.com")
@@ -76,8 +76,8 @@ class UsersViewTests(TestCase):
 
 
 class InviteCreateViewTests(TestCase):
-    """Send invite in the invite dialog. The invite rules are tested in
-    accounts/tests/test_invites.py (create_invite)."""
+    """Send invite in the invite dialog. The invite rules are tested with
+    the invites service (create_invite)."""
 
     def setUp(self):
         self.trainer = make_trainer("anne@example.com")
@@ -183,7 +183,7 @@ class InviteRowActionTests(TestCase):
 
 class InviteSuggestionsViewTests(TestCase):
     """The JSON for the invite dialog's dropdown. Which emails are suggested is
-    tested in accounts/tests/test_invites.py (suggest_invite_emails)."""
+    tested with the invites service (suggest_invite_emails)."""
 
     def test_invite_suggestions(self):
         self.assertEqual(SUGGESTIONS_URL, "/users/invite/suggestions/")
@@ -218,7 +218,7 @@ class InviteSuggestionsViewTests(TestCase):
 
     def test_own_speakers_for_the_new_session_dialog(self):
         """own=1: the trainer's own speakers by name or email, with their user
-        id. Which rows get_users() returns is tested in test_trainer_user_view.py."""
+        id. Which rows get_users() returns is tested with the trainer user view."""
         trainer = make_trainer("anne@example.com")
         maja = make_speaker("maja@example.com", trainer=trainer, first_name="Maja", last_name="Holm")
         make_speaker("mads@example.com", first_name="Mads")  # not this trainer's

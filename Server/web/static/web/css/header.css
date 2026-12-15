@@ -15,6 +15,7 @@
 }
 
 .site-header-logo,
+.site-header-back,
 .site-header-user,
 .site-header>.theme-toggle,
 .site-header>.logout-button-form {
@@ -31,7 +32,7 @@
     display: flex;
     align-items: stretch;
     gap: 1rem;
-    margin-bottom: -1px;
+    margin-bottom: -0.0625rem;
     margin-left: 1rem;
 }
 
@@ -112,7 +113,6 @@
     color: var(--text-muted);
 }
 
-
 /* Menu button: only shown below 680px. Looks like the theme toggle. */
 .site-nav-toggle {
     display: none;
@@ -154,7 +154,7 @@
 }
 
 /* Below 680px: no role text, and the nav becomes a menu under the bar,
-   opened with the menu button (nav-menu.js sets data-nav-open on the header). */
+   opened with the menu button (it sets data-nav-open on the header). */
 @media (max-width: 679px) {
     /* Name, theme button and menu button close together. The buttons' own
        padding around their icons already gives some space. */
@@ -256,20 +256,27 @@
     height: 20px;
 }
 
-/* Session header (web/components/session_header.html): the app bar of the
+/* Session header: the app bar of the
    session page in place of the site header. Back arrow, the name with the
    board, talks and time under it, the status, and the actions on the right.
    Wraps on narrow screens: the actions go to a row of their own. */
 .session-header {
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
-    padding-block: 8px;
+    gap: 0.5rem 1rem;
+    padding-block: 0.5rem;
 }
 
-.session-header-back {
+/* The back arrow: in the session header, and before the logo in the site
+   header on pages that have a parent (a user's page). */
+.session-header-back,
+.site-header-back {
     flex: none;
     color: var(--text);
+}
+
+.site-header-back {
+    margin-right: 0.25rem;
 }
 
 .session-header-text {
@@ -282,19 +289,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: "Jost", sans-serif;
-    font-size: 20px;
-    line-height: 26px;
-    font-weight: 600;
+    line-height: 1.625rem;
 }
 
 .session-header-meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
@@ -307,7 +308,7 @@
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
     font-weight: 700;
     color: var(--status-text);
 }
@@ -336,14 +337,14 @@
     --status-text: var(--success-text);
 }
 
-/* The microphone level on the live screen (live.js): three bars that jump with
+/* The microphone level on the live screen: three bars that jump with
    the mic's volume (--level, 0 to 1, set many times a second). "off": grey and
    flat, while the audio isn't reaching the server. */
 .mic-level {
     flex: none;
     display: inline-flex;
     align-items: flex-end;
-    gap: 2px;
+    gap: 0.125rem;
     height: 16px;
     color: var(--green);
 }
@@ -367,7 +368,7 @@
 }
 
 /* The board answering, next to the mic level and as small: two tiny tracks,
-   left-right and back-front, with a dot where the weight is (live.js). */
+   left-right and back-front, with a dot where the weight is. */
 .board-level {
     flex: none;
     display: inline-flex;
@@ -408,7 +409,7 @@
 .session-header-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.5rem;
     margin-left: auto;
 }
 
@@ -416,12 +417,12 @@
     display: none;
 }
 
-/* The live screen shows one of its two headers (live.js). */
+/* The live screen shows one of its two headers. */
 .session-header[hidden] {
     display: none;
 }
 
-/* Talk header (talk_header.html): the talk's state and its clock. */
+/* Talk header: the talk's state and its clock. */
 .session-header-status-recording {
     --status-dot: var(--red);
     --status-text: var(--error-text);
@@ -434,17 +435,13 @@
 
 .talk-header-clock {
     flex: none;
-    font-family: "Jost", sans-serif;
-    font-size: 30px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
 }
 
 /* Pause and Resume: one button, one of its two labels shown. */
 .button-label {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
 }
 
 .button-label[hidden] {

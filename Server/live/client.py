@@ -12,7 +12,7 @@ the live process itself never imports it.
 The caller has already checked who the user is and that they may do it; the
 live process trusts the token, not the user. The browser's side of the
 connection comes from here too: offer() adds the ICE servers it is to use,
-with a TURN login of its own (live/turn.py), so the views only pass it on. Every failure is a LiveError:
+with a TURN login of its own, so the views only pass it on. Every failure is a LiveError:
 the live process's own {"code", "detail"} with its HTTP status (404 nothing
 found, 409 wrong state, ...), or LIVE_UNAVAILABLE (status None) when it
 can't be reached or answers something that isn't its API.

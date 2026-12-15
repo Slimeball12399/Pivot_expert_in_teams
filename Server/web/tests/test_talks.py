@@ -13,8 +13,8 @@ from core.models import FullVoiceResult, Session, Talk
 from live.client import LIVE_UNAVAILABLE, LiveError
 
 # GET /talks/<id>/: one talk's graphs as JSON, for the session page's talks
-# card; DELETE there discards it (the trash button); POST /talks/<id>/finish/: End talk on the live screen. The HTTP layer only: what get_talk_graphs() returns is tested in
-# core/tests/test_graphs_service.py, get_talk() in core/tests/test_talk_crud.py.
+# card; DELETE there discards it (the trash button); POST /talks/<id>/finish/: End talk on the live screen. The HTTP layer only: what get_talk_graphs() and get_talk()
+# return is tested with their services.
 
 
 class TalkGraphsViewTests(TestCase):
@@ -70,7 +70,7 @@ class TalkGraphsViewTests(TestCase):
 
 class TalkDiscardViewTests(TestCase):
     """DELETE /talks/<id>/: the trash button. discard_talk() itself is tested
-    in core/tests/test_talk_crud.py."""
+    with the talks service."""
 
     @classmethod
     def setUpTestData(cls):
@@ -120,8 +120,8 @@ class TalkDiscardViewTests(TestCase):
 
 
 class TalkFinishViewTests(TestCase):
-    """POST /talks/<id>/finish/: End talk. finish_talk's rules are in
-    core/tests/test_talk_crud.py; the live process is mocked (LiveClient)."""
+    """POST /talks/<id>/finish/: End talk. finish_talk's rules are tested
+    with the talks service; the live process is mocked."""
 
     @classmethod
     def setUpTestData(cls):

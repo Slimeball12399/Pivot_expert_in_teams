@@ -1,7 +1,8 @@
 """Sessions between an admin (trainer) and one of their speakers.
 
 Status changes only happen through the state machine events (start, end,
-cancel, abort, delete), never through a plain update; see core/LogicGraphs.md.
+cancel, abort, delete), never through a plain update; see the logic graphs
+document.
 
 Roles are checked where the request comes in (web: only admins log in;
 api: api.decorators.role_required). Here every query is scoped to the
@@ -15,7 +16,7 @@ from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Avg, Count, F, Prefetch, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -49,6 +50,8 @@ SESSION_FILTERS = {
 }
 # ... and its time filter: the calendar period (UTC) the session's date is in.
 SESSION_PERIODS = ["all", "week", "month", "year"]
+# How many finished sessions get_speaker_sessions gives by default.
+SPEAKER_SESSIONS = 5
 
 
 # --- Create ---
@@ -134,7 +137,7 @@ def list_sessions(
                 .order_by("-created_at")[offset:offset + limit])
 
 
-def get_sessions(trainer, status="past", query="", period="all"):
+def get_sessions(trainer, status="past", query="", period="all", speaker_id=None):
     """The trainer's sessions for the Sessions page, newest first, the way
     accounts.services.invites.get_users() gives the Users page its rows.
     `trainer` is an AdminProfile.
@@ -149,8 +152,10 @@ def get_sessions(trainer, status="past", query="", period="all"):
     part).
 
     Each session has `date`: when it started, else when it is scheduled, else
-    when it was created (the date the page shows), and `talk_count`: its talks
-    without the discarded ones.
+    when it was created (the date the page shows), `talk_count`: its talks
+    without the discarded ones, and `speech` and `stability`: the average
+    voice_score and stability_score of those talks (0 to 100, unrounded), None
+    when none has one.
 
     period, one of SESSION_PERIODS: the calendar period, in UTC, that `date`
     is in, the whole of it (so "week" under upcoming is the rest of this week):
@@ -158,6 +163,8 @@ def get_sessions(trainer, status="past", query="", period="all"):
       week   this week, Monday to Sunday
       month  this month
       year   this year
+
+    `speaker_id` (a user id): only that speaker's sessions.
     Raises ValueError for an unknown status or period.
     """
     if status not in SESSION_FILTERS:
@@ -167,6 +174,8 @@ def get_sessions(trainer, status="past", query="", period="all"):
     sessions = (Session.objects
                 .filter(trainer=trainer, status__in=SESSION_FILTERS[status])
                 .annotate(date=Coalesce("started_at", "scheduled_at", "created_at")))
+    if speaker_id is not None:
+        sessions = sessions.filter(speaker__user_id=speaker_id)
     if period != "all":
         today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
         if period == "week":
@@ -185,9 +194,26 @@ def get_sessions(trainer, status="past", query="", period="all"):
             Q(speaker__user__first_name__icontains=query)
             | Q(speaker__user__last_name__icontains=query)
             | Q(speaker__user__email__icontains=query))
+    counted = ~Q(talks__status=Talk.Status.DISCARDED)
     return (sessions.select_related("speaker__user")
-            .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
+            .annotate(talk_count=Count("talks", filter=counted),
+                      speech=Avg("talks__full_voice_result__voice_score", filter=counted),
+                      stability=Avg("talks__full_stability_result__stability_score", filter=counted))
             .order_by("-created_at"))
+
+def get_speaker_sessions(trainer, speaker_id, finished=SPEAKER_SESSIONS) -> list[Session]:
+    """One speaker's sessions with this trainer, for the speaker's page and
+    the app: their next scheduled one (the soonest, those without a time
+    after them), if any, then their last `finished` finished ones, newest
+    first. Each as get_sessions() gives them (date, talk_count, speech, stability).
+    `trainer` is an AdminProfile, `speaker_id` the speaker's user id; another
+    trainer's speaker simply has none here."""
+    upcoming = (get_sessions(trainer, "upcoming", speaker_id=speaker_id)
+                .order_by(F("scheduled_at").asc(nulls_last=True), "created_at")
+                .first())
+    past = get_sessions(trainer, "past", speaker_id=speaker_id)[:finished]
+    return ([upcoming] if upcoming else []) + list(past)
+
 
 def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False) -> Session:
     """Returns the session with its talks if `user` may access it; raises

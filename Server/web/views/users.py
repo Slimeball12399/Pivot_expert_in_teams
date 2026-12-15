@@ -1,9 +1,10 @@
 """The trainer's Users page and its actions: the users table (speakers and
 invites, with search and filters), the invite dialog with its email
-suggestions, and resending or cancelling an invite.
+suggestions, and resending or cancelling an invite. Also one speaker's page
+and its progress as JSON.
 
-Sessions don't exist yet, so the session columns (sessions, last session,
-speech and stability scores) stay empty for now.
+The speaker columns (sessions, last session, speech and stability scores
+and the trend tag) come from ProgressService, for the whole page at once.
 """
 
 from django.contrib import messages
@@ -12,7 +13,7 @@ from django.core.validators import validate_email
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from accounts.models import User, UserInvite
@@ -24,8 +25,20 @@ from accounts.services.invites import (
     revoke_invite,
     suggest_invite_emails,
 )
+from accounts.services.users import get_speaker
+from core.services.GraphsService import get_progress_graph
+from core.services.ProgressService import (
+    DEFAULT_PER,
+    DEFAULT_PERIOD,
+    get_progress,
+    get_speaker_summary,
+    get_speakers_summary,
+)
+from core.services.SessionsService import get_speaker_sessions
 
 from ..decorators import role_required
+from ..forms import ProgressForm
+from ..pagination import paginate
 
 # The status values of the filter menu are the keys of USER_FILTERS.
 STATUS_OPTIONS = [
@@ -60,11 +73,22 @@ def user_list(request):
         status = DEFAULT_STATUS
     query = request.GET.get("q", "").strip()
 
-    rows = list(get_users(trainer, status, query))
+    page, querystring = paginate(request, get_users(trainer, status, query))
+    rows = list(page)
+    # The speaker columns of the page's rows, all speakers in a few queries:
+    # what the data cards of their page show, and the tag from their last
+    # 4 weeks.
+    speaker_ids = [row.id for row in rows if row.kind == "speaker"]
+    summaries = get_speakers_summary(speaker_ids, trainer=trainer)
     for row in rows:
-        # Until there are sessions: the speaker columns stay empty.
-        row.sessions, row.last_session = 0, None
-        row.speech = row.speech_change = row.stability = row.stability_change = None
+        if row.kind != "speaker":
+            continue
+        overview = summaries[row.id]["overview"]
+        row.sessions = overview["sessions"]["finished"]
+        row.last_session = overview["last_session"]["started_at"] if overview["last_session"] else None
+        row.speech, row.speech_change = overview["speech"]["score"], overview["speech"]["change"]
+        row.stability, row.stability_change = overview["stability"]["score"], overview["stability"]["change"]
+        row.trend = summaries[row.id]["trend"]["status"]
 
     return render(request, "web/users.html", {
         "speaker_count": get_users(trainer, "speakers").count(),
@@ -73,8 +97,64 @@ def user_list(request):
         "query": query,
         "filter_groups": filter_groups(status),
         "rows": rows,
+        "page": page,
+        "querystring": querystring,
         "layout": "speakers" if status == "speakers" else "mixed",
     })
+
+
+@role_required(User.Role.ADMIN)
+def user_detail(request, user_id):
+    """One speaker's page: the profile card (get_speaker), the data cards
+    (get_speaker_summary, this week), the progress graph and the detailed
+    measures (get_progress with its defaults; the page's script asks
+    user_progress for another range), and at the bottom their sessions
+    (get_speaker_sessions), with Show all, the Sessions page searched by
+    their email. All of it only for this trainer's sessions. Anyone who isn't
+    the trainer's speaker is a 404."""
+    trainer = request.user.admin_profile
+    try:
+        speaker = get_speaker(trainer, user_id)
+    except ValidationError:
+        raise Http404
+    sessions = get_speaker_sessions(trainer, speaker.id)
+    progress = get_progress(speaker.id, trainer=trainer)
+    return render(request, "web/user.html", {
+        "speaker": speaker,
+        "overview": get_speaker_summary(speaker.id, trainer=trainer)["overview"],
+        "progress_data": {"progress": progress, "graph": get_progress_graph(progress)},
+        "sessions": sessions,
+        "show_all_url": f"{reverse('web:sessions')}?{urlencode({'q': speaker.email})}",
+    })
+
+
+@role_required(User.Role.ADMIN)
+def user_progress(request, user_id):
+    """The progress of one of the trainer's speakers as JSON, for the range
+    controls on their page: {"progress": get_progress(), "graph":
+    get_progress_graph()}. Query: ?per=week|session and ?period=4w|8w|6m|all,
+    or ?start=&end= (YYYY-MM-DD), any left out takes its default. 400
+    {"errors": {field: [...]}} for a bad value or an end before the start;
+    404 for anyone who isn't the trainer's speaker."""
+    trainer = request.user.admin_profile
+    try:
+        speaker = get_speaker(trainer, user_id)
+    except ValidationError:
+        raise Http404
+    form = ProgressForm(request.GET)
+    if not form.is_valid():
+        return JsonResponse({"errors": {
+            name: [error["message"] for error in errors]
+            for name, errors in form.errors.get_json_data().items()
+        }}, status=400)
+    try:
+        progress = get_progress(
+            speaker.id, form.cleaned_data["per"] or DEFAULT_PER,
+            form.cleaned_data["period"] or DEFAULT_PERIOD,
+            form.cleaned_data["start"], form.cleaned_data["end"], trainer)
+    except ValidationError as error:
+        return JsonResponse({"errors": error.message_dict}, status=400)
+    return JsonResponse({"progress": progress, "graph": get_progress_graph(progress)})
 
 
 @role_required(User.Role.ADMIN)
@@ -95,7 +175,8 @@ def invite_suggestions(request):
     if request.GET.get("own") == "1":
         rows = get_users(trainer, "speakers", query)[:OWN_SUGGEST_LIMIT]
         return JsonResponse({"suggestions": [
-            {"id": row.id, "first_name": row.first_name, "last_name": row.last_name, "email": row.email}
+            {"id": row.id, "first_name": row.first_name,
+                "last_name": row.last_name, "email": row.email}
             for row in rows
         ]})
     return JsonResponse({
@@ -106,7 +187,7 @@ def invite_suggestions(request):
 @require_POST
 @role_required(User.Role.ADMIN)
 def invite_create(request):
-    """Send invite, from the invite dialog (invite-dialog.js posts the form).
+    """Send invite, from the invite dialog (its script posts the form).
 
     201 {"message": ...}: sent; the message also waits as a toast for the
     reload that shows the new row. 400 {"errors": {"email": [...]}}: shown
@@ -120,7 +201,8 @@ def invite_create(request):
     except ValidationError:
         return JsonResponse({"errors": {"email": ["Enter a valid email address."]}}, status=400)
     try:
-        invite, _ = create_invite(request.user.admin_profile, email, replace_confirmed)
+        invite, _ = create_invite(
+            request.user.admin_profile, email, replace_confirmed)
     except ValidationError as error:
         # A field error (from a dict) has no code.
         if getattr(error, "code", None) == HAS_TRAINER:
@@ -137,7 +219,8 @@ def invite_resend(request, invite_id):
     """Resend from a table row: a new invite to the same email (create_invite
     closes the older open one). Back to the page it came from (?next=)."""
     trainer = request.user.admin_profile
-    invite = UserInvite.objects.filter(pk=invite_id, invited_by=trainer).first()
+    invite = UserInvite.objects.filter(
+        pk=invite_id, invited_by=trainer).first()
     if invite is None:
         raise Http404
     try:

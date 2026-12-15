@@ -2,11 +2,10 @@
 Polar chart: where the speaker leans, seen from above. Front is up, back is
 down, L and R are left and right. Three rings: the outer one at max, the
 inner one filled green (the target, at target), one halfway between. The newest point is a large green circle; the
-points before it are a dashed trail. Drawn by web/js/polar-chart.js (ECharts);
-size in web/css/polar-chart.css. The page loads ECharts, polar-chart.css and
-polar-chart.js once (see talk.html).
+points before it are a dashed trail. Drawn with ECharts. The page loads
+ECharts and the chart's styles and script once.
 
-  {% include "web/components/polar_chart.html" with id="balance-polar" max=10 trail=40 %}
+  {% include "web/graphs/polar_chart.html" with id="balance-polar" max=10 trail=40 %}
 
   id     unique id on the page (required)
   max    value at the outer ring, in each direction (default 10, i.e. -10 to 10)

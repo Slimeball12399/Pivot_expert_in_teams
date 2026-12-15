@@ -18,8 +18,7 @@ from core.services.ScoresService import measure_level, score_measure
 from core.services.TalksService import get_talk
 
 # get_talk_graphs(): a talk's graph config and its metadata. The session page
-# and the JSON endpoint using it are tested in web/tests/test_sessions.py and
-# web/tests/test_talks.py.
+# and the JSON endpoint using it are tested with the web views.
 
 
 class GetTalkGraphsTests(TestCase):

@@ -1,15 +1,15 @@
 {% comment %}
-Session card, above the sessions table (web/sessions.html), as in the design:
+Session card, above the sessions table, as in the design:
 
 - live: the session going on, with a red edge: "Live now", the user, when
   it started and where the feedback shows, how long it has run (counting,
-  web/js/session-header.js) and Reconnect, which opens its live screen
+  like the session header) and Reconnect, which opens its live screen
   (GET web:session_live).
 - upcoming: one of the next sessions, with a blue edge: its time (and how
   soon, or its day), the user and Start, which opens the session dialog as
   Start session (the board is chosen there), like the play button in the table.
 
-Styles in web/css/sessions.css. Times are UTC, like the table's.
+Times are UTC, like the table's.
 
   {% include "web/components/session_card.html" with session=live kind="live" %}
   {% include "web/components/session_card.html" with session=next kind="upcoming" %}
@@ -21,10 +21,10 @@ Styles in web/css/sessions.css. Times are UTC, like the table's.
 {% with user=session.speaker.user %}
 {% url 'web:session_live' session.id as live_url %}
 {% if kind == "live" %}
-<section class="session-card session-card-live" aria-labelledby="session-card-{{ session.id }}">
-    <span class="session-avatar session-card-avatar" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
+<section class="card session-card session-card-live" aria-labelledby="session-card-{{ session.id }}">
+    <span class="avatar avatar-large" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
     <span class="session-card-text">
-        <span class="session-card-label">
+        <span class="text-label session-card-label">
             <span class="session-card-dot" aria-hidden="true"></span>
             Live now &middot; {{ session.talk_count }} talk{{ session.talk_count|pluralize }}
         </span>
@@ -36,29 +36,29 @@ Styles in web/css/sessions.css. Times are UTC, like the table's.
         </span>
     </span>
     {% if session.started_at %}
-    <span class="session-card-clock" data-session-elapsed data-elapsed-plain
+    <span class="number-xl session-card-clock" data-session-elapsed data-elapsed-plain
         data-started-at="{{ session.started_at|date:'c' }}"></span>
     {% endif %}
     {% include "web/components/button.html" with text="Reconnect" icon="arrow-path" href=live_url %}
 </section>
 {% else %}
-<div class="session-card session-card-upcoming">
+<div class="card session-card session-card-upcoming">
     <span class="session-card-when">
         {% if session.scheduled_at %}
-        <span class="session-card-time">{{ session.scheduled_at|date:"H:i" }}</span>
-        <span class="session-card-soon">
+        <span class="number-l session-card-time">{{ session.scheduled_at|date:"H:i" }}</span>
+        <span class="text-meta session-card-soon">
             {% if session.scheduled_at <= now %}Due now{% elif session.scheduled_at|date:"Ymd" == now|date:"Ymd" %}in {{ session.scheduled_at|timeuntil:now }}{% else %}{{ session.scheduled_at|date:"D j M" }}{% endif %}
         </span>
         {% else %}
-        <span class="session-card-time">&ndash;</span>
-        <span class="session-card-soon">No time set</span>
+        <span class="number-l session-card-time">&ndash;</span>
+        <span class="text-meta session-card-soon">No time set</span>
         {% endif %}
     </span>
-    <span class="session-avatar session-card-avatar-small" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
+    <span class="avatar" aria-hidden="true">{{ user.first_name|first }}{{ user.last_name|first }}</span>
     <span class="session-card-text">
         <strong class="session-card-person">{{ user.get_full_name }}</strong>
     </span>
-    {# Opens the session dialog as Start session (new-session-dialog.js): Now chosen, the board required. #}
+    {# Opens the session dialog as Start session: Now chosen, the board required. #}
     <button type="button" class="button button-primary"
         data-edit-session="{% url 'web:session' session.id %}" data-start
         data-first-name="{{ user.first_name }}" data-last-name="{{ user.last_name }}"

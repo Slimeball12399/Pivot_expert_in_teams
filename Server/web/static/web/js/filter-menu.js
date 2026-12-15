@@ -1,4 +1,4 @@
-// Filter menus (web/components/filter_menu.html). The Filters button opens a
+// Filter menus. The Filters button opens a
 // panel of tag groups. In a group with data-multiple="false" picking a tag
 // unselects the others (one per group, and one always stays selected); with
 // "true" each tag turns on and off by itself.

@@ -2,7 +2,7 @@
 (TCP BATCH, UDP LIVE) are laid out in bytes, and how they are signed and
 encrypted. Agreed with the embedded team; their simulator (pivot-board-sim)
 speaks exactly this. What the rest of `live` talks about (Command, Event,
-OpState, Mode, Reason) is in live/board_comms/commands.py; the flow is in live/board_comms/BoardComms.md.
+OpState, Mode, Reason) is in the commands; the flow is in the design document.
 
 Everything is little-endian and packed, numbers are integers on the wire:
 positions in 0.1 mm, angles in 0.01 degree, times in microseconds.
@@ -51,8 +51,8 @@ class FrameType(IntEnum):
     ACK = 5  # server -> board: samples up to here are stored
     PING = 6  # server -> board: keep-alive; the first one sets the board's clock
     PONG = 7  # board -> server: answer to PING
-    CMD = 8  # server -> board: a Command (live/board_comms/commands.py)
-    EVENT = 9  # board -> server: an Event (live/board_comms/commands.py)
+    CMD = 8  # server -> board: a Command
+    EVENT = 9  # board -> server: an Event
     STATUS_REQ = 10  # server -> board: alive poll
     STATUS = 11  # board -> server: answer to STATUS_REQ
 

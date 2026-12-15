@@ -10,7 +10,7 @@ TRAINER = {"first_name": "Anne", "last_name": "Trainer"}
 
 
 class InviteEndpointTests(APITestCase):
-    """The HTTP layer. The rules are tested in accounts/tests/test_invites.py."""
+    """The HTTP layer. The rules are tested with the invites service."""
 
     def setUp(self):
         self.trainer = make_trainer("anne@example.com")

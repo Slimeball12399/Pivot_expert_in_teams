@@ -13,8 +13,8 @@ from .test_commands import CommandsServiceTestCase
 
 # StabilityLiveService: the live 5 s stability windows of a talk being
 # recorded, from the samples the board gateway stores. The measures
-# themselves are tested in core/tests/test_stability_analysis.py; the scores
-# come from ScoresService with the bands in core/stability_ranges.json.
+# themselves are tested with the stability analysis; the scores
+# come from the scores service with the stability bands.
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 

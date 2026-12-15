@@ -1,6 +1,6 @@
-"""The stability measures from a board's samples, as core/Stability
-measures.md defines them, turned into the stability result models in
-core/models/results.py (PartialStabilityResult, FullStabilityResult).
+"""The stability measures from a board's samples, as the stability measures
+document defines them, turned into the stability result models
+(PartialStabilityResult, FullStabilityResult).
 
 Like VoiceAnalysis for the voice: samples in, unsaved results out. Nothing
 is fetched, scored or saved here; the caller does that (the worker's job in

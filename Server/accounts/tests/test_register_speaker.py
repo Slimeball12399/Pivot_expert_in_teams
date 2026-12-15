@@ -13,7 +13,7 @@ from .utils import FIXED_NOW, frozen_now
 
 PASSWORD = "Str0ng-test-pass!"
 
-# The validators themselves are tested in test_validators.py.
+# The validators themselves are tested on their own.
 # This file checks what register_speaker adds on top: creating both models,
 # that each field's validation is wired up, collecting errors, and rollback.
 

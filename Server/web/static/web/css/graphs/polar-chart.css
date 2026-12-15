@@ -1,4 +1,4 @@
-/* Polar chart (web/components/polar_chart.html). Always square: it takes the
+/* Polar chart. Always square: it takes the
    width of its parent and the same height, so the rings stay round. The
    maximum keeps it from taking over a wide card; the minimum keeps it
    readable on a small screen. */
