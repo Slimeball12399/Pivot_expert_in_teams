@@ -1,0 +1,17 @@
+{% comment %}
+Trend badge: how a speaker's scores moved over the last 4 weeks
+(ProgressService.get_speakers_summary, "trend").
+
+  {% include "web/components/trend_badge.html" with status=trend.speech.status %}
+
+  status   "improving", "stagnating", "needs_help" or None (nothing to compare)
+{% endcomment %}
+{% if status == "improving" %}
+{% include "web/components/badge.html" with text="Improving" tone="success" %}
+{% elif status == "stagnating" %}
+{% include "web/components/badge.html" with text="Stagnating" tone="warning" %}
+{% elif status == "needs_help" %}
+{% include "web/components/badge.html" with text="Needs help" tone="error" %}
+{% else %}
+{% include "web/components/badge.html" with text="No trend" %}
+{% endif %}

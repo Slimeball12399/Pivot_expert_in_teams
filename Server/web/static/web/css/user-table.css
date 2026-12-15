@@ -9,7 +9,8 @@
    The email is always under the name, not a column of its own.
 
    speakers (the default filter)
-     800px and up   Name, Sessions, Last session, Speech, Stability, Actions
+     1024px and up  Name, Sessions, Last session, Speech, Stability, Trend, Actions
+     800 to 1023px  without Trend
      480 to 799px   a list: name, email and "sessions · last" under it, the two scores, actions
      below 480px    the list without the scores
 
@@ -30,8 +31,8 @@
 }
 
 .user-table[data-layout="speakers"] {
-    /* Name, Sessions, Last session, Speech, Stability, Actions */
-    --user-table-columns: minmax(0, 1.6fr) 80px 120px 96px 96px 48px;
+    /* Name, Sessions, Last session, Speech, Stability, Trend, Actions */
+    --user-table-columns: minmax(0, 1.6fr) 80px 120px 96px 96px 120px 48px;
 }
 
 .user-table-row {
@@ -249,6 +250,17 @@
 }
 
 /* ---------- narrower screens: speakers layout ---------- */
+
+/* Below 1024px: no room for the trend tag. */
+@media (max-width: 1023px) {
+    .user-table[data-layout="speakers"] {
+        --user-table-columns: minmax(0, 1.6fr) 80px 120px 96px 96px 48px;
+    }
+
+    .user-table[data-layout="speakers"] .user-table-trend {
+        display: none;
+    }
+}
 
 /* Below 800px: a list. Sessions and last session move under the name. */
 @media (max-width: 799px) {

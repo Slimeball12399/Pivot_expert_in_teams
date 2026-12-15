@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/filter-menu.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/pagination.css' %}">
 <script src="{% static 'web/js/invite-dialog.js' %}" defer></script>
 <script src="{% static 'web/js/filter-menu.js' %}" defer></script>
 {% endblock %}
@@ -51,6 +52,7 @@
             <div class="user-table-last" role="columnheader">Last session</div>
             <div class="user-table-speech" role="columnheader">Speech</div>
             <div class="user-table-stability" role="columnheader">Stability</div>
+            <div class="user-table-trend" role="columnheader">Trend</div>
             {% else %}
             <div class="user-table-status" role="columnheader">Status</div>
             <div class="user-table-activity" role="columnheader">Activity</div>
@@ -70,6 +72,7 @@
         </p>
         {% endfor %}
     </div>
+    {% include "web/components/pagination.html" %}
 </section>
 
 {# Invite dialog. Suggestions from web:invite_suggestions; Send invite posts to web:invite_create. #}

@@ -1,8 +1,12 @@
 """A speaker's progress over time, from the scores of their talks: one week's
 scores and the overview under their profile (the data cards on a speaker's
-page, later the users table), and the points of the progress graph with the
-first and latest detailed results. For the web pages and the app alike;
+page, the users table and the home cards: one fetch for one or many
+speakers, then one calculation), their trend over the last weeks, and the
+points of the progress graph with the first and latest detailed results. For the web pages and the app alike;
 nothing is saved here.
+
+No queries in this module: the data comes from ProgressDataService, which only
+fetches, and this module only calculates over it.
 
 Only talks that count are used: in finished sessions, not discarded. Their
 scores and measures are those of their full voice and full stability results
@@ -16,21 +20,23 @@ themselves. The caller has already checked the user may see the speaker.
 from datetime import datetime, time, timedelta, timezone as dt_timezone
 
 from django.core.exceptions import ValidationError
-from django.db.models import Avg, Count, Q
-from django.db.models.functions import TruncWeek
 from django.utils import timezone
 
-from accounts.models import SpeakerProfile
-from core.models import FullStabilityResult, FullVoiceResult, Session, Talk
-from core.services.ScoresService import MEANINGFUL_SCORE_CHANGE, RANGES, measure_change
+from core.services.ProgressDataService import (
+    STABILITY_MEASURES,
+    VOICE_MEASURES,
+    fetch_first_talk_day,
+    fetch_measure_averages,
+    fetch_progress_points,
+    fetch_speaker_sex,
+    fetch_speakers_data,
+)
+from core.services.ScoresService import MEANINGFUL_SCORE_CHANGE, measure_change
 
-# The talks that count, for Talk queries.
-COUNTED_TALKS = Q(session__status=Session.Status.FINISHED) & ~Q(status=Talk.Status.DISCARDED)
-# The same from a Session, for its talks.
-COUNTED_SESSION_TALKS = ~Q(talks__status=Talk.Status.DISCARDED)
-
-# get_speaker_overview: the score change is against the week this many weeks earlier.
-CHANGE_WEEKS = 4
+# calculate_summaries: a score is compared with the average of the talks of
+# the weeks before its week, up to this many. So this week and this many
+# weeks before it are fetched, no more.
+COMPARE_WEEKS = 4
 
 # get_progress: "per" a point, and the periods it can show, back from the end
 # (None: all time, from the first counted talk).
@@ -45,160 +51,113 @@ DEFAULT_PER = "week"
 DEFAULT_PERIOD = "8w"
 # Error code (ValidationError.code) the web views and the API react to.
 INVALID_RANGE = "invalid_range"
-# get_score_trend: the length of each of the two stretches that are compared.
-TREND_WEEKS = 4
-
-# The detailed measures, in the order of the ranges files: the ones that are
-# scored, so each change can be judged better or worse.
-VOICE_MEASURES = [key for key in RANGES if hasattr(FullVoiceResult, key)]
-STABILITY_MEASURES = [key for key in RANGES if hasattr(FullStabilityResult, key)]
 
 
-def get_week_scores(speaker_id, day=None, trainer=None) -> dict:
-    """The speaker's scores in one week: the average voice_score (speech) and
-    stability_score (stability) of their counted talks that week, 0 to 100,
-    rounded, or None without any. `day` is any day of the week (default
-    today, UTC). {"week_start" (its Monday), "week_end" (its Sunday),
-    "speech", "stability", "talks" (how many talks counted)}."""
-    day = day or timezone.now().date()
-    week_start = day - timedelta(days=day.weekday())
-    begin = datetime.combine(week_start, time.min, tzinfo=dt_timezone.utc)
-    talks = Talk.objects.filter(
-        COUNTED_TALKS, session__speaker__user_id=speaker_id,
-        session__started_at__gte=begin, session__started_at__lt=begin + timedelta(days=7))
-    if trainer is not None:
-        talks = talks.filter(session__trainer=trainer)
-    scores = talks.aggregate(
-        speech=Avg("full_voice_result__voice_score"),
-        stability=Avg("full_stability_result__stability_score"),
-        talks=Count("id"))
-    return {
-        "week_start": week_start,
-        "week_end": week_start + timedelta(days=6),
-        "speech": round(scores["speech"]) if scores["speech"] is not None else None,
-        "stability": round(scores["stability"]) if scores["stability"] is not None else None,
-        "talks": scores["talks"],
-    }
+def calculate_summaries(data, speaker_ids) -> dict:
+    """The one calculation, over the data of ProgressDataService.fetch_speakers_data (no queries,
+    so it works the same for one speaker or many, and can be tried with a
+    hand-made `data`): {speaker id: {"overview", "trend"}}.
 
+    Each score on its own: the speaker's latest week with a score (this
+    week, else the latest earlier one fetched) against the average of their
+    talks in the up to COMPARE_WEEKS weeks before it that have talks. The
+    change is the difference of the two rounded scores; with no earlier week
+    there is none.
 
-def get_speaker_overview(speaker_id, day=None, trainer=None) -> dict:
-    """What the data cards under a speaker's profile show, for the week of
-    `day` (default this week, UTC):
-
-    - "week_start", "week_end": that week, Monday to Sunday
-    - "speech", "stability": {"score": that week's score (get_week_scores),
-      "change": how much it went up (+) or down (-) against the week
-      CHANGE_WEEKS weeks earlier, "week_start", "week_end", "current"}, None
-      where a week has no score. Without a score this week, the latest earlier
-      week that has one is used instead (each score on its own), "current"
-      False, and its change is against CHANGE_WEEKS weeks before that week
+    "overview", what the data cards under a speaker's profile and the speaker
+    columns of the users table show:
+    - "week_start", "week_end": this week, Monday to Sunday
+    - "speech", "stability": {"score": the latest week's average (0 to 100,
+      rounded), "change", "week_start", "week_end": that week, "current":
+      whether that is this week, "since": the Monday of the earliest week the
+      change is against}; None where there is no score or no change
     - "sessions": {"finished": how many finished sessions they have,
       "deleted": how many were deleted}, all time
-    - "last_session": {"id", "started_at"} of the latest session that
-      started, deleted ones left out; None without one
-    """
-    day = day or timezone.now().date()
-    week = get_week_scores(speaker_id, day, trainer)
-    sessions = Session.objects.filter(speaker__user_id=speaker_id)
-    if trainer is not None:
-        sessions = sessions.filter(trainer=trainer)
-    counts = sessions.aggregate(
-        finished=Count("id", filter=Q(status=Session.Status.FINISHED)),
-        deleted=Count("id", filter=Q(status=Session.Status.DELETED)))
-    last = (sessions.filter(started_at__isnull=False)
-            .exclude(status=Session.Status.DELETED)
-            .order_by("-started_at")
-            .values("id", "started_at")
-            .first())
-    # Talks from before this week, for a score the week doesn't have yet.
-    before = Talk.objects.filter(
-        COUNTED_TALKS, session__speaker__user_id=speaker_id,
-        session__started_at__lt=datetime.combine(week["week_start"], time.min, tzinfo=dt_timezone.utc))
-    if trainer is not None:
-        before = before.filter(session__trainer=trainer)
-    scores = {}
-    for key, field in (("speech", "full_voice_result__voice_score"),
-                       ("stability", "full_stability_result__stability_score")):
-        shown = week
-        if week[key] is None:
-            latest = (before.filter(**{f"{field}__isnull": False})
-                      .order_by("-session__started_at")
-                      .values_list("session__started_at", flat=True)
-                      .first())
-            if latest is not None:
-                shown = get_week_scores(speaker_id, latest.date(), trainer)
-        earlier = get_week_scores(speaker_id, shown["week_start"] - timedelta(weeks=CHANGE_WEEKS), trainer)
-        change = None
-        if shown[key] is not None and earlier[key] is not None:
-            change = shown[key] - earlier[key]
-        scores[key] = {
-            "score": shown[key],
-            "change": change,
-            "week_start": shown["week_start"],
-            "week_end": shown["week_end"],
-            "current": shown is week,
-        }
-    return {
-        "week_start": week["week_start"],
-        "week_end": week["week_end"],
-        **scores,
-        "sessions": counts,
-        "last_session": last,
-    }
+    - "last_session": {"started_at"} of the latest session that started,
+      deleted ones left out; None without one
 
-
-def get_score_trend(speaker_id, day=None, trainer=None) -> dict:
-    """How the speaker is doing, for the main screen: their scores of the last
-    TREND_WEEKS weeks (the 4 weeks ending on `day`, default today, UTC)
-    against the TREND_WEEKS weeks before, from the counted talks.
-
-    - "speech", "stability": {"now", "before", "change"}: the average score
-      of each stretch (0 to 100, 1 decimal) and now - before; None where a
-      stretch has no score
-    - "change": the mean of the changes there are (one measure's alone if
-      the other can't be told), None if neither can
+    "trend", how they are doing, for the main screen and the users table:
+    - "speech", "stability": {"now", "before", "change", "status"}: the two
+      scores, the change and its status (as below)
+    - "change": the mean of the changes there are (one measure's alone if the
+      other can't be told), None if neither can
     - "status": "improving" when change is at least MEANINGFUL_SCORE_CHANGE,
       "needs_help" when it is at least that much below zero, else
       "stagnating"; None when there is no change to judge
     """
-    day = day or timezone.now().date()
-    now_begin = datetime.combine(day - timedelta(weeks=TREND_WEEKS) + timedelta(days=1), time.min, tzinfo=dt_timezone.utc)
-    before_begin = now_begin - timedelta(weeks=TREND_WEEKS)
-    finish = datetime.combine(day + timedelta(days=1), time.min, tzinfo=dt_timezone.utc)
-    talks = Talk.objects.filter(
-        COUNTED_TALKS, session__speaker__user_id=speaker_id,
-        session__started_at__gte=before_begin, session__started_at__lt=finish)
-    if trainer is not None:
-        talks = talks.filter(session__trainer=trainer)
-    in_now = Q(session__started_at__gte=now_begin)
-    in_before = Q(session__started_at__lt=now_begin)
-    averages = talks.aggregate(
-        speech_now=Avg("full_voice_result__voice_score", filter=in_now),
-        speech_before=Avg("full_voice_result__voice_score", filter=in_before),
-        stability_now=Avg("full_stability_result__stability_score", filter=in_now),
-        stability_before=Avg("full_stability_result__stability_score", filter=in_before))
-    result = {}
-    changes = []
-    for key in ("speech", "stability"):
-        now, before = averages[f"{key}_now"], averages[f"{key}_before"]
-        change = round(now - before, 1) if now is not None and before is not None else None
-        if change is not None:
-            changes.append(change)
-        result[key] = {
-            "now": round(now, 1) if now is not None else None,
-            "before": round(before, 1) if before is not None else None,
-            "change": change,
+    week_start = data["week_start"]
+    summaries = {}
+    for speaker_id in speaker_ids:
+        key = str(speaker_id)
+        weeks = data["weeks"].get(key, {})
+        scores = {}
+        trend = {}
+        changes = []
+        for measure in ("speech", "stability"):
+            scored = sorted(week for week, row in weeks.items()
+                            if week <= week_start and row[f"{measure}_n"])
+            latest = scored[-1] if scored else week_start
+            # The weeks before the latest, up to COMPARE_WEEKS back, averaged over their talks.
+            before = [week for week in scored if latest - timedelta(weeks=COMPARE_WEEKS) <= week < latest]
+            score = earlier = change = None
+            if scored:
+                score = round(weeks[latest][f"{measure}_sum"] / weeks[latest][f"{measure}_n"])
+            if before:
+                earlier = round(sum(weeks[week][f"{measure}_sum"] for week in before)
+                                / sum(weeks[week][f"{measure}_n"] for week in before))
+                change = score - earlier
+                changes.append(change)
+            scores[measure] = {
+                "score": score,
+                "change": change,
+                "week_start": latest,
+                "week_end": latest + timedelta(days=6),
+                "current": latest == week_start,
+                "since": before[0] if before else None,
+            }
+            trend[measure] = {"now": score, "before": earlier, "change": change}
+        trend["change"] = round(sum(changes) / len(changes), 1) if changes else None
+        # Each measure's and the combined change judged the same way.
+        for entry in (trend["speech"], trend["stability"], trend):
+            change = entry["change"]
+            if change is None:
+                entry["status"] = None
+            elif change >= MEANINGFUL_SCORE_CHANGE:
+                entry["status"] = "improving"
+            elif change <= -MEANINGFUL_SCORE_CHANGE:
+                entry["status"] = "needs_help"
+            else:
+                entry["status"] = "stagnating"
+
+        count = data["counts"].get(key, {})
+        last_started = count.get("last_started")
+        summaries[speaker_id] = {
+            "overview": {
+                "week_start": week_start,
+                "week_end": week_start + timedelta(days=6),
+                **scores,
+                "sessions": {"finished": count.get("finished", 0), "deleted": count.get("deleted", 0)},
+                "last_session": {"started_at": last_started} if last_started else None,
+            },
+            "trend": trend,
         }
-    change = round(sum(changes) / len(changes), 1) if changes else None
-    status = None
-    if change is not None:
-        if change >= MEANINGFUL_SCORE_CHANGE:
-            status = "improving"
-        elif change <= -MEANINGFUL_SCORE_CHANGE:
-            status = "needs_help"
-        else:
-            status = "stagnating"
-    return {**result, "change": change, "status": status}
+    return summaries
+
+
+def get_speakers_summary(speaker_ids, day=None, trainer=None) -> dict:
+    """For many speakers at once (a page of the users table, the home cards):
+    {speaker id: {"overview", "trend"}} (see calculate_summaries), from four
+    queries however many speakers. `day` (default today, UTC) is the day the
+    week and the last weeks are counted from."""
+    speaker_ids = list(speaker_ids)
+    data = fetch_speakers_data(speaker_ids, day or timezone.now().date(), COMPARE_WEEKS, trainer)
+    return calculate_summaries(data, speaker_ids)
+
+
+def get_speaker_summary(speaker_id, day=None, trainer=None) -> dict:
+    """get_speakers_summary for one speaker, e.g. their own page: the same
+    fetch and the same calculation, with a list of one."""
+    return get_speakers_summary([speaker_id], day, trainer)[speaker_id]
 
 
 def get_progress(speaker_id, per=DEFAULT_PER, period=DEFAULT_PERIOD, start=None, end=None,
@@ -236,19 +195,12 @@ def get_progress(speaker_id, per=DEFAULT_PER, period=DEFAULT_PERIOD, start=None,
         raise ValueError(f"Unknown per: {per}")
     if period not in PERIODS:
         raise ValueError(f"Unknown period: {period}")
-    talks = Talk.objects.filter(COUNTED_TALKS, session__speaker__user_id=speaker_id)
-    sessions = Session.objects.filter(status=Session.Status.FINISHED, speaker__user_id=speaker_id)
-    if trainer is not None:
-        talks = talks.filter(session__trainer=trainer)
-        sessions = sessions.filter(trainer=trainer)
 
     given = start is not None or end is not None
     end = end or timezone.now().date()
     # The range never reaches back before the first counted talk: a period
     # longer than their history shows only as much as they have.
-    first_started = talks.order_by("session__started_at").values_list(
-        "session__started_at", flat=True).first()
-    first_day = first_started.date() if first_started else end
+    first_day = fetch_first_talk_day(speaker_id, trainer) or end
     if start is None:
         start = end - PERIODS[period] + timedelta(days=1) if PERIODS[period] is not None else first_day
     start = max(start, min(first_day, end))
@@ -259,19 +211,10 @@ def get_progress(speaker_id, per=DEFAULT_PER, period=DEFAULT_PERIOD, start=None,
         end = end + timedelta(days=6 - end.weekday())
     begin = datetime.combine(start, time.min, tzinfo=dt_timezone.utc)
     finish = datetime.combine(end + timedelta(days=1), time.min, tzinfo=dt_timezone.utc)
-    talks = talks.filter(session__started_at__gte=begin, session__started_at__lt=finish)
 
+    rows = fetch_progress_points(speaker_id, per, begin, finish, trainer)
     if per == "week":
-        weeks = {
-            row["week"].date(): row
-            # order_by(): without it the talks' own ordering would split the groups.
-            for row in talks.annotate(week=TruncWeek("session__started_at"))
-            .order_by()
-            .values("week")
-            .annotate(speech=Avg("full_voice_result__voice_score"),
-                      stability=Avg("full_stability_result__stability_score"),
-                      talks=Count("id"))
-        }
+        weeks = {row["week"]: row for row in rows}
         points = []
         monday = start
         while monday <= end:
@@ -287,19 +230,13 @@ def get_progress(speaker_id, per=DEFAULT_PER, period=DEFAULT_PERIOD, start=None,
     else:
         points = [
             {
-                "id": session.id,
-                "date": session.started_at,
-                "speech": round(session.speech, 1) if session.speech is not None else None,
-                "stability": round(session.stability, 1) if session.stability is not None else None,
-                "talks": session.talk_count,
+                "id": row["id"],
+                "date": row["date"],
+                "speech": round(row["speech"], 1) if row["speech"] is not None else None,
+                "stability": round(row["stability"], 1) if row["stability"] is not None else None,
+                "talks": row["talks"],
             }
-            for session in sessions.filter(started_at__gte=begin, started_at__lt=finish)
-            .annotate(
-                speech=Avg("talks__full_voice_result__voice_score", filter=COUNTED_SESSION_TALKS),
-                stability=Avg("talks__full_stability_result__stability_score",
-                              filter=COUNTED_SESSION_TALKS),
-                talk_count=Count("talks", filter=COUNTED_SESSION_TALKS))
-            .order_by("started_at")
+            for row in rows
         ]
 
     scored = [point for point in points
@@ -316,16 +253,11 @@ def get_progress(speaker_id, per=DEFAULT_PER, period=DEFAULT_PERIOD, start=None,
             averages[name] = {}
         elif per == "week":
             week_begin = datetime.combine(point["start"], time.min, tzinfo=dt_timezone.utc)
-            averages[name] = talks.filter(
-                session__started_at__gte=week_begin,
-                session__started_at__lt=week_begin + timedelta(days=7)).aggregate(
-                **{key: Avg(f"full_voice_result__{key}") for key in VOICE_MEASURES},
-                **{key: Avg(f"full_stability_result__{key}") for key in STABILITY_MEASURES})
+            averages[name] = fetch_measure_averages(
+                speaker_id, week_begin, week_begin + timedelta(days=7), trainer=trainer)
         else:
-            averages[name] = talks.filter(session_id=point["id"]).aggregate(
-                **{key: Avg(f"full_voice_result__{key}") for key in VOICE_MEASURES},
-                **{key: Avg(f"full_stability_result__{key}") for key in STABILITY_MEASURES})
-    sex = SpeakerProfile.objects.filter(user_id=speaker_id).values_list("sex", flat=True).first()
+            averages[name] = fetch_measure_averages(speaker_id, session_id=point["id"], trainer=trainer)
+    sex = fetch_speaker_sex(speaker_id)
     measures = {"voice": [], "stability": []}
     for group, keys in (("voice", VOICE_MEASURES), ("stability", STABILITY_MEASURES)):
         for key in keys:

@@ -42,6 +42,7 @@ from live.models import Connection
 
 from ..decorators import role_required
 from ..forms import SessionBaseForm, SessionCreateForm
+from ..pagination import paginate
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,8 @@ def session_list(request):
             period = DEFAULT_PERIOD
         query = request.GET.get("q", "").strip()
         trainer = request.user.admin_profile
-        rows = list(get_sessions(trainer, status, query, period))
+        page, querystring = paginate(request, get_sessions(trainer, status, query, period))
+        rows = list(page)
         # The cards above the table: the live session, to
         # reconnect to; without one the next two upcoming ones, the soonest
         # first, those without a time after them.
@@ -130,6 +132,8 @@ def session_list(request):
             "status": status,
             "period": period,
             "rows": rows,
+            "page": page,
+            "querystring": querystring,
             # The filter menu, as on the Users page.
             "filter_groups": [
                 {"name": "status", "label": "Status", "multiple": False,

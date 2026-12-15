@@ -2,9 +2,9 @@
 One row of the users table, for a speaker or an invite.
 Needs `row` with the fields of
 accounts.dbviews.TrainerUser (kind, state, first_name, last_name, email,
-since, expires), speakers also sessions, last_session, speech, stability and their _change,
+since, expires), speakers also sessions, last_session, speech, stability and their _change, trend (the status of get_speakers_summary's trend),
 and `layout`: "mixed" (Status, Activity and Since columns) or "speakers"
-(Sessions, Last session, Speech and Stability columns).
+(Sessions, Last session, Speech, Stability and Trend columns).
 
 The email is always under the name ("Not joined yet" for an invite). In the
 narrow list layout a meta line under it stands in for the hidden columns.
@@ -51,6 +51,9 @@ narrow list layout a meta line under it stands in for the hidden columns.
     </div>
     <div class="user-table-stability" role="cell">
         {% include "web/components/score.html" with value=row.stability change=row.stability_change measure="stability" %}
+    </div>
+    <div class="user-table-trend" role="cell">
+        {% include "web/components/trend_badge.html" with status=row.trend %}
     </div>
     {% else %}
     <div class="user-table-status" role="cell">

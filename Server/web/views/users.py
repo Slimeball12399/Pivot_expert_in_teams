@@ -3,8 +3,8 @@ invites, with search and filters), the invite dialog with its email
 suggestions, and resending or cancelling an invite. Also one speaker's page
 and its progress as JSON.
 
-Sessions don't exist yet, so the session columns (sessions, last session,
-speech and stability scores) stay empty for now.
+The speaker columns (sessions, last session, speech and stability scores
+and the trend tag) come from ProgressService, for the whole page at once.
 """
 
 from django.contrib import messages
@@ -31,12 +31,14 @@ from core.services.ProgressService import (
     DEFAULT_PER,
     DEFAULT_PERIOD,
     get_progress,
-    get_speaker_overview,
+    get_speaker_summary,
+    get_speakers_summary,
 )
 from core.services.SessionsService import get_speaker_sessions
 
 from ..decorators import role_required
 from ..forms import ProgressForm
+from ..pagination import paginate
 
 # The status values of the filter menu are the keys of USER_FILTERS.
 STATUS_OPTIONS = [
@@ -71,11 +73,22 @@ def user_list(request):
         status = DEFAULT_STATUS
     query = request.GET.get("q", "").strip()
 
-    rows = list(get_users(trainer, status, query))
+    page, querystring = paginate(request, get_users(trainer, status, query))
+    rows = list(page)
+    # The speaker columns of the page's rows, all speakers in a few queries:
+    # what the data cards of their page show, and the tag from their last
+    # 4 weeks.
+    speaker_ids = [row.id for row in rows if row.kind == "speaker"]
+    summaries = get_speakers_summary(speaker_ids, trainer=trainer)
     for row in rows:
-        # Until there are sessions: the speaker columns stay empty.
-        row.sessions, row.last_session = 0, None
-        row.speech = row.speech_change = row.stability = row.stability_change = None
+        if row.kind != "speaker":
+            continue
+        overview = summaries[row.id]["overview"]
+        row.sessions = overview["sessions"]["finished"]
+        row.last_session = overview["last_session"]["started_at"] if overview["last_session"] else None
+        row.speech, row.speech_change = overview["speech"]["score"], overview["speech"]["change"]
+        row.stability, row.stability_change = overview["stability"]["score"], overview["stability"]["change"]
+        row.trend = summaries[row.id]["trend"]["status"]
 
     return render(request, "web/users.html", {
         "speaker_count": get_users(trainer, "speakers").count(),
@@ -84,6 +97,8 @@ def user_list(request):
         "query": query,
         "filter_groups": filter_groups(status),
         "rows": rows,
+        "page": page,
+        "querystring": querystring,
         "layout": "speakers" if status == "speakers" else "mixed",
     })
 
@@ -91,7 +106,7 @@ def user_list(request):
 @role_required(User.Role.ADMIN)
 def user_detail(request, user_id):
     """One speaker's page: the profile card (get_speaker), the data cards
-    (get_speaker_overview, this week), the progress graph and the detailed
+    (get_speaker_summary, this week), the progress graph and the detailed
     measures (get_progress with its defaults; the page's script asks
     user_progress for another range), and at the bottom their sessions
     (get_speaker_sessions), with Show all, the Sessions page searched by
@@ -109,7 +124,7 @@ def user_detail(request, user_id):
     progress = get_progress(speaker.id, trainer=trainer)
     return render(request, "web/user.html", {
         "speaker": speaker,
-        "overview": get_speaker_overview(speaker.id, trainer=trainer),
+        "overview": get_speaker_summary(speaker.id, trainer=trainer)["overview"],
         "progress_data": {"progress": progress, "graph": get_progress_graph(progress)},
         "sessions": sessions,
         "show_all_url": f"{reverse('web:sessions')}?{urlencode({'q': speaker.email})}",
