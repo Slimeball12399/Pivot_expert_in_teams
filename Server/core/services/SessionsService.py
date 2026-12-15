@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Prefetch, Q
+from django.db.models import Avg, Count, F, Prefetch, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -152,8 +152,10 @@ def get_sessions(trainer, status="past", query="", period="all", speaker_id=None
     part).
 
     Each session has `date`: when it started, else when it is scheduled, else
-    when it was created (the date the page shows), and `talk_count`: its talks
-    without the discarded ones.
+    when it was created (the date the page shows), `talk_count`: its talks
+    without the discarded ones, and `speech` and `stability`: the average
+    voice_score and stability_score of those talks (0 to 100, unrounded), None
+    when none has one.
 
     period, one of SESSION_PERIODS: the calendar period, in UTC, that `date`
     is in, the whole of it (so "week" under upcoming is the rest of this week):
@@ -192,15 +194,18 @@ def get_sessions(trainer, status="past", query="", period="all", speaker_id=None
             Q(speaker__user__first_name__icontains=query)
             | Q(speaker__user__last_name__icontains=query)
             | Q(speaker__user__email__icontains=query))
+    counted = ~Q(talks__status=Talk.Status.DISCARDED)
     return (sessions.select_related("speaker__user")
-            .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
+            .annotate(talk_count=Count("talks", filter=counted),
+                      speech=Avg("talks__full_voice_result__voice_score", filter=counted),
+                      stability=Avg("talks__full_stability_result__stability_score", filter=counted))
             .order_by("-created_at"))
 
 def get_speaker_sessions(trainer, speaker_id, finished=SPEAKER_SESSIONS) -> list[Session]:
     """One speaker's sessions with this trainer, for the speaker's page and
     the app: their next scheduled one (the soonest, those without a time
     after them), if any, then their last `finished` finished ones, newest
-    first. Each as get_sessions() gives them (date, talk_count).
+    first. Each as get_sessions() gives them (date, talk_count, speech, stability).
     `trainer` is an AdminProfile, `speaker_id` the speaker's user id; another
     trainer's speaker simply has none here."""
     upcoming = (get_sessions(trainer, "upcoming", speaker_id=speaker_id)

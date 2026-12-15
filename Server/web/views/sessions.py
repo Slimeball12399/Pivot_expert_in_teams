@@ -121,9 +121,6 @@ def session_list(request):
             Session.objects.filter(trainer=trainer, status=Session.Status.NOT_STARTED)
             .select_related("speaker__user")
             .order_by(F("scheduled_at").asc(nulls_last=True), "created_at")[:2])
-        for row in rows:
-            # Until there are session scores: the score columns stay empty.
-            row.speech = row.stability = None
         return render(request, "web/sessions.html", {
             "live": live,
             "upcoming": upcoming,

@@ -118,9 +118,6 @@ def user_detail(request, user_id):
     except ValidationError:
         raise Http404
     sessions = get_speaker_sessions(trainer, speaker.id)
-    for row in sessions:
-        # Until there are session scores: the score columns stay empty.
-        row.speech = row.stability = None
     progress = get_progress(speaker.id, trainer=trainer)
     return render(request, "web/user.html", {
         "speaker": speaker,
