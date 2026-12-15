@@ -1,4 +1,4 @@
-// Timeline chart (web/components/timeline_chart.html): one measure over time,
+// Timeline chart: one measure over time,
 // optionally with a second one on the same axes (config.second_points, a dashed
 // line in the text colour), with the target band, marker dots and a playhead,
 // drawn with ECharts.
@@ -12,8 +12,8 @@
 //   div.timeline.setData(points, markers, secondPoints)
 //                                          replace the data (markers and secondPoints optional)
 //   div.timeline.setConfig(config)         replace the whole config (axis, band, data), e.g. another talk
-// Colours come from the CSS variables in base.css. They are read again and the
-// chart redrawn whenever the theme switches (data-theme on <html>, see theme.js).
+// Colours come from the CSS variables. They are read again and the
+// chart redrawn whenever the theme switches (data-theme on <html>).
 document.addEventListener("DOMContentLoaded", function () {
     var colors;
 

@@ -1,16 +1,17 @@
-// Polar chart (web/components/polar_chart.html): where the speaker leans, seen
+// Polar chart: where the speaker leans, seen
 // from above, drawn with ECharts on a square x/y plot from -max to max.
 //   x: left (-) to right (+)      y: back (-) to front (+)
-// Three evenly spaced rings (the outer disc in the page background, the inner
-// one green), a dashed trail of the last points and the newest point as a large
-// green circle with a border in the card colour.
-// Everything comes from the div's data attributes (max, trail).
+// Three rings: the outer disc at max in the page background, the green one at
+// target (a third of max unless given), and one halfway between them; a
+// dashed trail of the last points and the newest point as a large green
+// circle with a border in the card colour.
+// Everything comes from the div's data attributes (max, target, trail).
 // After setup the div gets controls for other code:
 //   div.polarChart.addPoint(lr, fb)          add the newest point
 //   div.polarChart.setData([[lr, fb], ...])  replace all points
 // Only the trail and the newest point are updated per point, so it keeps up
-// with live data. Colours come from base.css; they are read again and the
-// chart redrawn whenever the theme switches (data-theme on <html>, see theme.js).
+// with live data. Colours come from the CSS variables; they are read again and the
+// chart redrawn whenever the theme switches (data-theme on <html>).
 document.addEventListener("DOMContentLoaded", function () {
     var colors;
 
@@ -31,6 +32,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     containers.forEach(function (container) {
         var max = Number(container.dataset.max) || 10;
+        // The green circle's radius (the target zone); a third of max when not given.
+        var target = Number(container.dataset.target) || max / 3;
         var trail = Number(container.dataset.trail) || 40;
         var points = [];
         var chart = echarts.init(container);
@@ -93,20 +96,23 @@ document.addEventListener("DOMContentLoaded", function () {
                             var center = api.coord([0, 0]);
                             var cx = center[0];
                             var cy = center[1];
-                            var step = api.size([max / 3, 0])[0];   // one ring's width in pixels
+                            var unit = api.size([1, 0])[0];   // one unit (e.g. a degree) in pixels
+                            var outer = max * unit;
+                            var middle = (max + target) / 2 * unit;   // halfway between the green circle and the edge
+                            var inner = target * unit;
                             var thin = { stroke: colors.line, lineWidth: 1 };
                             return {
                                 type: "group",
                                 children: [
                                     // outer disc in the page background, middle ring as a line
-                                    { type: "circle", shape: { cx: cx, cy: cy, r: step * 3 }, style: Object.assign({ fill: colors.background }, thin) },
-                                    { type: "circle", shape: { cx: cx, cy: cy, r: step * 2 }, style: Object.assign({ fill: "none" }, thin) },
+                                    { type: "circle", shape: { cx: cx, cy: cy, r: outer }, style: Object.assign({ fill: colors.background }, thin) },
+                                    { type: "circle", shape: { cx: cx, cy: cy, r: middle }, style: Object.assign({ fill: "none" }, thin) },
                                     // the cross through the centre, edge to edge of the outer disc
-                                    { type: "line", shape: { x1: cx, y1: cy - step * 3, x2: cx, y2: cy + step * 3 }, style: thin },
-                                    { type: "line", shape: { x1: cx - step * 3, y1: cy, x2: cx + step * 3, y2: cy }, style: thin },
+                                    { type: "line", shape: { x1: cx, y1: cy - outer, x2: cx, y2: cy + outer }, style: thin },
+                                    { type: "line", shape: { x1: cx - outer, y1: cy, x2: cx + outer, y2: cy }, style: thin },
                                     // inner ring: light green fill (its own circle, so the opacity does not fade the outline) and a green outline
-                                    { type: "circle", shape: { cx: cx, cy: cy, r: step }, style: { fill: colors.green, opacity: 0.14 } },
-                                    { type: "circle", shape: { cx: cx, cy: cy, r: step }, style: { fill: "none", stroke: colors.green, lineWidth: 1.5 } }
+                                    { type: "circle", shape: { cx: cx, cy: cy, r: inner }, style: { fill: colors.green, opacity: 0.14 } },
+                                    { type: "circle", shape: { cx: cx, cy: cy, r: inner }, style: { fill: "none", stroke: colors.green, lineWidth: 1.5 } }
                                 ]
                             };
                         }

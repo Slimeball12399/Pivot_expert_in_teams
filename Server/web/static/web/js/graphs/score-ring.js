@@ -1,10 +1,10 @@
-// Score ring (web/components/score_ring.html): a progress ring with the score
+// Score ring: a progress ring with the score
 // in the middle and a label under it, drawn with ECharts' gauge series.
 // Everything comes from the div's data attributes (measure, value, label).
 // After setup the div gets controls for other code:
 //   div.scoreRing.setValue(85)   update the score
-// Colours come from base.css; they are read again and the ring redrawn
-// whenever the theme switches (data-theme on <html>, see theme.js).
+// Colours come from the CSS variables; they are read again and the ring redrawn
+// whenever the theme switches (data-theme on <html>).
 document.addEventListener("DOMContentLoaded", function () {
     var colors;
 

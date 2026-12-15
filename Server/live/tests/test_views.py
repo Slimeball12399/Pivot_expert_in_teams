@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import uuid
@@ -18,8 +19,8 @@ from live.views import INVALID_BODY, NOT_RECORDING, UNAUTHORIZED
 TOKEN = "test-token"
 HEADERS = {"X-Live-Token": TOKEN}
 
-# The live process's internal API (live/views.py), with its own URLconf and
-# no middleware, as pivot/settings_live.py has them. The services are fresh
+# The live process's internal API, with its own URLconf and
+# no middleware, as the live settings have them. The services are fresh
 # for each test, on a temporary folder. The offer and answer are real: a
 # second aiortc peer plays the browser. What the services do with them is
 # tested in their own files.
@@ -34,9 +35,12 @@ class InternalApiTests(SimpleTestCase):
         self.addCleanup(self.audio.close)
         self.connections = ConnectionService(
             ice_servers=[], commands=CommandsService(self.audio), audio=self.audio)
-        self.feedback = FeedbackService(self.audio, self.connections.connections)
+        self.feedback = FeedbackService(self.connections.connections)
+        # The boards (which read the session's board from the database) only
+        # as a mock: what they do is tested in test_board_service.
+        self.boards = mock.AsyncMock()
         for name, service in [("AUDIO", self.audio), ("CONNECTIONS", self.connections),
-                              ("FEEDBACK", self.feedback)]:
+                              ("FEEDBACK", self.feedback), ("BOARDS", self.boards)]:
             patcher = mock.patch.object(runtime, name, service)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -78,6 +82,12 @@ class InternalApiTests(SimpleTestCase):
                 self.assertIn("m=application", sdp)
                 connection = self.connections.connections[(self.session_id, Connection.Kind.TRAINER_AUDIO)]
                 self.assertEqual(connection.state, Connection.State.WAITING_FOR_ANSWER)
+            with self.subTest("the trainer connecting starts the session's board"):
+                self.boards.start_session.assert_awaited_once_with(self.session_id)
+            with self.subTest("and the board channel: unordered, never resent"):
+                self.assertEqual(connection.board_channel.label, "board")
+                self.assertFalse(connection.board_channel.ordered)
+                self.assertEqual(connection.board_channel.maxRetransmits, 0)
 
             await browser.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="offer"))
             await browser.setLocalDescription(await browser.createAnswer())
@@ -94,6 +104,15 @@ class InternalApiTests(SimpleTestCase):
                 response = await self.post("/answer/", answer)
                 self.assertEqual((response.status_code, response.json()["code"]), (409, NOT_WAITING_FOR_ANSWER))
         finally:
+            # An answered connection connects first (up to 5 s): closing it
+            # while aiortc is still connecting makes aiortc's own connect task
+            # fail ("RTCIceTransport is closed", "Task exception was never
+            # retrieved").
+            current = self.connections.connections.get((self.session_id, Connection.Kind.TRAINER_AUDIO))
+            for _ in range(50):
+                if current is None or current.state != Connection.State.CONNECTING:
+                    break
+                await asyncio.sleep(0.1)
             await self.connections.close_session(self.session_id)
             await browser.close()
 

@@ -23,7 +23,7 @@
     outline-offset: 2px;
 }
 
-/* theme.js sets data-theme-choice on <html> before the page is drawn,
+/* The theme script sets data-theme-choice on <html> before the page is drawn,
    so the right icon shows straight away. */
 .theme-toggle-icon {
     display: none;

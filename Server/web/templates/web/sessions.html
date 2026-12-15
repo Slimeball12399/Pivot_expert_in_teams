@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{% static 'web/css/filter-menu.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/pagination.css' %}">
 <script src="{% static 'web/js/new-session-dialog.js' %}" defer></script>
 <script src="{% static 'web/js/filter-menu.js' %}" defer></script>
 <script src="{% static 'web/js/confirm-dialog.js' %}" defer></script>
@@ -42,12 +43,12 @@
         </div>
     </div>
 
-    {# The session cards (session_card.html): the live session to reconnect to, else the next two upcoming ones side by side (only the first where both don't fit). Empty without either. #}
+    {# The session cards: the live session to reconnect to, else the next two upcoming ones side by side (only the first where both don't fit). Empty without either. #}
     <div class="sessions-top">{% if live %}
         {% include "web/components/session_card.html" with session=live kind="live" %}
     {% elif upcoming %}
         <section class="session-cards-next" aria-labelledby="session-cards-next-title">
-            <h2 class="session-cards-title" id="session-cards-next-title">Up next</h2>
+            <h2 class="title-section session-cards-title" id="session-cards-next-title">Up next</h2>
             <div class="session-cards">
                 {% for next in upcoming %}
                 {% include "web/components/session_card.html" with session=next kind="upcoming" %}
@@ -61,10 +62,9 @@
 
     {# Sessions table, the columns as in the design. Search and filter go through the URL (?q=, ?status=). #}
     <div class="session-table" role="table" aria-label="Sessions">
-        <div class="session-table-row session-table-head" role="row">
+        <div class="text-label session-table-row session-table-head" role="row">
             <div class="session-table-date" role="columnheader">Date</div>
             <div class="session-table-user" role="columnheader">User</div>
-            <div class="session-table-board" role="columnheader">Board</div>
             <div class="session-table-length" role="columnheader">Length</div>
             <div class="session-table-talks" role="columnheader">Talks</div>
             <div class="session-table-speech" role="columnheader">Speech</div>
@@ -82,6 +82,7 @@
         </p>
         {% endfor %}
     </div>
+    {% include "web/components/pagination.html" %}
 </section>
 
 {# New session, and editing one from the table (the pencil). #}

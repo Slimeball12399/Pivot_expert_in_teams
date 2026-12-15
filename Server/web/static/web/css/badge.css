@@ -1,19 +1,20 @@
-/* Badge component (web/components/badge.html): a dot and a label in a pill,
+/* Badge component: a dot and a label in a pill,
    like the design system's Badge. The dot carries the colour; the label stays
-   in the text colour, so it never depends on colour alone. */
+   in the text colour (inside a card it takes the colour too, see below), and
+   the word is always there, so it never depends on colour alone. */
 
 .badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     box-sizing: border-box;
     height: 24px;
-    padding: 0 10px;
+    padding: 0 0.625rem;
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--background-raised);
     color: var(--text);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
@@ -28,7 +29,22 @@
     background: var(--text-muted);
 }
 
+/* Inside a card: no border and no side padding, so the dot
+   lines up with the text above it; never stretched across the card. */
+.card .badge {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+}
+
 .badge-success::before { background: var(--green); }
 .badge-warning::before { background: var(--yellow); }
 .badge-error::before { background: var(--red); }
 .badge-info::before { background: var(--blue); }
+
+/* Inside a card the word takes its dot's colour too, in the text colours from
+   the shared colours (readable on the card in both themes). */
+.card .badge-success { color: var(--success-text); }
+.card .badge-warning { color: var(--warning-text); }
+.card .badge-error { color: var(--error-text); }
+.card .badge-info { color: var(--blue); }

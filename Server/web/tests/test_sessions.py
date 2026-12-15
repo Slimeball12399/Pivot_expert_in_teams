@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
+from core.models import Board, FullStabilityResult, FullVoiceResult, PartialVoiceResult, Session, Talk
 from core.services.TalksService import finish_talk
 from live.client import LIVE_UNAVAILABLE, LiveError
 from live.models import Connection
@@ -21,8 +21,8 @@ URL = reverse("web:sessions")
 
 # The Sessions page and creating a session from the new session dialog: the
 # HTTP layer only. The rules (your own speaker, active account, a future
-# time) are tested in core/tests/test_session_crud.py (create_session). The
-# dialog's user search (web:invite_suggestions with own=1) is in test_users.py.
+# time) are tested with the sessions service (create_session). The
+# dialog's user search (web:invite_suggestions with own=1) is tested with the Users page.
 
 
 class SessionsPageTests(TestCase):
@@ -91,8 +91,8 @@ class SessionsPageTests(TestCase):
                 self.assertContains(response, f'name="period" value="{expected}"')
 
     def test_lists_sessions_by_filter_and_search(self):
-        """Which sessions get_sessions() returns is tested in
-        core/tests/test_session_crud.py; here, that the page passes the filter
+        """Which sessions get_sessions() returns is tested with the sessions
+        service; here, that the page passes the filter
         and the search on and shows the rows."""
         maja = make_speaker("maja@example.com", trainer=self.trainer, first_name="Maja", last_name="Holm")
         now = timezone.now()
@@ -136,7 +136,7 @@ class SessionsPageTests(TestCase):
 
 
 class SessionCardTests(TestCase):
-    """The session cards above the table (session_card.html): the live
+    """The session cards above the table: the live
     session to reconnect to, else the next two upcoming ones."""
 
     @classmethod
@@ -166,15 +166,20 @@ class SessionCardTests(TestCase):
         with self.subTest("the soonest first, without a time after them, two at most"):
             self.assertEqual(response.context["upcoming"], [soon, later])
             self.assertNotIn(unscheduled, response.context["upcoming"])
-        with self.subTest("each with Start, posting to its live screen"):
+        with self.subTest("each with Start, opening the session dialog to start it on a board"):
             self.assertContains(response, "Up next")
             self.assertContains(response, "session-card-upcoming", count=2)
-            self.assertContains(response, f'action="{reverse("web:session_live", args=[soon.id])}"')
+            # The card's Start and the row's play button: both open the dialog as Start session.
+            self.assertContains(response, f'data-live-url="{reverse("web:session_live", args=[soon.id])}"')
+            self.assertContains(response, "data-start")
+            self.assertNotContains(response, f'action="{reverse("web:session_live", args=[soon.id])}"')
             self.assertContains(response, "minutes")  # "in 29 minutes" or so, for the soon one
 
     def test_the_live_session_instead(self):
         now = timezone.now()
-        live = self.session(0, status=Session.Status.LIVE, started_at=now - timedelta(minutes=12))
+        board = Board.objects.create(id=101, token="a" * 64, name="PV-0101", studio="Studio A",
+                                     status=Board.Status.IN_SESSION)
+        live = self.session(0, status=Session.Status.LIVE, started_at=now - timedelta(minutes=12), board=board)
         Talk.objects.create(session=live, status=Talk.Status.COMPLETED, started_at=now)
         Talk.objects.create(session=live, status=Talk.Status.DISCARDED, started_at=now)
         self.session(1, scheduled_at=now + timedelta(minutes=30))
@@ -188,6 +193,8 @@ class SessionCardTests(TestCase):
             self.assertContains(response, f'data-started-at="{live.started_at.isoformat()}"')
             self.assertContains(response, f'href="{reverse("web:session_live", args=[live.id])}"')
             self.assertContains(response, "Reconnect")
+        with self.subTest("the board it runs on"):
+            self.assertContains(response, "Board PV-0101")
 
 
 class SessionCreateViewTests(TestCase):
@@ -221,6 +228,8 @@ class SessionCreateViewTests(TestCase):
             self.assertEqual(session.status, Session.Status.NOT_STARTED)
             # Start in the dialog goes on to its live screen.
             self.assertEqual(response.json()["live_url"], reverse("web:session_live", args=[session.id]))
+            # Where the dialog PATCHes it if starting it fails, so it isn't created twice.
+            self.assertEqual(response.json()["url"], reverse("web:session", args=[session.id]))
             self.assertEqual(session.display, Session.Display.WEB)
             self.assertIsNone(session.scheduled_at)
             self.assertEqual([str(m) for m in get_messages(response.wsgi_request)],
@@ -257,9 +266,9 @@ class SessionCreateViewTests(TestCase):
 
 class SessionPageTests(TestCase):
     """GET /sessions/<id>/: one session, with the graphs of its latest talk
-    that has a full voice result and the talks card. The graphs are tested in
-    core/tests/test_graphs_service.py (get_talk_graphs), get_session() in
-    core/tests/test_session_crud.py, the eye's JSON in test_talks.py."""
+    that has a full voice result and the talks card. The graphs
+    (get_talk_graphs) and get_session() are tested with their services, the
+    eye's JSON with the talk endpoints."""
 
     @classmethod
     def setUpTestData(cls):
@@ -310,6 +319,12 @@ class SessionPageTests(TestCase):
             self.assertEqual([talk["duration"] for talk in data["talks"]], [125.0, 40.0, 30.0])
             self.assertEqual([talk["speech"] for talk in data["talks"]], [60.2, 72.6, None])
             self.assertEqual(data["talks"][0]["url"], reverse("web:talk", args=[self.first.id]))
+
+        with self.subTest("each talk's stability score, once its stability job saved it"):
+            self.assertEqual([talk["stability"] for talk in data["talks"]], [None, None, None])
+            FullStabilityResult.objects.create(talk=self.first, stability_score=58.5)
+            data = self.get_json(self.url).json()
+            self.assertEqual([talk["stability"] for talk in data["talks"]], [58.5, None, None])
 
         with self.subTest("the graphs of the latest talk with results, not the one still processing"):
             self.assertEqual(data["talk"]["id"], str(self.talk.id))
@@ -386,7 +401,7 @@ class SessionPageTests(TestCase):
             response = self.client.get(self.url)
             self.assertTemplateUsed(response, "web/components/session_header.html")
             self.assertContains(response, "Mikkel Jensen &middot; Session")
-            # How long it ran: session-header.js shows it from these.
+            # How long it ran: the session header's script shows it from these.
             self.assertContains(response, "<span data-session-talk-count>3 talks</span>", html=False)
             self.assertContains(response, "data-session-elapsed")
             self.assertContains(response, f'data-ended-at="{self.session.ended_at.isoformat()}"')
@@ -427,9 +442,11 @@ class SessionPageTests(TestCase):
         self.assertEqual(data["voice_config"]["points"], [])
         response = self.client.get(reverse("web:session", args=[empty.id]))
         self.assertEqual(response.status_code, 200)
-        # Not started: no length yet, and Start session.
+        # Not started: no length yet, and Start session, which opens the session dialog.
         self.assertNotContains(response, "data-session-elapsed")
         self.assertContains(response, 'id="session-start"')
+        self.assertTemplateUsed(response, "web/components/new_session_dialog.html")
+        self.assertContains(response, f'data-live-url="{reverse("web:session_live", args=[empty.id])}"')
 
     def test_not_found(self):
         other_trainer = make_trainer("bo@example.com")
@@ -447,7 +464,7 @@ class SessionPageTests(TestCase):
 class SessionEditDeleteTests(TestCase):
     """PATCH and DELETE /sessions/<id>/: the edit dialog and the confirm
     dialog from the Sessions table. The HTTP layer only: the rules are tested
-    in core/tests/test_session_crud.py (update_session, delete_session)."""
+    with the sessions service (update_session, delete_session)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -546,7 +563,7 @@ class SessionEditDeleteTests(TestCase):
 class LiveScreenTests(TestCase):
     """/sessions/<id>/live/: GET the live screen of a live session, POST start
     the session. start_session's rules are in core/tests; the connection
-    itself is live.js, in the browser (its endpoint: ConnectTests)."""
+    itself is the live screen's script, in the browser (its endpoint: ConnectTests)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -555,12 +572,18 @@ class LiveScreenTests(TestCase):
         cls.live = Session.objects.create(
             trainer=cls.trainer, speaker=cls.speaker.speaker_profile, status=Session.Status.LIVE,
             started_at=timezone.now() - timedelta(minutes=5))
+        # An online board, free to start on (the gateway sets the status).
+        cls.board = Board.objects.create(id=101, token="a" * 64, name="PV-0101", studio="Studio A", status=Board.Status.ONLINE)
 
     def setUp(self):
         self.client.force_login(self.trainer.user)
 
     def url(self, session):
         return reverse("web:session_live", args=[session.id])
+
+    def post_json(self, session, **data):
+        """POST as the session dialog does: JSON back."""
+        return self.client.post(self.url(session), data, headers={"Accept": "application/json"})
 
     def test_the_live_screen(self):
         self.assertEqual(self.url(self.live), f"/sessions/{self.live.id}/live/")
@@ -609,11 +632,53 @@ class LiveScreenTests(TestCase):
     def test_post_starts_it(self):
         other = make_speaker("sofie@example.com", trainer=self.trainer)
         upcoming = Session.objects.create(trainer=self.trainer, speaker=other.speaker_profile)
-        response = self.client.post(self.url(upcoming))
+        response = self.client.post(self.url(upcoming), {"board_id": self.board.id})
         self.assertRedirects(response, self.url(upcoming), fetch_redirect_response=False)
         upcoming.refresh_from_db()
         self.assertEqual(upcoming.status, Session.Status.LIVE)
         self.assertIsNotNone(upcoming.started_at)
+        self.assertEqual(upcoming.board, self.board)
+
+    def test_post_json_starts_it(self):
+        other = make_speaker("sofie@example.com", trainer=self.trainer)
+        upcoming = Session.objects.create(trainer=self.trainer, speaker=other.speaker_profile)
+        response = self.post_json(upcoming, board_id=self.board.id)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"live_url": self.url(upcoming)})
+        upcoming.refresh_from_db()
+        self.assertEqual(upcoming.status, Session.Status.LIVE)
+        self.assertEqual(upcoming.board, self.board)
+
+        with self.subTest("again (a second click): it is live, so on to its live screen"):
+            response = self.post_json(upcoming, board_id=self.board.id)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"live_url": self.url(upcoming)})
+
+    def test_post_json_that_cant_start(self):
+        other = make_speaker("sofie@example.com", trainer=self.trainer)
+        upcoming = Session.objects.create(trainer=self.trainer, speaker=other.speaker_profile)
+        offline = Board.objects.create(id=102, token="b" * 64, name="PV-0102", studio="Office")
+        cases = [
+            ("no board", {}, "board_id"),
+            ("not a number", {"board_id": "abc"}, "board_id"),
+            ("a board that isn't there", {"board_id": 999}, "board_id"),
+            ("an offline board", {"board_id": offline.id}, "board_id"),
+        ]
+        for label, data, field in cases:
+            with self.subTest(label):
+                response = self.post_json(upcoming, **data)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(list(response.json()["errors"]), [field])
+
+        with self.subTest("the speaker has another live session: a general error"):
+            second = Session.objects.create(trainer=self.trainer, speaker=self.speaker.speaker_profile)
+            response = self.post_json(second, board_id=self.board.id)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json()["errors"], {"__all__": ["This speaker already has a live session."]})
+
+        upcoming.refresh_from_db()
+        self.assertEqual(upcoming.status, Session.Status.NOT_STARTED)
+        self.assertIsNone(upcoming.board)
 
     def test_post_that_cant_start(self):
         with self.subTest("already live: on to its live screen, no message"):
@@ -623,7 +688,7 @@ class LiveScreenTests(TestCase):
 
         with self.subTest("the speaker has another live session: the session page says why"):
             second = Session.objects.create(trainer=self.trainer, speaker=self.speaker.speaker_profile)
-            response = self.client.post(self.url(second), follow=True)
+            response = self.client.post(self.url(second), {"board_id": self.board.id}, follow=True)
             self.assertRedirects(response, reverse("web:session", args=[second.id]))
             self.assertEqual([str(m) for m in get_messages(response.wsgi_request)],
                              ["This speaker already has a live session."])
@@ -651,8 +716,8 @@ class LiveScreenTests(TestCase):
 class ConnectTests(TestCase):
     """/sessions/<id>/connect/: GET the live process's offer, POST the
     browser's answer. The live process is mocked (LiveClient); the client,
-    with the ICE servers it adds to the offer, is tested in
-    live/tests/test_client.py, the live process in live/tests."""
+    with the ICE servers it adds to the offer, and the live process itself are
+    tested in the live app."""
 
     @classmethod
     def setUpTestData(cls):

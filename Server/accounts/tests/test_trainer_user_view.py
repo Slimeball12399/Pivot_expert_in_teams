@@ -14,7 +14,7 @@ from .utils import make_invite, make_speaker, make_trainer
 # exist twice: in the view's SQL and in UserInvite.status. These tests fail
 # when they drift apart, e.g. after a field the view reads is renamed or
 # removed, a column is added on one side only, or a rule changes in one place.
-# A model change without a migration is caught in test_migrations.py.
+# A model change without a migration is caught by the migrations test.
 
 
 class TrainerUserViewTests(TestCase):

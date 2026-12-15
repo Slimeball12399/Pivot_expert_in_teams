@@ -1,6 +1,6 @@
 {% comment %}
 Score: a number out of 100 with its change over the last month next to it
-(green +14, red -23, muted 0). Styles in web/css/user-table.css.
+(green +14, red -23, muted 0). Styled with the users table.
 
   {% include "web/components/score.html" with value=78 change=14 measure="speech" %}
 
@@ -14,11 +14,11 @@ Score: a number out of 100 with its change over the last month next to it
 <span class="score score-{{ measure }}">
     {# Read out instead of the number below, which is hidden from screen readers. #}
     <span class="visually-hidden">
-        {{ measure|capfirst }} score {{ value }} of 100
+        {{ measure|capfirst }} score {{ value|floatformat:0 }} of 100
         {% if change is not None %}, {{ change|stringformat:"+d" }} this month{% endif %}
     </span>
     <span class="score-row" aria-hidden="true">
-        <span class="score-num">{{ value }}</span>
+        <span class="number-s score-num">{{ value|floatformat:0 }}</span>
         {% if change is not None %}
         <span class="score-change{% if change > 0 %} score-up{% elif change < 0 %} score-down{% endif %}">
             {% if change == 0 %}0{% else %}{{ change|stringformat:"+d" }}{% endif %}

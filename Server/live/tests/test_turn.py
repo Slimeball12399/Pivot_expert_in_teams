@@ -8,7 +8,7 @@ from django.test import SimpleTestCase
 from live.turn import BROWSER_TTL_SECONDS, turn_credentials
 
 # turn_credentials: the short-lived TURN login coturn checks in its
-# use-auth-secret mode (the coturn service in docker-compose.yml).
+# use-auth-secret mode (the coturn service in Docker Compose).
 
 
 class TurnCredentialsTests(SimpleTestCase):

@@ -10,9 +10,9 @@ LOGIN = reverse(settings.LOGIN_URL)
 
 class LogoutViewTests(TestCase):
     def setUp(self):
-        self.admin = User.objects.create_user(
-            "admin@example.com", "Str0ng-test-pass!", first_name="Anna", last_name="Hansen",
-            role=User.Role.ADMIN)
+        # A trainer has an AdminProfile, which the home page reads.
+        self.admin = User.objects.create_superuser(
+            "admin@example.com", "Str0ng-test-pass!", first_name="Anna", last_name="Hansen")
 
     def test_logout(self):
         self.assertEqual(URL, "/logout/")

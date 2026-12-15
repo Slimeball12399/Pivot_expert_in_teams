@@ -10,10 +10,10 @@ from django.test import SimpleTestCase, override_settings
 from live.client import LIVE_UNAVAILABLE, LiveClient, LiveError
 from live.models import Connection
 
-# Django's client for the live process's internal API (live/client.py),
+# Django's client for the live process's internal API,
 # against a small HTTP server on localhost that plays the live process: it
 # records each request and answers what the test set. What the live process
-# itself answers is tested in test_views.py.
+# itself answers is tested with its views.
 
 TOKEN = "test-token"
 

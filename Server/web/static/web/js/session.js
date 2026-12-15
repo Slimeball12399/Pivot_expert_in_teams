@@ -1,4 +1,4 @@
-// Session content (content/session_content.html): draws everything that
+// Session content: draws everything that
 // changes from the session's JSON, the same as GET web:session with
 // Accept: application/json:
 //   {"session": {"id", "status", "started_at", "ended_at"},
@@ -25,7 +25,7 @@
 // with its scores and its number, but the header's talk count leaves it out.
 // The slider moves the
 // playhead of both charts and updates the time above it ("0:35 / 1:00").
-// Loaded after timeline-chart.js and score-ring.js, so the charts exist.
+// Loaded after the chart scripts, so the charts exist.
 document.addEventListener("DOMContentLoaded", function () {
     var content = document.querySelector("[data-session-content]");
     if (!content) {

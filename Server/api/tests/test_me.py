@@ -27,7 +27,7 @@ def error_at(response, path):
 
 
 class MeEndpointTests(APITestCase):
-    """The HTTP layer of /api/me/. The rules are tested in accounts/tests/test_update_profile.py."""
+    """The HTTP layer of /api/me/. The rules are tested with the accounts service (update_profile)."""
 
     @classmethod
     def setUpTestData(cls):

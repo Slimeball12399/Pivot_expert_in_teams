@@ -1,6 +1,7 @@
 import os
 from datetime import timedelta
 from io import StringIO
+from statistics import mean
 from unittest import mock
 
 from django.core import mail
@@ -8,17 +9,23 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from accounts.models import User, UserInvite
-from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
+from accounts.models import User
+from core.models import (
+    FullStabilityResult,
+    FullVoiceResult,
+    PartialStabilityResult,
+    PartialVoiceResult,
+    Session,
+    Talk,
+)
 
-from ..management.commands.seed import DEMO_SPEAKERS
+from ..management.commands.seed import SESSIONS, WEEKS
 
 ENV = {
     "SEED_ADMIN_EMAIL": "trainer@example.com",
-    "SEED_SPEAKER_EMAIL": "speaker@example.com",
-    "SEED_INVITE_EMAIL": "invited@example.com",
+    "SEED_MALE_SPEAKER_EMAIL": "male@example.com",
+    "SEED_FEMALE_SPEAKER_EMAIL": "female@example.com",
     "SEED_PASSWORD": "Str0ng-test-pass!",
-    "SEED_SECOND_ADMIN_EMAIL": "",
 }
 
 
@@ -31,121 +38,84 @@ class SeedCommandTests(TestCase):
                 self.captureOnCommitCallbacks(execute=True):
             call_command("seed", stdout=StringIO())
 
-    def test_seeds_a_trainer_a_speaker_and_an_invite(self):
+    def test_seeds_a_trainer_and_two_speakers(self):
         self.seed()
         trainer = User.objects.get(email="trainer@example.com")
-        speaker = User.objects.get(email="speaker@example.com")
+        male = User.objects.get(email="male@example.com")
+        female = User.objects.get(email="female@example.com")
 
         with self.subTest("the trainer: an admin, verified, with the password"):
             self.assertEqual(trainer.role, User.Role.ADMIN)
             self.assertIsNotNone(trainer.email_verified_at)
             self.assertTrue(trainer.check_password(ENV["SEED_PASSWORD"]))
 
-        with self.subTest("the speaker: verified, linked to the trainer"):
-            self.assertEqual(speaker.role, User.Role.SPEAKER)
-            self.assertIsNotNone(speaker.email_verified_at)
-            self.assertEqual(speaker.speaker_profile.admin, trainer.admin_profile)
+        with self.subTest("the speakers: one of each sex, verified, linked to the trainer"):
+            for user, sex in [(male, "male"), (female, "female")]:
+                self.assertEqual(user.role, User.Role.SPEAKER)
+                self.assertEqual(user.speaker_profile.sex, sex)
+                self.assertEqual(user.get_full_name(), f"{sex.capitalize()} Speaker")
+                self.assertIsNotNone(user.email_verified_at)
+                self.assertTrue(user.check_password(ENV["SEED_PASSWORD"]))
+                self.assertEqual(user.speaker_profile.admin, trainer.admin_profile)
 
-        with self.subTest("an open invite, emailed; no verification codes"):
-            invite = UserInvite.objects.get()
-            self.assertEqual(invite.email, "invited@example.com")
-            self.assertEqual(invite.status, UserInvite.Status.PENDING)
-            self.assertEqual([message.to for message in mail.outbox], [["invited@example.com"]])
+        with self.subTest("no emails: no invites, no verification codes"):
+            self.assertEqual(mail.outbox, [])
 
         with self.subTest("running it again changes nothing"):
             sessions, talks = Session.objects.count(), Talk.objects.count()
             self.seed()
-            self.assertEqual(User.objects.count(), 2 + len(DEMO_SPEAKERS))
-            self.assertEqual(UserInvite.objects.count(), 1)
-            self.assertEqual(len(mail.outbox), 1)
+            self.assertEqual(User.objects.count(), 3)
             self.assertEqual(Session.objects.count(), sessions)
             self.assertEqual(Talk.objects.count(), talks)
 
     def test_seeds_sessions_with_talks_and_results(self):
         self.seed()
-        speaker = User.objects.get(email="speaker@example.com").speaker_profile
+        now = timezone.now()
 
-        with self.subTest("four sessions of the speaker with their trainer, none live"):
+        for email in ("male@example.com", "female@example.com"):
+            speaker = User.objects.get(email=email).speaker_profile
             sessions = Session.objects.filter(speaker=speaker, trainer=speaker.admin)
-            self.assertEqual(
-                sorted(sessions.values_list("status", flat=True)),
-                sorted(["FINISHED", "FINISHED", "CANCELLED", "NOT_STARTED"]))
+            talks = Talk.objects.filter(session__speaker=speaker)
+            with self.subTest(f"{email}: the sessions, finished, on different days over the weeks"):
+                self.assertEqual(sessions.count(), SESSIONS)
+                self.assertEqual(set(sessions.values_list("status", flat=True)), {"FINISHED"})
+                days = {started_at.date() for started_at in sessions.values_list("started_at", flat=True)}
+                self.assertEqual(len(days), SESSIONS)
+                for session in sessions:
+                    self.assertGreater(session.started_at, now - timedelta(weeks=WEEKS, days=1))
+                    self.assertLess(session.started_at, now)
+                    self.assertGreaterEqual(session.ended_at, session.started_at)
+                    self.assertLess(session.created_at, session.started_at)
+                    self.assertTrue(2 <= session.talks.count() <= 4)
 
-        with self.subTest("talks in several statuses; only completed ones have results"):
-            self.assertEqual(
-                sorted(Talk.objects.filter(session__speaker=speaker).values_list("status", flat=True)),
-                sorted(["COMPLETED", "COMPLETED", "COMPLETED", "DISCARDED", "FAILED"]))
-            self.assertEqual(
-                set(FullVoiceResult.objects.values_list("talk__status", flat=True)), {"COMPLETED"})
-            self.assertEqual(
-                set(PartialVoiceResult.objects.values_list("talk__status", flat=True)), {"COMPLETED"})
+            with self.subTest(f"{email}: every talk completed, with full results and windows"):
+                self.assertEqual(set(talks.values_list("status", flat=True)), {"COMPLETED"})
+                self.assertEqual(FullVoiceResult.objects.filter(talk__in=talks).count(), talks.count())
+                self.assertEqual(FullStabilityResult.objects.filter(talk__in=talks).count(), talks.count())
+                for talk in talks:
+                    self.assertTrue(talk.partial_voice_results.exists())
+                    self.assertTrue(talk.partial_stability_results.exists())
 
-        with self.subTest("full scores 0 to 100, window scores -10 to +10"):
-            for score in FullVoiceResult.objects.values_list("voice_score", flat=True):
-                self.assertTrue(0 <= score <= 100, score)
-            for score in PartialVoiceResult.objects.values_list("voice_score", flat=True):
-                self.assertTrue(-10 <= score <= 10, score)
+        with self.subTest("scores 0 to 100, the live voice lines -10 to +10"):
+            for model, field in [(FullVoiceResult, "voice_score"), (PartialVoiceResult, "voice_score"),
+                                 (FullStabilityResult, "stability_score"),
+                                 (PartialStabilityResult, "stability_score")]:
+                for score in model.objects.values_list(field, flat=True):
+                    self.assertTrue(0 <= score <= 100, (model.__name__, score))
+            for pace, pitch in PartialVoiceResult.objects.values_list("pace_score", "pitch_variation_score"):
+                self.assertTrue(-10 <= pace <= 10 and -10 <= pitch <= 10, (pace, pitch))
 
-        with self.subTest("30 s windows every 5 s that never span the pause"):
-            paused = Talk.objects.get(session__speaker=speaker, pauses__isnull=False)
-            pause = paused.pauses.get()
-            windows = list(paused.partial_voice_results.all())
-            # 180 recorded seconds split at 90: 13 windows before the pause, 13 after.
-            self.assertEqual(len(windows), 26)
-            for window in windows:
-                self.assertEqual(window.window_length, timedelta(seconds=30))
-                window_end = window.start_at + window.window_length
-                self.assertTrue(window_end <= pause.paused_at or window.start_at >= pause.resumed_at)
+        with self.subTest("30 s voice windows every 5 s"):
+            windows = list(Talk.objects.first().partial_voice_results.all())
+            self.assertEqual(windows[0].window_length, timedelta(seconds=30))
             self.assertEqual(windows[1].start_at - windows[0].start_at, timedelta(seconds=5))
 
-    def test_seeds_demo_speakers_with_sessions_in_every_tab(self):
-        self.seed()
-        trainer = User.objects.get(email="trainer@example.com").admin_profile
-        demos = User.objects.filter(email__in=[email for _, _, email in DEMO_SPEAKERS])
-        demo_sessions = Session.objects.filter(speaker__user__in=demos)
-
-        with self.subTest("six verified speakers with names, linked to the trainer"):
-            self.assertEqual(
-                sorted(demos.values_list("first_name", "last_name", "email")),
-                sorted(DEMO_SPEAKERS))
-            for user in demos:
-                self.assertIsNotNone(user.email_verified_at)
-                self.assertEqual(user.speaker_profile.admin, trainer)
-
-        with self.subTest("plenty upcoming, all in the future or unscheduled"):
-            upcoming = demo_sessions.filter(status=Session.Status.NOT_STARTED)
-            self.assertGreaterEqual(upcoming.count(), 2 * len(DEMO_SPEAKERS))
-            now = timezone.now()
-            for scheduled_at in upcoming.exclude(scheduled_at=None).values_list("scheduled_at", flat=True):
-                self.assertGreater(scheduled_at, now)
-
-        with self.subTest("finished, cancelled and aborted ones too; none live"):
-            statuses = set(demo_sessions.values_list("status", flat=True))
-            self.assertTrue({"FINISHED", "CANCELLED", "ABORTED"} <= statuses, statuses)
-            self.assertFalse(Session.objects.filter(status=Session.Status.LIVE).exists())
-
-        with self.subTest("finished and aborted ones have talks and end after they start"):
-            for session in demo_sessions.filter(status__in=["FINISHED", "ABORTED"]):
-                self.assertTrue(session.talks.exists())
-                self.assertGreaterEqual(session.ended_at, session.started_at)
-            for session in demo_sessions.filter(status="ABORTED"):
-                self.assertTrue(session.talks.filter(status=Talk.Status.FAILED).exists())
-
-    def test_second_trainer_invites_the_speaker(self):
-        self.seed(SEED_SECOND_ADMIN_EMAIL="second@example.com")
-        second = User.objects.get(email="second@example.com")
-        speaker = User.objects.get(email="speaker@example.com")
-        self.assertEqual(second.role, User.Role.ADMIN)
-        self.assertEqual(second.get_full_name(), "Second Trainer")
-        self.assertEqual(speaker.speaker_profile.admin.user.email, "trainer@example.com")
-        invite = UserInvite.objects.get(invited_by=second.admin_profile)
-        self.assertEqual(invite.email, "speaker@example.com")
-        self.assertEqual(invite.status, UserInvite.Status.PENDING)
-
-    def test_skips_an_invite_email_that_has_an_account(self):
-        self.seed(SEED_INVITE_EMAIL="speaker@example.com")  # registered by the seed itself
-        self.assertTrue(Session.objects.exists())
-        self.assertFalse(UserInvite.objects.filter(email="speaker@example.com").exists())
+        with self.subTest("speech improves for the male speaker and declines for the female one"):
+            for email, improves in [("male@example.com", True), ("female@example.com", False)]:
+                scores = list(FullVoiceResult.objects.filter(talk__session__speaker__user__email=email)
+                              .order_by("talk__started_at").values_list("voice_score", flat=True))
+                first, last = mean(scores[:10]), mean(scores[-10:])
+                self.assertEqual(last > first, improves, (email, first, last))
 
     def test_rejects(self):
         cases = [

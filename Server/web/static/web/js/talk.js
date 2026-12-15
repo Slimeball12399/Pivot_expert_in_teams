@@ -1,7 +1,7 @@
-// Talk content (talk_content.html, on the live screen): DEMO DATA ONLY. Puts 40
+// Talk content (on the live screen): DEMO DATA ONLY. Puts 40
 // made-up points on the polar chart (a random sway near the centre), so the
 // stability card can be looked at before there is board data. The voice graph
-// is live (live.js). Delete this file (and its <script> in talk_content.html)
+// is live. Delete this file (and its <script> in the talk content)
 // once the board's data comes.
 document.addEventListener("DOMContentLoaded", function () {
     // A point with a speed that gets small random pushes, a pull back to the

@@ -17,7 +17,7 @@ REFRESH_URL = reverse("api:refresh")
 
 
 class PasswordResetEndpointTests(APITestCase):
-    """The HTTP layer. The rules are tested in accounts/tests/test_password_reset.py."""
+    """The HTTP layer. The rules are tested with the accounts service."""
 
     def setUp(self):
         self.user = User.objects.create_user(

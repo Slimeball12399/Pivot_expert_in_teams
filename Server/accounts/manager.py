@@ -59,7 +59,7 @@ class UserManager(BaseUserManager):
         if extra_fields.get("is_superuser") is not True:
             raise ValueError("Superuser must have is_superuser=True.")
 
-        # Imported here because models.py imports this file (avoids a circular import).
+        # Imported here because the models module imports this one (avoids a circular import).
         from .models import AdminProfile, Consent
         from .services.accounts import send_verification_code
 

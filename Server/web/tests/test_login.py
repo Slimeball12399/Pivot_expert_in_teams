@@ -13,7 +13,7 @@ LOGIN_MISSING_FIELDS = "Enter your email and password."
 
 
 class LoginViewTests(TestCase):
-    """The HTTP layer of the web login. The rules are tested in accounts/tests/test_login_user.py."""
+    """The HTTP layer of the web login. The rules are tested with the accounts service."""
 
     def setUp(self):
         self.admin = User.objects.create_user(

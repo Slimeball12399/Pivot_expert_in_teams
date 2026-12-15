@@ -1,12 +1,12 @@
 {% comment %}
 Timeline chart: one measure over time (speech or stability), optionally with
-a second one on the same axes, with the target band, marker dots and a playhead. Drawn by web/js/timeline-chart.js with
-ECharts; styles in web/css/timeline-chart.css. The page loads ECharts,
-timeline-chart.css and timeline-chart.js once (see demo.html).
+a second one on the same axes, with the target band, marker dots and a
+playhead. Drawn with ECharts. The page loads ECharts and the chart's styles
+and script once.
 
-  {% include "web/components/timeline_chart.html" with id="stability-chart" config=stability_config %}
+  {% include "web/graphs/timeline_chart.html" with id="stability-chart" config=stability_config %}
 
-  {% include "web/components/timeline_chart.html" with id="voice-chart" measure="speech" %}
+  {% include "web/graphs/timeline_chart.html" with id="voice-chart" measure="speech" %}
 
   id       unique id on the page (required)
   measure  "speech" or "stability", for a chart without config (the colour until

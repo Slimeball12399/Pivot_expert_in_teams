@@ -1,4 +1,4 @@
-"""The Sessions page, one session and its live screen, under sessions/ (web/urls/__init__.py)."""
+"""The Sessions page, one session and its live screen, under sessions/."""
 
 from django.urls import path
 

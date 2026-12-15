@@ -1,8 +1,9 @@
-"""The graphs of a talk, as the config the timeline charts and score rings
-take (web/components/timeline_chart.html, score_ring.html), so every page
-and endpoint that shows them builds them the same way.
+"""The graphs as the config the charts take, so every page and endpoint that
+shows them builds them the same way: a talk's (the timeline charts and score
+rings) and a speaker's progress (the progress chart).
 
-The caller has already checked the user may see the talk (get_talk).
+The caller has already checked the user may see the talk (get_talk) or the
+speaker.
 """
 
 from core.models import Talk
@@ -13,7 +14,7 @@ from core.services.ScoresService import measure_level, score_measure
 # speaker has their own range from earlier talks.
 USUAL_RANGE = {"low": 50, "high": 100}
 
-# The four tiles next to the Speech ring (session_content.html), from the
+# The four tiles next to the Speech ring, from the
 # talk's full voice result: (key, label, measure in the ranges file, unit).
 # pause_seconds_per_minute isn't a field: mean pause duration times pauses
 # per minute, the seconds of each minute spent pausing.
@@ -42,38 +43,59 @@ def get_talk_graphs(talk: Talk | None) -> dict:
       the first window after it, instead of running across the pause. The band is the usual range
       (USUAL_RANGE); the points outside it are marker dots, which the chart
       colours yellow below it (below usual) and blue above it
-    - `stability_config`: empty for now, on the same time axis (the session
-      page's talk slider takes its length from it)
+    - `stability_config`: the same for stability: each partial stability
+      result's stability_score (0 to 100) at the end of its 5 s window (5,
+      10, 15 s ...), the same gaps at the pauses, band and marker dots, on
+      the same time axis (the session page's talk slider takes its length
+      from it)
     - `speech_score`: the talk's overall voice score, 0 to 100, rounded
     - `voice_tiles`: the four tiles (VOICE_TILES), each {"key", "label",
       "unit", "value" (the measured value, 1 decimal), "score" (its score,
       0 to 100, rounded), "level" ("good", "medium" or "bad": the band of the
       ranges file the value is in)}; value, score and level None without a
       full voice result (or a measure it lacks, or no bands for it)
-    - `stability_score`: None until there is stability data
+    - `stability_score`: the talk's overall stability score, 0 to 100,
+      rounded (its full stability result), next to speech_score; None until
+      the worker's stability job has saved it (or without a board)
 
     The time axis is the talk's real length (recorded time plus its pauses),
     shown one minute at a time (window 60 s, ticks every 10 s): the chart
     moves on to the next minute when the playhead crosses into it.
     """
-    meta, points, length, speech_score, result, sex = None, [], 60, None, None, None
+    # Without a talk: empty graphs, one minute long.
+    meta = None
+    length = 60
+    voice_points = []
+    stability_points = []
+    speech_score = None
+    stability_score = None
+    result = None
+    sex = None
     if talk is not None:
         # The speaker's sex picks the tiles' bands (get_talk selects the speaker).
         sex = talk.session.speaker.sex
-        points = [
+        voice_points = [
             [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
              round(window.voice_score, 1)]
             for window in talk.partial_voice_results.all() if window.voice_score is not None
         ]
+        stability_points = [
+            [round((window.start_at + window.window_length - talk.started_at).total_seconds(), 1),
+             round(window.stability_score, 1)]
+            for window in talk.partial_stability_results.all() if window.stability_score is not None
+        ]
         pauses = list(talk.pauses.all())
-        # A gap at each pause (None: no value), in its place on the time axis.
-        points += [[round((pause.paused_at - talk.started_at).total_seconds(), 1), None] for pause in pauses]
-        points.sort(key=lambda point: point[0])
+        # A gap at each pause (None: no value), in its place on the time axis, on both lines.
+        gaps = [[round((pause.paused_at - talk.started_at).total_seconds(), 1), None] for pause in pauses]
+        voice_points = sorted(voice_points + gaps, key=lambda point: point[0])
+        stability_points = sorted(stability_points + gaps, key=lambda point: point[0])
         paused = sum(((pause.resumed_at - pause.paused_at).total_seconds()
                       for pause in pauses if pause.resumed_at), 0)
         length = round(talk.duration.total_seconds() + paused) if talk.duration else 60
         result = getattr(talk, "full_voice_result", None)
         speech_score = result.voice_score if result is not None else None
+        stability = getattr(talk, "full_stability_result", None)
+        stability_score = stability.stability_score if stability is not None else None
         meta = {
             "id": talk.id,
             "number": talk.session.talks.filter(started_at__lte=talk.started_at).count(),
@@ -105,13 +127,47 @@ def get_talk_graphs(talk: Talk | None) -> dict:
             "x": x,
             "y": {"min": 0, "max": 100, "interval": 20},
             "target": USUAL_RANGE,
-            "points": points,
-            "markers": [point for point in points
+            "points": voice_points,
+            "markers": [point for point in voice_points
                         if point[1] is not None and not USUAL_RANGE["low"] <= point[1] <= USUAL_RANGE["high"]],
             "time": 0,
         },
-        "stability_config": {"measure": "stability", "x": x, "points": [], "time": 0},
+        "stability_config": {
+            "measure": "stability",
+            "x": x,
+            "y": {"min": 0, "max": 100, "interval": 20},
+            "target": USUAL_RANGE,
+            "points": stability_points,
+            "markers": [point for point in stability_points
+                        if point[1] is not None and not USUAL_RANGE["low"] <= point[1] <= USUAL_RANGE["high"]],
+            "time": 0,
+        },
         "speech_score": round(speech_score) if speech_score is not None else None,
         "voice_tiles": tiles,
-        "stability_score": None,
+        "stability_score": round(stability_score) if stability_score is not None else None,
+    }
+
+
+def get_progress_graph(progress: dict) -> dict:
+    """The progress graph's config, from a speaker's progress (get_progress),
+    for the page or as JSON:
+
+    - "labels": one per point, its day: the Monday of a week or the day of a
+      session ("8 Dec"), with the year when the range spans more than one
+    - "speech", "stability": each point's score, 0 to 100; None is a gap
+    - "per": "week" or "session"
+    - "y": the axis, 0 to 100
+    """
+    points = progress["points"]
+    with_year = progress["start"].year != progress["end"].year
+    labels = []
+    for point in points:
+        day = point["start"] if progress["per"] == "week" else point["date"]
+        labels.append(f"{day.day} {day:%b}" + (f" {day.year}" if with_year else ""))
+    return {
+        "labels": labels,
+        "speech": [point["speech"] for point in points],
+        "stability": [point["stability"] for point in points],
+        "per": progress["per"],
+        "y": {"min": 0, "max": 100, "interval": 20},
     }

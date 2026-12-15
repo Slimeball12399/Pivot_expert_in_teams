@@ -15,6 +15,9 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700&family=Outfit:wght@400;500&display=swap">
 
     <link rel="stylesheet" href="{% static 'web/css/base.css' %}">
+    {# Shared text styles and elements (cards, panels, avatars): use these, not a copy in a page's own CSS. #}
+    <link rel="stylesheet" href="{% static 'web/css/typography.css' %}">
+    <link rel="stylesheet" href="{% static 'web/css/components.css' %}">
     <link rel="stylesheet" href="{% static 'web/css/header.css' %}">
     <link rel="stylesheet" href="{% static 'web/css/theme-toggle.css' %}">
     <link rel="stylesheet" href="{% static 'web/css/button.css' %}">
@@ -29,6 +32,8 @@
 <body>
     {% block header %}
     <header class="site-header">
+        {# Empty on most pages; a page that has a parent (a user's page) puts its back arrow here. #}
+        {% block header_back %}{% endblock %}
         <a class="site-header-logo" href="{% url 'web:home' %}">
             {# The design system shows one logo per theme. #}
             <img class="logo-light" src="{% static 'web/img/pivot-logo.svg' %}" alt="Pivot" height="40">
@@ -39,7 +44,7 @@
         {% with current=request.resolver_match.url_name %}
         <nav class="site-nav" id="site-nav" aria-label="Main">{% block nav %}
             <a href="{% url 'web:home' %}" {% if current == "home" %}aria-current="page"{% endif %}>{% heroicon_outline "home" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Home">Home</span></a>
-            <a href="{% url 'web:users' %}" {% if current == "users" %}aria-current="page"{% endif %}>{% heroicon_outline "users" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Users">Users</span></a>
+            <a href="{% url 'web:users' %}" {% if current == "users" or current == "user" %}aria-current="page"{% endif %}>{% heroicon_outline "users" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Users">Users</span></a>
             <a href="{% url 'web:sessions' %}" {% if current == "sessions" %}aria-current="page"{% endif %}>{% heroicon_outline "clock" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Trainings">Trainings</span></a>
             <a {% if current == "devices" %}aria-current="page"{% endif %}>{% heroicon_outline "wifi" size=20 aria_hidden="true" %}<span class="site-nav-label" data-label="Devices">Devices</span></a>
         {% endblock %}</nav>
@@ -51,7 +56,7 @@
         </span>
         {% endif %}
         {% include "web/components/theme_toggle.html" %}
-        {# Below 680px the nav links are hidden and this button opens them as a menu (nav-menu.js). #}
+        {# Below 680px the nav links are hidden and this button opens them as a menu. #}
         <button type="button" class="site-nav-toggle" aria-controls="site-nav" aria-expanded="false" aria-label="Menu" data-nav-toggle>
             <span class="site-nav-toggle-open">{% heroicon_outline "bars-3" size=20 aria_hidden="true" %}</span>
             <span class="site-nav-toggle-close">{% heroicon_outline "x-mark" size=20 aria_hidden="true" %}</span>

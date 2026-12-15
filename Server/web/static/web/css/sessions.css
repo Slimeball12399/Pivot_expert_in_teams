@@ -1,5 +1,5 @@
-/* Sessions page (web/sessions.html). The head is laid out like the Users
-   page's (users.css). */
+/* Sessions page. The head is laid out like the Users
+   page's. */
 
 .sessions-page {
     display: flex;
@@ -37,8 +37,7 @@
     align-items: baseline;
     gap: 0 0.5rem;
     margin: 0;
-    font-size: 14px;
-    line-height: 20px;
+    line-height: 1.25rem;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
@@ -67,7 +66,7 @@
 
 .sessions-search .input {
     width: 260px;
-    padding-left: 40px;
+    padding-left: 2.5rem;
     background: var(--background-raised);
 }
 
@@ -81,7 +80,7 @@
     }
 }
 
-/* Sessions table, built like the Users table (user-table.css): raised box,
+/* Sessions table, built like the Users table: raised box,
    line border, small uppercase column headers, a line between rows, a grid
    per row with the same column widths everywhere so the columns line up.
 
@@ -91,9 +90,8 @@
    When the table is too narrow for all of them, columns drop out instead of
    squeezing, in this order (the date always stays). The widths are the
    table's own, not the screen's (a container query):
-     1128px and up   Date, User, Board, Length, Talks, Speech, Stability, Status, Actions
-     952 to 1127px   without Board
-     716 to 951px    also without User
+     952px and up    Date, User, Length, Talks, Speech, Stability, Status, Actions
+     716 to 951px    without User
      636 to 715px    also without Talks
      540 to 635px    also without Length
      below 540px     also without Speech and Stability
@@ -105,18 +103,17 @@
     border-radius: 16px;
     background: var(--background-raised);
     overflow: hidden;
-    font-size: 14px;
-    line-height: 20px;
+    line-height: 1.25rem;
 }
 
 .session-table-row {
-    /* Date, User, Board, Length, Talks, Speech, Stability, Status, Actions */
-    --session-table-columns: 56px 220px 160px 80px 64px 96px 96px 120px minmax(76px, 1fr);
+    /* Date, User, Length, Talks, Speech, Stability, Status, Actions */
+    --session-table-columns: 56px 220px 80px 64px 96px 96px 120px minmax(76px, 1fr);
     display: grid;
     grid-template-columns: var(--session-table-columns);
     align-items: center;
-    column-gap: 16px;
-    padding: 0 16px;
+    column-gap: 1rem;
+    padding: 0 1rem;
     border-bottom: 1px solid var(--line);
 }
 
@@ -130,7 +127,7 @@
 
 .session-table-row > [role="cell"] {
     min-width: 0;
-    padding: 8px 0;
+    padding: 0.5rem 0;
 }
 
 /* Header row: the page's grey, so it stands apart from the white rows. */
@@ -141,21 +138,8 @@
 /* Column headers: the design system's caption style, on one line. */
 .session-table-head > [role="columnheader"] {
     min-width: 0;
-    padding: 10px 0;
-    font-size: 12px;
-    line-height: 16px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    padding: 0.625rem 0;
     white-space: nowrap;
-    color: var(--text-muted);
-}
-
-.session-table-board {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-muted);
 }
 
 .session-table-length,
@@ -164,29 +148,14 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* The play button's form (it posts) lays out like the other buttons. */
-.session-table-actions form {
-    display: contents;
-}
-
 .session-table-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 4px;
+    gap: 0.25rem;
 }
 
 /* Columns dropping out. ".session-table .x" so it wins over a cell's own
    display (the user cell is a flex row). */
-@container session-table (width < 1128px) {
-    .session-table-row {
-        --session-table-columns: 56px 220px 80px 64px 96px 96px 120px minmax(76px, 1fr);
-    }
-
-    .session-table .session-table-board {
-        display: none;
-    }
-}
-
 @container session-table (width < 952px) {
     .session-table-row {
         --session-table-columns: 56px 80px 64px 96px 96px 120px minmax(76px, 1fr);
@@ -244,17 +213,13 @@
 }
 
 .session-date-month {
-    font-size: 10px;
-    line-height: 12px;
+    font-size: 0.625rem;
+    line-height: 0.75rem;
     text-transform: uppercase;
 }
 
 .session-date-day {
-    font-family: "Jost", sans-serif;
-    font-size: 18px;
-    line-height: 20px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    line-height: 1.25rem;
 }
 
 .session-date-not_started,
@@ -277,25 +242,34 @@
     color: var(--navy);
 }
 
+/* Without the User column (a speaker's page, session-table-no-user): the
+   time under the date tile, and from 952px the wide columns without User
+   (below that the container queries above already leave it out). */
+.session-date-time {
+    display: block;
+    width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+@container session-table (width >= 952px) {
+    .session-table-no-user .session-table-row {
+        --session-table-columns: 56px 80px 64px 96px 96px 120px minmax(76px, 1fr);
+    }
+}
+
+/* A link in the header row (Show all on a speaker's page): normal text,
+   not the uppercase column label. */
+.session-table-head .button-text {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
 /* User cell: initials, then the name with the time under it. */
 .session-table-user {
     display: flex;
     align-items: center;
-    gap: 10px;
-}
-
-.session-avatar {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
-    background: var(--rose);
-    color: var(--navy);
-    font-family: "Jost", sans-serif;
-    font-size: 12px;
-    font-weight: 600;
+    gap: 0.625rem;
 }
 
 .session-user {
@@ -308,15 +282,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: "Jost", sans-serif;
-    font-size: 15px;
-    font-weight: 600;
 }
 
 .session-user-time {
-    font-size: 12px;
-    line-height: 16px;
-    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
@@ -325,65 +293,43 @@
     display: none;
 }
 
-/* Session cards (session_card.html), as in the design: white, rounded, a
+/* Session cards, as in the design: white, rounded, a
    coloured edge on the left (red live, blue upcoming). */
 .sessions-top {
     container: sessions-top / inline-size;
 }
 
 .session-card {
-    box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 0.875rem;
     min-width: 0;
-    background: var(--background-raised);
-    border-radius: 12px;
 }
 
 .session-card-live {
-    gap: 18px;
-    padding: 18px 22px;
+    gap: 1.125rem;
+    padding: 1.125rem 1.375rem;
     border-left: 6px solid var(--red);
     border-radius: 16px;
 }
 
 .session-card-upcoming {
     flex: 1 1 0;
-    padding: 14px 16px;
     border-left: 5px solid var(--blue);
-}
-
-.session-card-avatar {
-    width: 52px;
-    height: 52px;
-    border-radius: 26px;
-    font-size: 16px;
-}
-
-.session-card-avatar-small {
-    width: 40px;
-    height: 40px;
-    border-radius: 20px;
-    font-size: 13px;
 }
 
 .session-card-text {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
     min-width: 0;
 }
 
 .session-card-label {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    gap: 0.5rem;
     color: var(--error-text);
 }
 
@@ -396,9 +342,6 @@
 
 .session-card-name {
     margin: 0;
-    font-family: "Jost", sans-serif;
-    font-size: 24px;
-    font-weight: 600;
 }
 
 .session-card-person {
@@ -413,16 +356,8 @@
     color: var(--text-muted);
 }
 
-.session-card-upcoming .session-card-meta {
-    font-size: 13px;
-}
-
 .session-card-clock {
-    margin-right: 12px;
-    font-family: "Jost", sans-serif;
-    font-size: 32px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    margin-right: 0.75rem;
 }
 
 .session-card-when {
@@ -433,36 +368,24 @@
     width: 72px;
 }
 
-.session-card-time {
-    font-family: "Jost", sans-serif;
-    font-size: 24px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
 .session-card-soon {
-    font-size: 12px;
     text-align: center;
-    color: var(--text-muted);
 }
 
 .session-cards-next {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
 }
 
 .session-cards-title {
     margin: 0;
-    font-family: "Jost", sans-serif;
-    font-size: 22px;
-    font-weight: 600;
 }
 
 /* The upcoming ones side by side; where two don't fit, only the first. */
 .session-cards {
     display: flex;
-    gap: 12px;
+    gap: 0.75rem;
 }
 
 @container sessions-top (width < 760px) {
@@ -485,7 +408,7 @@
 /* No rows (none yet, or nothing matches the search). */
 .session-table-empty {
     margin: 0;
-    padding: 32px 16px;
+    padding: 2rem 1rem;
     text-align: center;
     color: var(--text-muted);
 }
