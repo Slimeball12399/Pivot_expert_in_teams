@@ -1,6 +1,7 @@
 """The trainer's Users page and its actions: the users table (speakers and
 invites, with search and filters), the invite dialog with its email
-suggestions, and resending or cancelling an invite.
+suggestions, and resending or cancelling an invite. Also one speaker's page
+and its progress as JSON.
 
 Sessions don't exist yet, so the session columns (sessions, last session,
 speech and stability scores) stay empty for now.
@@ -25,9 +26,17 @@ from accounts.services.invites import (
     suggest_invite_emails,
 )
 from accounts.services.users import get_speaker
+from core.services.GraphsService import get_progress_graph
+from core.services.ProgressService import (
+    DEFAULT_PER,
+    DEFAULT_PERIOD,
+    get_progress,
+    get_speaker_overview,
+)
 from core.services.SessionsService import get_speaker_sessions
 
 from ..decorators import role_required
+from ..forms import ProgressForm
 
 # The status values of the filter menu are the keys of USER_FILTERS.
 STATUS_OPTIONS = [
@@ -81,9 +90,13 @@ def user_list(request):
 
 @role_required(User.Role.ADMIN)
 def user_detail(request, user_id):
-    """One speaker's page: the profile card (get_speaker) and at the bottom
-    their sessions (get_speaker_sessions), with Show all, the Sessions page
-    searched by their email. Anyone who isn't the trainer's speaker is a 404."""
+    """One speaker's page: the profile card (get_speaker), the data cards
+    (get_speaker_overview, this week), the progress graph and the detailed
+    measures (get_progress with its defaults; the page's script asks
+    user_progress for another range), and at the bottom their sessions
+    (get_speaker_sessions), with Show all, the Sessions page searched by
+    their email. All of it only for this trainer's sessions. Anyone who isn't
+    the trainer's speaker is a 404."""
     trainer = request.user.admin_profile
     try:
         speaker = get_speaker(trainer, user_id)
@@ -93,11 +106,43 @@ def user_detail(request, user_id):
     for row in sessions:
         # Until there are session scores: the score columns stay empty.
         row.speech = row.stability = None
+    progress = get_progress(speaker.id, trainer=trainer)
     return render(request, "web/user.html", {
         "speaker": speaker,
+        "overview": get_speaker_overview(speaker.id, trainer=trainer),
+        "progress_data": {"progress": progress, "graph": get_progress_graph(progress)},
         "sessions": sessions,
         "show_all_url": f"{reverse('web:sessions')}?{urlencode({'q': speaker.email})}",
     })
+
+
+@role_required(User.Role.ADMIN)
+def user_progress(request, user_id):
+    """The progress of one of the trainer's speakers as JSON, for the range
+    controls on their page: {"progress": get_progress(), "graph":
+    get_progress_graph()}. Query: ?per=week|session and ?period=4w|8w|6m|all,
+    or ?start=&end= (YYYY-MM-DD), any left out takes its default. 400
+    {"errors": {field: [...]}} for a bad value or an end before the start;
+    404 for anyone who isn't the trainer's speaker."""
+    trainer = request.user.admin_profile
+    try:
+        speaker = get_speaker(trainer, user_id)
+    except ValidationError:
+        raise Http404
+    form = ProgressForm(request.GET)
+    if not form.is_valid():
+        return JsonResponse({"errors": {
+            name: [error["message"] for error in errors]
+            for name, errors in form.errors.get_json_data().items()
+        }}, status=400)
+    try:
+        progress = get_progress(
+            speaker.id, form.cleaned_data["per"] or DEFAULT_PER,
+            form.cleaned_data["period"] or DEFAULT_PERIOD,
+            form.cleaned_data["start"], form.cleaned_data["end"], trainer)
+    except ValidationError as error:
+        return JsonResponse({"errors": error.message_dict}, status=400)
+    return JsonResponse({"progress": progress, "graph": get_progress_graph(progress)})
 
 
 @role_required(User.Role.ADMIN)

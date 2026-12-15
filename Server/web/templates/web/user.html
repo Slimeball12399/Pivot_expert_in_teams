@@ -9,7 +9,12 @@
 <link rel="stylesheet" href="{% static 'web/css/combobox.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/sessions.css' %}">{# the sessions table #}
 <link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/score-card.css' %}">{# the legend #}
+<link rel="stylesheet" href="{% static 'web/css/graphs/progress-chart.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/user.css' %}">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script src="{% static 'web/js/graphs/progress-chart.js' %}" defer></script>
+<script src="{% static 'web/js/user-progress.js' %}" defer></script>
 <script src="{% static 'web/js/new-session-dialog.js' %}" defer></script>
 <script src="{% static 'web/js/user-profile.js' %}" defer></script>
 <script src="{% static 'web/js/confirm-dialog.js' %}" defer></script>
@@ -73,26 +78,139 @@
         </dl>
     </section>
 
-    {# 2. Data row: four cards, 2 by 2 when narrow. #}
+    {# 2. Data row: four cards, 2 by 2 when narrow. The scores are this week's (or the latest week with one), their change against 4 weeks earlier (not written out) green up, red down. #}
     <section class="user-data" aria-label="Data">
         <div class="user-data-grid">
-            <div class="card user-data-card"></div>
-            <div class="card user-data-card"></div>
-            <div class="card user-data-card"></div>
-            <div class="card user-data-card"></div>
+            {% with score=overview.speech %}
+            <div class="card user-data-card user-stat">
+                <span class="text-label-small">Speech score</span>
+                <div class="user-stat-value">
+                    <span class="number-l">{% if score.score is None %}&ndash;{% else %}{{ score.score }}{% endif %}</span>
+                    {% if score.change is not None %}<span class="score-change{% if score.change > 0 %} score-up{% elif score.change < 0 %} score-down{% endif %}">{% if score.change > 0 %}+{% endif %}{{ score.change }}</span>{% endif %}
+                </div>
+                <span class="text-meta">{% if score.current %}Now{% else %}{{ score.week_end|date:"j M" }}{% endif %}</span>
+            </div>
+            {% endwith %}
+            {% with score=overview.stability %}
+            <div class="card user-data-card user-stat">
+                <span class="text-label-small">Stability score</span>
+                <div class="user-stat-value">
+                    <span class="number-l">{% if score.score is None %}&ndash;{% else %}{{ score.score }}{% endif %}</span>
+                    {% if score.change is not None %}<span class="score-change{% if score.change > 0 %} score-up{% elif score.change < 0 %} score-down{% endif %}">{% if score.change > 0 %}+{% endif %}{{ score.change }}</span>{% endif %}
+                </div>
+                <span class="text-meta">{% if score.current %}Now{% else %}{{ score.week_end|date:"j M" }}{% endif %}</span>
+            </div>
+            {% endwith %}
+            <div class="card user-data-card user-stat">
+                <span class="text-label-small">Sessions</span>
+                <div class="user-stat-value">
+                    <span class="number-l">{{ overview.sessions.finished }}</span>
+                    <span class="text-meta">{{ overview.sessions.deleted }} deleted</span>
+                </div>
+                <span class="text-meta">Finished, all time</span>
+            </div>
+            {% with last=overview.last_session %}
+            <div class="card user-data-card user-stat">
+                <span class="text-label-small">Last session</span>
+                {% if last %}
+                <div class="user-stat-value">
+                    <span class="number-l">{{ last.started_at|date:"j M" }}</span>
+                    <span class="text-meta">{{ last.started_at|date:"H:i" }}</span>
+                </div>
+                <span class="text-meta">{{ last.started_at|timesince }} ago</span>
+                {% else %}
+                <div class="user-stat-value"><span class="number-l">&ndash;</span></div>
+                <span class="text-meta">No sessions yet</span>
+                {% endif %}
+            </div>
+            {% endwith %}
         </div>
     </section>
 
-    {# 3. Progress: the graph takes the free space, the side card is 300px; the side card goes under it when narrow. #}
+    {# 3. Progress: the graph takes the free space, the date range card is 400px, narrower before it goes under the graph when the screen is narrow. Changing the range redraws the graph and the tables below without a reload (the page's script). #}
+    {% with progress=progress_data.progress %}
     <section class="user-progress" aria-label="Progress">
-        <div class="card user-progress-graph"></div>
-        <div class="card user-progress-side"></div>
+        <div class="card user-progress-graph">
+            {# The title, and the legend: speech solid, stability dashed, as the lines. #}
+            <div class="user-progress-head">
+                <h2 class="title-section user-progress-title">Score trend</h2>
+                <div class="score-scale">
+                    <span class="score-scale-level score-scale-line">Speech</span>
+                    <span class="score-scale-level score-scale-line score-scale-stability">Stability</span>
+                </div>
+            </div>
+            {% include "web/graphs/progress_chart.html" with id="progress-chart" %}
+        </div>
+        <div class="card user-progress-side">
+            <form class="user-progress-controls" id="progress-controls" novalidate
+                data-progress-url="{% url 'web:user_progress' speaker.id %}">
+                <fieldset class="user-progress-field">
+                    <legend class="input-label user-progress-legend">
+                        {% heroicon_outline "calendar" size=16 aria_hidden="true" %}
+                        Date range
+                    </legend>
+                    <div class="segmented user-progress-segmented">
+                        <label class="segmented-option"><input class="segmented-input" type="radio" name="period" value="4w"{% if progress.period == "4w" %} checked{% endif %}><span>4 weeks</span></label>
+                        <label class="segmented-option"><input class="segmented-input" type="radio" name="period" value="8w"{% if progress.period == "8w" %} checked{% endif %}><span>8 weeks</span></label>
+                        <label class="segmented-option"><input class="segmented-input" type="radio" name="period" value="6m"{% if progress.period == "6m" %} checked{% endif %}><span>6 months</span></label>
+                        <label class="segmented-option"><input class="segmented-input" type="radio" name="period" value="all"{% if progress.period == "all" %} checked{% endif %}><span>All time</span></label>
+                    </div>
+                </fieldset>
+                {# From and To: picking either one makes it a range of its own (no period chosen). #}
+                <div class="user-progress-dates">
+                    {% include "web/components/input.html" with id="progress-start" name="start" label="From" type="date" value=progress.start|date:"Y-m-d" %}
+                    {% include "web/components/input.html" with id="progress-end" name="end" label="To" type="date" value=progress.end|date:"Y-m-d" %}
+                </div>
+                <fieldset class="user-progress-field">
+                    <legend class="input-label">Per</legend>
+                    <div class="segmented user-progress-segmented">
+                        <label class="segmented-option"><input class="segmented-input" type="radio" name="per" value="week"{% if progress.per == "week" %} checked{% endif %}><span>Week</span></label>
+                        <label class="segmented-option"><input class="segmented-input" type="radio" name="per" value="session"{% if progress.per == "session" %} checked{% endif %}><span>Session</span></label>
+                    </div>
+                </fieldset>
+                <p class="input-message input-message-error" id="progress-error" hidden></p>
+            </form>
+        </div>
     </section>
+    {% endwith %}
+    {{ progress_data|json_script:"progress-data" }}
 
-    {# 4. Detailed data: two cards side by side, under each other when narrow. #}
+    {# 4. Detailed data: the voice and the stability measures, each a table like the sessions table: the measure at the start of the range and now, and the change, green when the measure got meaningfully better, red when worse. Side by side, under each other when narrow; the rows come from the progress data. #}
     <section class="user-details" aria-label="Detailed data">
-        <div class="card user-details-card"></div>
-        <div class="card user-details-card"></div>
+        <div class="user-details-card">
+            <h2 class="title-section user-details-title">Voice</h2>
+            <p class="text-meta" data-progress-compare></p>
+            <div class="session-table user-measure-table" role="table" aria-label="Voice measures" data-measure-table="voice">
+                <div class="text-label session-table-row session-table-head" role="row">
+                    <div role="columnheader">Measure</div>
+                    <div class="user-measure-number" role="columnheader">Start</div>
+                    <div class="user-measure-number" role="columnheader">Now</div>
+                    <div class="user-measure-number" role="columnheader">Change</div>
+                </div>
+            </div>
+        </div>
+        <div class="user-details-card">
+            <h2 class="title-section user-details-title">Stability</h2>
+            <p class="text-meta" data-progress-compare></p>
+            <div class="session-table user-measure-table" role="table" aria-label="Stability measures" data-measure-table="stability">
+                <div class="text-label session-table-row session-table-head" role="row">
+                    <div role="columnheader">Measure</div>
+                    <div class="user-measure-number" role="columnheader">Start</div>
+                    <div class="user-measure-number" role="columnheader">Now</div>
+                    <div class="user-measure-number" role="columnheader">Change</div>
+                </div>
+            </div>
+        </div>
+        {# One measure row, copied and filled in by the script for each measure (data-field: what goes where). #}
+        <template id="measure-row-template">
+            <div class="session-table-row" role="row">
+                <div class="user-measure-name" role="cell" data-field="label"></div>
+                {# The value with its unit next to it, small and grey. #}
+                <div class="user-measure-number" role="cell"><span data-field="first"></span> <span class="text-meta" data-field="unit"></span></div>
+                <div class="user-measure-number" role="cell"><span data-field="latest"></span> <span class="text-meta" data-field="unit"></span></div>
+                <div class="user-measure-number" role="cell" data-field="change"></div>
+            </div>
+        </template>
     </section>
 
     {# 5. Their sessions: the next scheduled one and the last 5 finished ones, in the Sessions page's table and rows without the User column. #}

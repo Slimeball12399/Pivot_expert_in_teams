@@ -16,6 +16,7 @@ urlpatterns = [
 
     path("users/", users.user_list, name="users"),
     path("users/<uuid:user_id>/", users.user_detail, name="user"),
+    path("users/<uuid:user_id>/progress/", users.user_progress, name="user_progress"),
     path("users/invite/", users.invite_create, name="invite_create"),
     path("users/invite/suggestions/",
          users.invite_suggestions, name="invite_suggestions"),

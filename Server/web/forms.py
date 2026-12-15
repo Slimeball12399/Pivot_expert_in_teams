@@ -10,6 +10,8 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from core.services.ProgressService import PER, PERIODS
+
 
 class LoginForm(forms.Form):
     """Login: both fields filled in. Whether they're right is login_user()'s job."""
@@ -88,3 +90,14 @@ class SessionCreateForm(SessionBaseForm):
         "required": "Choose a user.",
         "invalid": "Choose a user.",
     })
+
+
+class ProgressForm(forms.Form):
+    """The progress graph's range (a speaker's page): per week or session, and
+    a period or a From-To. Empty fields take the defaults; whether the range
+    makes sense is get_progress()'s job."""
+
+    per = forms.ChoiceField(choices=[(per, per) for per in PER], required=False)
+    period = forms.ChoiceField(choices=[(period, period) for period in PERIODS], required=False)
+    start = forms.DateField(required=False)
+    end = forms.DateField(required=False)

@@ -119,6 +119,11 @@
     border-top: 3px dashed var(--text);
 }
 
+/* Stability as a line: dashed in the stability colour, as on its graphs. */
+.score-scale-stability::before {
+    border-top: 3px dashed var(--stability);
+}
+
 .score-scale-below::before {
     background: var(--yellow);
 }

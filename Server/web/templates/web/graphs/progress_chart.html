@@ -1,0 +1,26 @@
+{% comment %}
+Progress chart: a speaker's speech and stability scores over a range, one
+point per week or per session, all points at once.
+Drawn with ECharts. The page loads ECharts and the chart's styles and script
+once.
+
+  {% include "web/graphs/progress_chart.html" with id="progress-chart" config=graph %}
+
+  id      unique id on the page (required)
+  config  the graph config from the view (get_progress_graph), optional:
+            labels           one per point, e.g. "8 Dec"
+            speech           the points' speech scores, 0 to 100, null for a gap
+            stability        the same for stability
+            y                {"min", "max", "interval"}, optional, default 0 to 100
+
+Other code gives it another range with
+document.getElementById(id).progress.setConfig(config).
+{% endcomment %}
+{% if config %}
+{% with config_id=id|add:"-config" %}
+<div class="progress-chart" id="{{ id }}" data-progress-chart="{{ config_id }}"></div>
+{{ config|json_script:config_id }}
+{% endwith %}
+{% else %}
+<div class="progress-chart" id="{{ id }}" data-progress-chart></div>
+{% endif %}

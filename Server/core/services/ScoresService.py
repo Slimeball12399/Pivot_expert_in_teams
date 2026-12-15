@@ -85,6 +85,17 @@ MEDIUM_EDGE_SCORE = 50
 SPREAD = math.sqrt(2 * math.log(100 / MEDIUM_EDGE_SCORE))
 
 
+# A measure's change counts as better or worse only when its score (0 to
+# 100) moves at least this much; smaller changes are neither.
+MEANINGFUL_SCORE_CHANGE = 5
+
+# Shorter units for the detailed tables, where the ranges files' are long.
+SHORT_UNITS = {
+    "mean_speaking_rate": "syl/s",
+    "pause_frequency": "p/m",
+}
+
+
 def score_measure(key: str, value: float | None, sex: str | None = None, partial: bool = False) -> float | None:
     """One measure's score, 0 to 100, or None when it can't be scored: no value,
     no bands for it, or bands per sex and no `sex` ("male" or "female", the
@@ -111,6 +122,33 @@ def score_measure(key: str, value: float | None, sex: str | None = None, partial
         return 0.0
     sigma = edge / SPREAD
     return 100 * math.exp(-0.5 * (distance / sigma) ** 2)
+
+
+def measure_change(key: str, first: float | None, latest: float | None, sex: str | None = None) -> dict:
+    """One measure's row in the detailed tables: {"key", "label", "unit"
+    (short), "first", "latest" (2 decimals), "change" (latest - first),
+    "improved"}. "improved" is judged by the measure's score, not its value
+    (more is not always better): True when the score went up by at least
+    MEANINGFUL_SCORE_CHANGE, False when it went down by as much, None for a
+    smaller change or one that can't be told (a value missing, no bands for
+    the measure, or bands per sex and no `sex`)."""
+    change = improved = None
+    if first is not None and latest is not None:
+        change = round(latest - first, 2)
+        first_score = score_measure(key, first, sex)
+        latest_score = score_measure(key, latest, sex)
+        if (first_score is not None and latest_score is not None
+                and abs(latest_score - first_score) >= MEANINGFUL_SCORE_CHANGE):
+            improved = latest_score > first_score
+    return {
+        "key": key,
+        "label": RANGES[key].get("label", key),
+        "unit": SHORT_UNITS.get(key, RANGES[key].get("unit", "")),
+        "first": round(first, 2) if first is not None else None,
+        "latest": round(latest, 2) if latest is not None else None,
+        "change": change,
+        "improved": improved,
+    }
 
 
 def score_result(result, sex: str | None = None) -> dict:
