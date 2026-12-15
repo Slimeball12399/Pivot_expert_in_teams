@@ -25,7 +25,7 @@ export function BoardRow({ board, onPress }) {
       </View>
       <View style={styles.rowText}>
         <Text style={[styles.boardId, { color: theme.colors.text }]}>
-          {board.id} <Text style={{ color: theme.colors.textSecondary, fontWeight: '400' }}>· {board.location}</Text>
+          {board.name} <Text style={{ color: theme.colors.textSecondary, fontWeight: '400' }}>· {board.location}</Text>
         </Text>
         <View style={styles.statusLine}>
           <View style={[styles.statusDot, { backgroundColor: statusColor(board.status, theme) }]} />

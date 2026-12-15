@@ -6,6 +6,7 @@
     "@expo-google-fonts/jost": "^0.4.2",
     "@expo-google-fonts/outfit": "^0.4.3",
     "@expo/vector-icons": "^15.0.2",
+    "@orbital-systems/react-native-esp-idf-provisioning": "^0.8.0",
     "@react-navigation/bottom-tabs": "^7.21.0",
     "@wuba/react-native-echarts": "^3.1.1",
     "echarts": "^5",

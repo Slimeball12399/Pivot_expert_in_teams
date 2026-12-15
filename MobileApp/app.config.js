@@ -22,12 +22,18 @@ module.exports = {
       },
       softwareKeyboardLayoutMode: 'pan',
       package: 'com.powerzamp.pivot',
+      permissions: [
+        'android.permission.BLUETOOTH_SCAN',
+        'android.permission.BLUETOOTH_CONNECT',
+        'android.permission.ACCESS_FINE_LOCATION',
+      ],
     },
     plugins: [
       'expo-router',
       'expo-status-bar',
       'expo-secure-store',
       'expo-font',
+      ['@orbital-systems/react-native-esp-idf-provisioning', { transport: 'ble', neverForLocation: true }],
       ...(process.platform === 'win32'
         ? [['expo-build-properties', { android: { cmakeVersion: '4.1.2' } }]]
         : ['expo-build-properties']),

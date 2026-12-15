@@ -1,20 +1,40 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
+import { API_HOST } from '../api/client';
+import { addBoard, fetchBoard, updateBoardWifi } from '../api/boards';
 import {
-  addBoard, checkBoardHealth, fetchWifiNetworks, scanForBoards, sendWifiToBoard,
-} from '../api/boards';
+  connectBoard, describeConfigError, describeProvisioningError, disconnectBoard,
+  findBoards, requestBlePermissions, scanWifi, sendServerConfig, sendWifi, stopSearch,
+} from '../utils/boardProvisioning';
 
 //Bluetooth scan, Wi-Fi hand-off, health check + save.
+
+const HEALTH_CHECK_ATTEMPTS = 8;
+const HEALTH_CHECK_INTERVAL_MS = 2000;
+
+function mapNetwork(network) {
+  return {
+    ssid: network.ssid,
+    security: network.secure ? 'Secured' : 'Open',
+    signal: network.rssi >= -55 ? 'strong' : network.rssi >= -70 ? 'good' : 'weak',
+  };
+}
+
 export function useAddBoard() {
   const [step, setStep] = useState(1);
-
-  // Step 1: Bluetooth scan
+  const deviceRef = useRef(null);
+ // Step 1: Bluetooth scan
   const [scanning, setScanning] = useState(true);
-  const [scanResult, setScanResult] = useState(null);
+  const [scanError, setScanError] = useState(null);
+  const [foundDevices, setFoundDevices] = useState([]);
+// Step 2: Wi-Fi
+  const [connecting, setConnecting] = useState(false);
+  const [location, setLocation] = useState('');
+  const [registering, setRegistering] = useState(false);
+  const [board, setBoard] = useState(null);
 
-  // Step 2: Wi-Fi
   const [networks, setNetworks] = useState([]);
   const [loadingNetworks, setLoadingNetworks] = useState(true);
   const [manualEntry, setManualEntry] = useState(false);
@@ -22,85 +42,135 @@ export function useAddBoard() {
   const [selectedSsid, setSelectedSsid] = useState(null);
   const [password, setPassword] = useState('');
   const [sending, setSending] = useState(false);
-
-  // Step 3: Check + name
+ // Step 3: Check + name
   const [checking, setChecking] = useState(true);
   const [health, setHealth] = useState(null);
-  const [location, setLocation] = useState('');
-  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const result = await scanForBoards();
-        setScanResult(result);
-      } catch {
-        Alert.alert('Could not scan for boards', 'Check your connection and try again.');
-      } finally {
-        setScanning(false);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        setScanning(true);
+        setScanError(null);
+        const granted = await requestBlePermissions();
+        if (!granted) {
+          if (!cancelled) {
+            setScanError('Bluetooth and location permissions are needed to find boards.');
+            setScanning(false);
+          }
+          return;
+        }
+        try {
+          const found = await findBoards();
+          if (!cancelled) setFoundDevices(found);
+        } catch (error) {
+          console.warn('[useAddBoard] findBoards failed:', error?.message ?? error);
+          if (!cancelled) setScanError('Could not scan for boards. Check your connection and try again.');
+        } finally {
+          if (!cancelled) setScanning(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+        stopSearch();
+      };
+    }, []),
+  );
+
+  useEffect(() => () => disconnectBoard(deviceRef.current), []);
+
+  async function handleConnect(device) {
+    setConnecting(true);
+    try {
+      await connectBoard(device);
+      deviceRef.current = device;
+      setStep(2);
+    } catch (error) {
+      Alert.alert('Could not connect', describeProvisioningError(error, 'Move closer to the board and try again.'));
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function handleRegisterAndConfigure() {
+    const device = deviceRef.current;
+    const studio = location.trim() || device.name;
+    setRegistering(true);
+    try {
+      const newBoard = await addBoard(device.name, studio);
+      const config = await sendServerConfig(device, {
+        deviceId: newBoard.id,
+        deviceToken: newBoard.token,
+        serverHost: API_HOST,
+      });
+      if (!config.ok) {
+        Alert.alert('The board did not accept the settings', describeConfigError(config.err));
+        return;
       }
-    })();
-  }, []);
-
-  function goToWifiStep() {
-    setStep(2);
-    setLoadingNetworks(true);
-    (async () => {
+      setBoard(newBoard);
+      setStep(3);
+      setLoadingNetworks(true);
       try {
-        setNetworks(await fetchWifiNetworks());
+        setNetworks((await scanWifi(device)).map(mapNetwork));
       } catch {
         Alert.alert('Could not load Wi-Fi networks', 'Check your connection and try again.');
       } finally {
         setLoadingNetworks(false);
       }
-    })();
+    } catch (error) {
+      Alert.alert('Could not set up this board', describeProvisioningError(error, 'Check your connection and try again.'));
+    } finally {
+      setRegistering(false);
+    }
   }
 
   async function handleSendToBoard() {
     const ssid = manualEntry ? manualSsid.trim() : selectedSsid;
     if (!ssid) return;
+    const device = deviceRef.current;
     setSending(true);
     try {
-      await sendWifiToBoard(scanResult.newBoard.id, ssid);
-      setStep(3);
-      setChecking(true);
+      await sendWifi(device, ssid, password);
       try {
-        setHealth(await checkBoardHealth(scanResult.newBoard.id, ssid));
-      } finally {
-        setChecking(false);
-      }
-    } catch {
-      Alert.alert('Could not send Wi-Fi to the board', 'Check your connection and try again.');
+        await updateBoardWifi(board.id, ssid);
+      } catch {}
+      setStep(4);
+      runHealthCheck();
+    } catch (error) {
+      Alert.alert('Could not send Wi-Fi to the board', describeProvisioningError(error, 'Check the password and try again.'));
     } finally {
       setSending(false);
     }
   }
 
-  async function handleSkip() {
-    setSaving(true);
-    try {
-      await addBoard(scanResult.newBoard.id, location.trim() || scanResult.newBoard.id);
-      router.replace('/(admin)/boards');
-    } catch {
-      Alert.alert('Could not save this board', 'Check your connection and try again.');
-    } finally {
-      setSaving(false);
+  async function runHealthCheck() {
+    setChecking(true);
+    disconnectBoard(deviceRef.current);
+    let latest = board;
+    for (let attempt = 0; attempt < HEALTH_CHECK_ATTEMPTS; attempt += 1) {
+      try {
+        latest = await fetchBoard(board.id);
+        if (latest.status !== 'offline') break;
+      } catch {}
+      await new Promise((resolve) => setTimeout(resolve, HEALTH_CHECK_INTERVAL_MS));
     }
+    setBoard(latest);
+    setHealth({
+      wifi: latest.wifiName,
+      serverReachable: latest.status !== 'offline',
+      sensors: latest.firmwareVersion != null ? 'Reporting' : 'Not reporting yet',
+    });
+    setChecking(false);
   }
 
-  async function handleCalibrate() {
-    setSaving(true);
-    try {
-      const savedLocation = location.trim() || scanResult.newBoard.id;
-      await addBoard(scanResult.newBoard.id, savedLocation);
-      router.replace(
-        `/(admin)/boards/${scanResult.newBoard.id}/calibrate?location=${encodeURIComponent(savedLocation)}`,
-      );
-    } catch {
-      Alert.alert('Could not save this board', 'Check your connection and try again.');
-    } finally {
-      setSaving(false);
-    }
+  function handleSkip() {
+    router.replace('/(admin)/boards');
+  }
+
+  function handleCalibrate() {
+    router.replace(
+      `/(admin)/boards/${board.id}/calibrate?location=${encodeURIComponent(board.location)}`,
+    );
   }
 
   const selectedNetwork = networks.find((network) => network.ssid === selectedSsid);
@@ -110,9 +180,11 @@ export function useAddBoard() {
 
   return {
     step,
-    setStep,
     scanning,
-    scanResult,
+    scanError,
+    foundDevices,
+    connecting,
+    handleConnect,
     networks,
     loadingNetworks,
     manualEntry,
@@ -129,8 +201,8 @@ export function useAddBoard() {
     health,
     location,
     setLocation,
-    saving,
-    goToWifiStep,
+    registering,
+    handleRegisterAndConfigure,
     handleSendToBoard,
     handleSkip,
     handleCalibrate,

@@ -16,9 +16,11 @@ export function AddBoardScreen() {
   const { theme } = useTheme();
   const {
     step,
-    setStep,
     scanning,
-    scanResult,
+    scanError,
+    foundDevices,
+    connecting,
+    handleConnect,
     networks,
     loadingNetworks,
     manualEntry,
@@ -35,8 +37,8 @@ export function AddBoardScreen() {
     health,
     location,
     setLocation,
-    saving,
-    goToWifiStep,
+    registering,
+    handleRegisterAndConfigure,
     handleSendToBoard,
     handleSkip,
     handleCalibrate,
@@ -46,7 +48,7 @@ export function AddBoardScreen() {
     <ScreenContainer scroll>
       {step === 1 && (
         <>
-          <ScreenHeader kicker="Step 1 of 3 · Bluetooth" title="Find the board" onBack={() => router.back()} />
+          <ScreenHeader kicker="Step 1 of 4 · Bluetooth" title="Find the board" onBack={() => router.back()} />
 
           <View style={[styles.scanCard, { backgroundColor: theme.colors.surface }]}>
             <View style={[styles.bluetoothIcon, { backgroundColor: theme.colors.primary + '33' }]}>
@@ -61,44 +63,42 @@ export function AddBoardScreen() {
             {scanning && <ActivityIndicator color={theme.colors.primary} style={styles.scanSpinner} />}
           </View>
 
-          {!scanning && scanResult && (
+          {scanError && (
+            <Text style={[styles.scanHelper, { color: theme.colors.danger, marginBottom: 16 }]}>{scanError}</Text>
+          )}
+
+          {!scanning && !scanError && foundDevices.length === 0 && (
+            <Text style={[styles.scanHelper, { color: theme.colors.textSecondary, marginBottom: 16 }]}>
+              No boards found nearby. Make sure it&apos;s on and in setup mode, then try again.
+            </Text>
+          )}
+
+          {!scanning && foundDevices.length > 0 && (
             <>
               <Text style={[styles.foundLabel, { color: theme.colors.textSecondary }]}>
-                FOUND {scanResult.alreadyPaired ? 2 : 1} BOARD{scanResult.alreadyPaired ? 'S' : ''}
+                FOUND {foundDevices.length} BOARD{foundDevices.length === 1 ? '' : 'S'}
               </Text>
-              <View
-                style={[
-                  styles.boardRow,
-                  styles.boardRowHighlight,
-                  { backgroundColor: theme.colors.surface, borderColor: theme.colors.primary },
-                ]}
-              >
-                <View style={styles.boardRowText}>
-                  <Text style={[styles.boardRowTitle, { color: theme.colors.text }]}>{scanResult.newBoard.id}</Text>
-                  <Text style={[styles.boardRowMeta, { color: theme.colors.textSecondary }]}>
-                    New board · {scanResult.newBoard.signal} signal
-                  </Text>
-                </View>
-                <Button title="Connect" onPress={goToWifiStep} style={styles.connectButton} />
-              </View>
-              {scanResult.alreadyPaired && (
-                <View style={[styles.boardRow, { backgroundColor: theme.colors.surface }]}>
+              {foundDevices.map((device) => (
+                <View
+                  key={device.name}
+                  style={[
+                    styles.boardRow,
+                    styles.boardRowHighlight,
+                    { backgroundColor: theme.colors.surface, borderColor: theme.colors.primary },
+                  ]}
+                >
                   <View style={styles.boardRowText}>
-                    <Text style={[styles.boardRowTitle, { color: theme.colors.text }]}>
-                      {scanResult.alreadyPaired.id}
-                    </Text>
-                    <Text style={[styles.boardRowMeta, { color: theme.colors.textSecondary }]}>
-                      Already on your account · {scanResult.alreadyPaired.location}
-                    </Text>
+                    <Text style={[styles.boardRowTitle, { color: theme.colors.text }]}>{device.name}</Text>
+                    <Text style={[styles.boardRowMeta, { color: theme.colors.textSecondary }]}>New board</Text>
                   </View>
                   <Button
-                    title="Change Wi-Fi"
-                    variant="outline"
-                    onPress={() => router.replace(`/(admin)/boards/${scanResult.alreadyPaired.id}/wifi`)}
+                    title="Connect"
+                    onPress={() => handleConnect(device)}
+                    loading={connecting}
                     style={styles.connectButton}
                   />
                 </View>
-              )}
+              ))}
             </>
           )}
 
@@ -110,15 +110,34 @@ export function AddBoardScreen() {
 
       {step === 2 && (
         <>
-          <ScreenHeader
-            kicker="Step 2 of 3 · Wi-Fi"
-            title={`Connect ${scanResult.newBoard.id} to Wi-Fi`}
-            onBack={() => setStep(1)}
-          />
+          <ScreenHeader kicker="Step 2 of 4 · Connect" title="Set up this board" onBack={() => router.back()} />
           <View style={[styles.connectedPill, { backgroundColor: theme.colors.success + '26' }]}>
             <View style={[styles.connectedDot, { backgroundColor: theme.colors.success }]} />
             <Text style={[styles.connectedText, { color: theme.colors.success }]}>Connected over Bluetooth</Text>
           </View>
+
+          <TextInput
+            label="Where is this board?"
+            value={location}
+            onChangeText={setLocation}
+            placeholder="e.g. Studio C"
+          />
+          <Text style={[styles.scanHelper, { color: theme.colors.textSecondary, textAlign: 'left', marginTop: -8 }]}>
+            Shown to trainers when they pick a board for a session.
+          </Text>
+
+          <Button
+            title="Continue"
+            onPress={handleRegisterAndConfigure}
+            loading={registering}
+            style={styles.primaryAction}
+          />
+        </>
+      )}
+
+      {step === 3 && (
+        <>
+          <ScreenHeader kicker="Step 3 of 4 · Wi-Fi" title="Connect the board to Wi-Fi" onBack={() => router.back()} />
 
           {loadingNetworks ? (
             <WifiListSkeleton />
@@ -160,12 +179,9 @@ export function AddBoardScreen() {
         </>
       )}
 
-      {step === 3 && (
+      {step === 4 && (
         <>
-          <ScreenHeader
-            kicker="Step 3 of 3 · Check"
-            title={checking ? `Checking ${scanResult.newBoard.id}…` : `${scanResult.newBoard.id} is online`}
-          />
+          <ScreenHeader kicker="Step 4 of 4 · Check" title={checking ? 'Checking the board…' : 'The board is set up'} />
 
           <View style={styles.checkIconWrap}>
             {checking ? (
@@ -180,31 +196,20 @@ export function AddBoardScreen() {
           {!checking && health && (
             <View style={[styles.checklist, { backgroundColor: theme.colors.surface }]}>
               <ChecklistRow label="Bluetooth" value="Paired" />
-              <ChecklistRow label="Wi-Fi" value={health.wifi} />
-              <ChecklistRow label="Pivot server" value="Reachable" />
+              <ChecklistRow label="Wi-Fi" value={health.wifi ?? '—'} />
+              <ChecklistRow label="Pivot server" value={health.serverReachable ? 'Reachable' : 'Not seen yet'} />
               <ChecklistRow label="Sensors" value={health.sensors} />
             </View>
           )}
 
           {!checking && (
             <>
-              <TextInput
-                label="Where is this board?"
-                value={location}
-                onChangeText={setLocation}
-                placeholder="e.g. Studio C"
-              />
-              <Text style={[styles.scanHelper, { color: theme.colors.textSecondary, marginTop: -8 }]}>
-                Shown to trainers when they pick a board for a session.
-              </Text>
-
               <Button
                 title="Calibrate the board"
                 onPress={handleCalibrate}
-                loading={saving}
                 style={styles.primaryAction}
               />
-              <Pressable onPress={handleSkip} disabled={saving} style={styles.skipLink}>
+              <Pressable onPress={handleSkip} style={styles.skipLink}>
                 <Text style={[styles.manualLinkText, { color: theme.colors.text }]}>Skip for now</Text>
               </Pressable>
             </>

@@ -24,7 +24,7 @@ export function BoardsScreen() {
     setSelectedBoard(null);
     Alert.alert(
       'Remove this board?',
-      `${board.id} · ${board.location} will stop appearing in Pivot. You can add it again later.`,
+      `${board.name} · ${board.location} will stop appearing in Pivot. You can add it again later.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -83,7 +83,7 @@ export function BoardsScreen() {
         {selectedBoard && (
           <>
             <Text style={[theme.styles.text.heading, styles.sheetTitle, { color: theme.colors.text }]}>
-              {selectedBoard.id} · {selectedBoard.location}
+              {selectedBoard.name} · {selectedBoard.location}
             </Text>
 
             <Pressable
