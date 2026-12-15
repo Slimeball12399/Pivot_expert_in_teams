@@ -53,6 +53,13 @@ class Command(StrEnum):
     RESUME_TALK = "resume_talk"
 
 
+# What the speaker's phone is told (on_talk_changed) when each command worked.
+TALK_EVENTS = {
+    Command.START_TALK: "started",
+    Command.PAUSE_TALK: "paused",
+    Command.RESUME_TALK: "resumed",
+}
+
 # Error codes in the replies, next to the ones TalksService raises
 # (invalid_transition, talk_already_open, session_not_live, ...).
 INVALID_COMMAND = "invalid_command"
@@ -73,6 +80,11 @@ class CommandsService:
         # The board gateway: which samples are stored follows the talk too.
         # None: no boards (the tests).
         self.boards = boards
+        # Called after a command changed a talk: on_talk_changed(session_id,
+        # event, talk), with the event "started", "paused" or "resumed" and the
+        # talk as the reply shows it. Also for the pauses a dropped connection
+        # or board causes. None: nothing.
+        self.on_talk_changed = None
         # One lock per connection, so a quick "pause, resume" runs in the order
         # it was sent: each message is handled in its own task. Weak, so a
         # closed connection's lock goes with it.
@@ -146,6 +158,8 @@ class CommandsService:
                 else:
                     # None after a live restart: the talk carries on in its file.
                     self.audio.start_recording(connection.session_id, uuid.UUID(talk["id"]))
+            if self.on_talk_changed is not None:
+                self.on_talk_changed(connection.session_id, TALK_EVENTS[command], talk)
             return talk
 
     def apply_command(self, connection: Connection, command: Command) -> dict:

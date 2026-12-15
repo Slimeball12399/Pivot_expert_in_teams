@@ -9,6 +9,7 @@ from asgiref.sync import async_to_sync
 from django.utils import timezone
 
 from core.models import FullStabilityResult, PartialStabilityResult, Talk
+from live.models import Connection
 from live.Services.FeedbackService import STABILITY_WATCH_SECONDS, FeedbackService
 
 from .test_commands import CommandsServiceTestCase
@@ -35,6 +36,27 @@ class FeedbackServiceTests(CommandsServiceTestCase):
             self.assertEqual(self.connection.channel.sent, [{"type": "x"}])
         with self.subTest("no connection"):
             self.assertFalse(self.feedback.send(uuid.uuid4(), {"type": "z"}))
+
+    def test_send_reaches_the_trainer_and_the_phone(self):
+        phone = self.make_connection(self.speaker, Connection.Kind.SPEAKER_FEEDBACK)
+        self.connections[phone.key] = phone
+
+        with self.subTest("both, by default"):
+            self.assertTrue(self.feedback.send(self.session.id, {"type": "x"}))
+            self.assertEqual(self.connection.channel.sent, [{"type": "x"}])
+            self.assertEqual(phone.channel.sent, [{"type": "x"}])
+        with self.subTest("only the kinds asked for"):
+            self.assertTrue(self.feedback.send(self.session.id, {"type": "y"}, kinds=(Connection.Kind.SPEAKER_FEEDBACK,)))
+            self.assertEqual(self.connection.channel.sent, [{"type": "x"}])
+            self.assertEqual(phone.channel.sent, [{"type": "x"}, {"type": "y"}])
+        with self.subTest("the phone's channel closed: the trainer still gets it"):
+            phone.channel.readyState = "closed"
+            self.assertTrue(self.feedback.send(self.session.id, {"type": "z"}))
+            self.assertEqual(self.connection.channel.sent[-1], {"type": "z"})
+            self.assertEqual(len(phone.channel.sent), 2)
+        with self.subTest("none open: False"):
+            self.connection.channel.readyState = "closed"
+            self.assertFalse(self.feedback.send(self.session.id, {"type": "w"}))
 
     def test_talk_info_is_read_once_until_forgotten(self):
         started_at, sex = async_to_sync(self.feedback.talk_info)(self.talk.id)

@@ -32,6 +32,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from rest_framework import serializers
 
+from core.models import Talk
 from live import runtime
 from live.models import Connection
 from live.serializers import AnswerSerializer, ConnectionBaseSerializer
@@ -139,6 +140,13 @@ async def stop_recording(request, talk_id):
     runtime.BOARDS.stop_recording(talk_id, timezone.now())
     runtime.STABILITY.forget(talk_id)
     recording = runtime.AUDIO.finish_recording(talk_id)
+    # The speaker's phone is told the talk ended; its final results follow as
+    # talk_updated (FeedbackService.watch).
+    session_id = await Talk.objects.filter(pk=talk_id).values_list("session_id", flat=True).afirst()
+    if session_id is not None:
+        runtime.FEEDBACK.send(session_id, {"type": "talk", "event": "ended", "talk": {"id": str(talk_id)},
+                                           "at": timezone.now().isoformat()},
+                              kinds=(Connection.Kind.SPEAKER_FEEDBACK,))
     if recording is None:
         raise ValidationError("This talk isn't recording.", code=NOT_RECORDING)
     return JsonResponse({

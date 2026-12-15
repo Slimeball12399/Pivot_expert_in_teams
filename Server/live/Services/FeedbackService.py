@@ -5,7 +5,8 @@ The two live services (the voice windows, from the trainer's mic; the
 stability windows, from the board) each make their own windows and score them; this is what they then
 both do with them:
 
-- send(): a message on the session's trainer "control" channel, if open;
+- send(): a message on the session's "control" channels (the trainer's
+  browser and the speaker's phone), whichever are open;
 - talk_info(): the talk's start (for a window's t) and the speaker's sex (for
   the voice tool and bands), read once per talk and kept until forget();
 - save_window(): a window saved in a savepoint of its own; the same window
@@ -64,14 +65,19 @@ class FeedbackService:
             self.check_task.cancel()
             await asyncio.gather(self.check_task, return_exceptions=True)
 
-    def send(self, session_id: uuid.UUID, message: dict) -> bool:
-        """`message` as JSON on the session's trainer "control" channel; False,
-        with nothing sent, while it isn't open (no connection, or dropped)."""
-        connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
-        if connection is None or connection.channel.readyState != "open":
-            return False
-        connection.channel.send(json.dumps(message))
-        return True
+    def send(self, session_id: uuid.UUID, message: dict, kinds=tuple(Connection.Kind)) -> bool:
+        """`message` as JSON on the "control" channel of each of the session's
+        connections of these `kinds` (the trainer's browser and the speaker's
+        phone unless told otherwise) that is open. False, with nothing sent,
+        when none is (no connection, or dropped)."""
+        payload = json.dumps(message)
+        sent = False
+        for kind in kinds:
+            connection = self.connections.get((session_id, kind))
+            if connection is not None and connection.channel.readyState == "open":
+                connection.channel.send(payload)
+                sent = True
+        return sent
 
     async def talk_info(self, talk_id: uuid.UUID) -> tuple[datetime, str | None]:
         """The talk's start (UTC) and its speaker's sex, from the database the

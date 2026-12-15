@@ -219,3 +219,33 @@ class BoardOfflineTests(CommandsServiceTestCase):
     def test_a_session_without_a_board_is_not_held_up(self):
         self.boards.connected = None
         self.assertEqual(self.command(Command.START_TALK)["type"], "ok")
+
+
+class TalkEventsTests(CommandsServiceTestCase):
+    """on_talk_changed: what the speaker's phone is told after each command
+    that worked (runtime sends it as the "talk" message)."""
+
+    def setUp(self):
+        super().setUp()
+        self.events = []
+        self.service.on_talk_changed = lambda session_id, event, talk: self.events.append((session_id, event, talk))
+
+    def test_each_command_that_worked(self):
+        self.command(Command.START_TALK)
+        self.command(Command.PAUSE_TALK)
+        self.command(Command.RESUME_TALK)
+        talk = Talk.objects.get(session=self.session)
+
+        self.assertEqual([event for _, event, _ in self.events], ["started", "paused", "resumed"])
+        self.assertEqual({session_id for session_id, _, _ in self.events}, {self.session.id})
+        self.assertEqual(self.events[0][2], {"id": str(talk.id), "number": 1, "status": "RECORDING"})
+        self.assertEqual(self.events[1][2]["status"], "PAUSED")
+        self.assertEqual(self.events[2][2]["status"], "RECORDING")
+
+    def test_a_refused_command_tells_nobody(self):
+        with self.subTest("no talk to pause"):
+            self.command(Command.PAUSE_TALK)
+        with self.subTest("a second start"):
+            self.command(Command.START_TALK)
+            self.command(Command.START_TALK)
+        self.assertEqual([event for _, event, _ in self.events], ["started"])

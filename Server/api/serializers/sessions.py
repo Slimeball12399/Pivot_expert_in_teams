@@ -50,6 +50,31 @@ class SessionUpdateSerializer(SessionBaseSerializer):
     schedule. speaker_id isn't declared, so one sent anyway is ignored."""
 
 
+# Joining a session from the phone: the live process makes the offer, the
+# phone answers it. Base serializer: the SDP both have, defined once here.
+
+
+class SessionJoinBaseSerializer(serializers.Serializer):
+    """The session description of one side of the WebRTC handshake. Kept
+    exactly as sent: an SDP ends with a line break."""
+
+    sdp = serializers.CharField(trim_whitespace=False)
+
+
+class SessionJoinAnswerSerializer(SessionJoinBaseSerializer):
+    """Input for POST /api/sessions/<id>/join/answer/: the phone's answer."""
+
+
+class SessionJoinOfferSerializer(SessionJoinBaseSerializer):
+    """Output of POST /api/sessions/<id>/join/: the offer, and the ICE servers
+    and policy the phone's RTCPeerConnection is made with."""
+
+    # [{"urls", "username", "credential"}], as RTCPeerConnection takes them;
+    # the TURN login is made for this user and short-lived.
+    ice_servers = serializers.ListField(child=serializers.DictField())
+    ice_transport_policy = serializers.ChoiceField(choices=["all", "relay"])
+
+
 # Output
 
 
@@ -64,7 +89,8 @@ class TalkSummarySerializer(serializers.Serializer):
     duration = serializers.DurationField(allow_null=True)
     # The overall voice score, 0 to 100; null until the talk is processed.
     voice_score = serializers.FloatField(source="full_voice_result.voice_score", allow_null=True)
-    # stability_score: added once the stability result exists.
+    # The overall stability score, 0 to 100; null until the talk is processed.
+    stability_score = serializers.FloatField(source="full_stability_result.stability_score", allow_null=True)
 
 
 class PartialVoiceResultSerializer(serializers.Serializer):
@@ -116,6 +142,10 @@ class SessionSerializer(SessionBaseSerializer):
     trainer = ProfileSerializer(allow_null=True)
     started_at = serializers.DateTimeField(allow_null=True)
     ended_at = serializers.DateTimeField(allow_null=True)
+    # The average overall voice and stability scores (0 to 100) of the
+    # session's talks, discarded ones left out; null when none has one yet.
+    voice_score = serializers.FloatField(source="speech", allow_null=True)
+    stability_score = serializers.FloatField(source="stability", allow_null=True)
 
 
 class SessionDetailSerializer(SessionSerializer):
