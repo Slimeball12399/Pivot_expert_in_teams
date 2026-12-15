@@ -2,11 +2,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '../providers/ThemeProvider';
 
-function SubMetric({ label, value, color }) {
+function SubMetric({ label, value }) {
   const { theme } = useTheme();
   return (
     <View style={styles.subMetric}>
-      <Text style={[styles.subValue, { color: value != null ? color : theme.colors.textSecondary }]}>
+      <Text style={[styles.subValue, { color: value != null ? theme.colors.text : theme.colors.textSecondary }]}>
         {value != null ? value : '–'}
       </Text>
       <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
@@ -14,7 +14,7 @@ function SubMetric({ label, value, color }) {
   );
 }
 
-function MetricCard({ heading, score, accentColor, subMetrics }) {
+function MetricRow({ heading, score, accentColor, subMetrics }) {
   const { theme } = useTheme();
   return (
     <View
@@ -23,13 +23,15 @@ function MetricCard({ heading, score, accentColor, subMetrics }) {
         { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderTopColor: accentColor },
       ]}
     >
-      <Text style={[styles.heading, { color: theme.colors.textSecondary }]}>{heading}</Text>
-      <Text style={[styles.score, { color: score != null ? theme.colors.text : theme.colors.textSecondary }]}>
-        {score != null ? score : '–'}
-      </Text>
+      <View style={styles.heroColumn}>
+        <Text style={[styles.heading, { color: theme.colors.textSecondary }]}>{heading}</Text>
+        <Text style={[styles.score, { color: score != null ? accentColor : theme.colors.textSecondary }]}>
+          {score != null ? score : '–'}
+        </Text>
+      </View>
       <View style={styles.subGrid}>
         {subMetrics.map((metric) => (
-          <SubMetric key={metric.label} label={metric.label} value={metric.value} color={accentColor} />
+          <SubMetric key={metric.label} label={metric.label} value={metric.value} />
         ))}
       </View>
     </View>
@@ -39,8 +41,8 @@ function MetricCard({ heading, score, accentColor, subMetrics }) {
 export function TrainMetricsGrid({ talk }) {
   const { theme } = useTheme();
   return (
-    <View style={styles.row}>
-      <MetricCard
+    <View style={styles.stack}>
+      <MetricRow
         heading="VOICE"
         score={talk?.voice}
         accentColor={theme.colors.speech}
@@ -51,7 +53,7 @@ export function TrainMetricsGrid({ talk }) {
           { label: 'FINAL FALLS', value: talk?.finalFalls },
         ]}
       />
-      <MetricCard
+      <MetricRow
         heading="STABILITY"
         score={talk?.stability}
         accentColor={theme.colors.stability}
@@ -67,16 +69,19 @@ export function TrainMetricsGrid({ talk }) {
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
+  stack: {
     gap: 12,
   },
   card: {
-    flex: 1,
+    flexDirection: 'row',
     borderRadius: 16,
     borderWidth: 1,
     borderTopWidth: 4,
     padding: 14,
+  },
+  heroColumn: {
+    width: 90,
+    justifyContent: 'center',
   },
   heading: {
     fontSize: 11,
@@ -84,21 +89,21 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   score: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: '700',
     marginTop: 2,
-    marginBottom: 10,
   },
   subGrid: {
+    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
   },
   subMetric: {
-    width: '45%',
+    width: '50%',
+    marginBottom: 10,
   },
   subValue: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
   },
   subLabel: {

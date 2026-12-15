@@ -1,12 +1,14 @@
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BottomSheet } from '../components/BottomSheet';
 import { LiveTranscript } from '../components/LiveTranscript';
 import { PivotIcon } from '../components/PivotIcon';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { SwayCompass } from '../components/SwayCompass';
 import { SwayTimelineChart } from '../components/SwayTimelineChart';
+import { TalkGraphsModal } from '../components/TalkGraphsModal';
 import { TalksInSessionList } from '../components/TalksInSessionList';
 import { TrainMetricsGrid } from '../components/TrainMetricsGrid';
 import { useTrain } from '../hooks/useTrain';
@@ -18,6 +20,12 @@ function formatElapsed(ms) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function formatSwayNow(x, y) {
+  const xLabel = `${Math.abs(x).toFixed(0)} mm ${x >= 0 ? 'right' : 'left'}`;
+  const yLabel = `${Math.abs(y).toFixed(0)} mm ${y >= 0 ? 'front' : 'back'}`;
+  return `${xLabel} · ${yLabel}`;
 }
 
 function PulsingDot({ color }) {
@@ -90,33 +98,37 @@ function WaitingView() {
   );
 }
 
-function InviteRow({ icon, label, value }) {
+function InviteDetailRow({ label, value }) {
   const { theme } = useTheme();
   return (
     <View style={styles.inviteRow}>
-      <Feather name={icon} size={theme.sizes.icon.inline} color={theme.colors.textSecondary} />
       <Text style={[styles.inviteRowLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
       <Text style={[styles.inviteRowValue, { color: theme.colors.text }]}>{value}</Text>
     </View>
   );
 }
 
-function InvitedView({ invite, onAccept, onDecline }) {
+function InviteSheetContent({ invite, onAccept, onDecline }) {
   const { theme } = useTheme();
+  const initials = `${invite.trainerName?.[0] ?? ''}${invite.trainerLastName?.[0] ?? ''}`.toUpperCase();
   return (
     <View>
-      <Text style={[theme.styles.text.title]}>{invite.trainerName} started a session</Text>
-      <Text style={[styles.body, { color: theme.colors.textSecondary, marginBottom: 20 }]}>Just now</Text>
-
-      <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-        <View style={styles.inviteRow}>
-          <Feather name="cpu" size={theme.sizes.icon.inline} color={theme.colors.textSecondary} />
-          <Text style={[styles.inviteRowValue, { color: theme.colors.text }]}>
-            {invite.boardName} · {invite.boardLocation}
-          </Text>
+      <View style={styles.inviteHeaderRow}>
+        <View style={[styles.avatar, { backgroundColor: theme.colors.primary }]}>
+          <Text style={[styles.avatarText, { color: theme.colors.primaryText }]}>{initials}</Text>
         </View>
-        <InviteRow icon="smartphone" label="On your phone" value="Live balance and transcript" />
-        <InviteRow icon="mic" label="Recorded" value="Voice and board movement" />
+        <View>
+          <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>
+            {invite.trainerName} started a session
+          </Text>
+          <Text style={[styles.body, { color: theme.colors.textSecondary, marginTop: 2 }]}>Just now</Text>
+        </View>
+      </View>
+
+      <View style={[styles.inviteDetails, { backgroundColor: theme.colors.background }]}>
+        <InviteDetailRow label="Board" value={`${invite.boardName} · ${invite.boardLocation}`} />
+        <InviteDetailRow label="On your phone" value="Live balance and transcript" />
+        <InviteDetailRow label="Recorded" value="Voice and board movement" />
       </View>
 
       <Text style={[styles.body, { color: theme.colors.textSecondary, marginVertical: 20 }]}>
@@ -124,7 +136,9 @@ function InvitedView({ invite, onAccept, onDecline }) {
       </Text>
 
       <Button title="Accept and join" onPress={onAccept} style={styles.action} />
-      <Button title="Not now" variant="outline" onPress={onDecline} style={styles.action} />
+      <Pressable onPress={onDecline} style={styles.notNow}>
+        <Text style={[styles.notNowText, { color: theme.colors.text }]}>Not now</Text>
+      </Pressable>
     </View>
   );
 }
@@ -135,7 +149,7 @@ function stabilityStatus(value) {
   return { label: 'Work on this', tone: 'warn' };
 }
 
-function LiveView({ live }) {
+function LiveView({ live, invite }) {
   const { theme } = useTheme();
   if (!live) {
     return (
@@ -153,7 +167,7 @@ function LiveView({ live }) {
         Recording · Talk {live.talkNumber} · {formatElapsed(live.elapsedMs)}
       </Text>
       <Text style={[styles.body, { color: theme.colors.textSecondary, marginBottom: 16 }]}>
-        Coached by Jonas · PV-0142
+        Coached by {invite?.trainerName} · {invite?.boardName}
       </Text>
 
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
@@ -180,8 +194,13 @@ function LiveView({ live }) {
           </View>
         </View>
 
-        <Text style={[styles.subheading, { color: theme.colors.textSecondary, marginTop: 16 }]}>SWAY X AND Y</Text>
-        <SwayTimelineChart history={live.swayHistory} />
+        <View style={[styles.row, { marginTop: 16, justifyContent: 'space-between', alignItems: 'baseline' }]}>
+          <Text style={[styles.subheading, { color: theme.colors.textSecondary }]}>SWAY X AND Y</Text>
+          <Text style={[styles.body, { marginTop: 0, color: theme.colors.text, fontWeight: '700' }]}>
+            {formatSwayNow(live.swayX, live.swayY)}
+          </Text>
+        </View>
+        <SwayTimelineChart history={live.swayHistory} extraInset={32} />
       </View>
 
       <LiveTranscript lines={live.transcript} />
@@ -189,55 +208,110 @@ function LiveView({ live }) {
   );
 }
 
-function BetweenTalksView({ analysing, lastResult, talks }) {
+function GraphsRow({ ready, onPress }) {
   const { theme } = useTheme();
   return (
+    <Pressable
+      onPress={ready ? onPress : undefined}
+      style={[styles.card, styles.graphsRow, { backgroundColor: `${theme.colors.accent}26`, borderColor: theme.colors.accent }]}
+    >
+      <View style={[styles.graphsIcon, { backgroundColor: theme.colors.primary }]}>
+        <Feather name="bar-chart-2" size={theme.sizes.icon.inContainer} color={theme.colors.primaryText} />
+      </View>
+      <View style={styles.flexItem}>
+        <Text style={[styles.graphsTitle, { color: theme.colors.text }]}>
+          {ready ? 'See the graphs' : 'Graphs are on the way'}
+        </Text>
+        <Text style={[styles.body, { color: theme.colors.textSecondary, marginTop: 2 }]}>
+          {ready
+            ? 'Voice and stability over the talk, with what you said. Turn your phone sideways.'
+            : 'They open here as soon as the voice analysis is done.'}
+        </Text>
+      </View>
+      {ready && <Feather name="chevron-right" size={theme.sizes.icon.chevron} color={theme.colors.text} />}
+    </Pressable>
+  );
+}
+
+function BetweenTalksView({ analysing, invite, lastResult, talks, sessionElapsedMs }) {
+  const { theme } = useTheme();
+  const [graphsOpen, setGraphsOpen] = useState(false);
+  const currentTalk = {
+    talkNumber: lastResult?.talkNumber,
+    durationLabel: lastResult?.durationLabel,
+    speech: analysing ? 'analysing' : lastResult?.voice,
+    stability: lastResult?.stability,
+  };
+  const allTalks = lastResult ? [currentTalk, ...talks] : talks;
+
+  return (
     <View>
-      <Text style={[theme.styles.text.title]}>Training with Jonas</Text>
+      <Text style={[theme.styles.text.title]}>Training with {invite?.trainerName}</Text>
       <Text style={[styles.body, { color: theme.colors.textSecondary, marginBottom: 16 }]}>
-        Between talks · {talks.length} talks so far
+        Between talks · {allTalks.length} talks · {formatElapsed(sessionElapsedMs)}
       </Text>
 
       {analysing && (
         <View style={[styles.banner, { backgroundColor: `${theme.colors.accent}33` }]}>
           <Text style={[styles.bannerTitle, { color: theme.colors.text }]}>Analysing your voice</Text>
-          <Text style={[styles.body, { color: theme.colors.text }]}>
+          <Text style={[styles.body, { color: theme.colors.text, marginTop: 0 }]}>
             Usually under a minute. Stability is ready.
           </Text>
         </View>
       )}
 
       <Text style={[theme.styles.text.heading, { color: theme.colors.text, marginBottom: 12 }]}>
-        Talk {lastResult?.talkNumber} {analysing ? 'just finished' : `· ${lastResult?.durationLabel}`}
+        Talk {lastResult?.talkNumber} Just finished · {lastResult?.durationLabel}
       </Text>
       <TrainMetricsGrid talk={lastResult} />
 
-      {talks.length > 0 && (
+      <View style={{ marginTop: 12 }}>
+        <GraphsRow ready={!analysing} onPress={() => setGraphsOpen(true)} />
+      </View>
+
+      <TalkGraphsModal
+        visible={graphsOpen}
+        talkNumber={lastResult?.talkNumber}
+        durationLabel={lastResult?.durationLabel}
+        onClose={() => setGraphsOpen(false)}
+      />
+
+      {allTalks.length > 0 && (
         <View style={{ marginTop: 20 }}>
-          <TalksInSessionList talks={talks} />
+          <TalksInSessionList talks={allTalks} />
         </View>
       )}
 
-      <Text style={[styles.body, { color: theme.colors.textSecondary, marginTop: 12 }]}>
-        Jonas will start the next talk. Your screen switches to live feedback when it begins.
-      </Text>
+      <View style={[styles.footerNote, { backgroundColor: `${theme.colors.primary}14` }]}>
+        <Feather name="clock" size={theme.sizes.icon.inline} color={theme.colors.primary} />
+        <Text style={[styles.body, styles.footerNoteText, { color: theme.colors.text }]}>
+          {invite?.trainerName} will start the next talk. Your screen switches to live feedback when it begins.
+        </Text>
+      </View>
     </View>
   );
 }
 
 export function TrainScreen() {
-  const { phase, invite, live, lastResult, talks, handleAccept, handleDecline } = useTrain();
+  const { phase, invite, live, lastResult, talks, sessionElapsedMs, handleAccept, handleDecline } = useTrain();
 
   return (
     <ScreenContainer scroll edges={['top', 'left', 'right']}>
-      {phase === 'waiting' && <WaitingView />}
-      {phase === 'invited' && invite && (
-        <InvitedView invite={invite} onAccept={handleAccept} onDecline={handleDecline} />
-      )}
-      {phase === 'live' && <LiveView live={live} />}
+      {(phase === 'waiting' || phase === 'invited') && <WaitingView />}
+      {phase === 'live' && <LiveView live={live} invite={invite} />}
       {(phase === 'analysing' || phase === 'between') && (
-        <BetweenTalksView analysing={phase === 'analysing'} lastResult={lastResult} talks={talks} />
+        <BetweenTalksView
+          analysing={phase === 'analysing'}
+          invite={invite}
+          lastResult={lastResult}
+          talks={talks}
+          sessionElapsedMs={sessionElapsedMs}
+        />
       )}
+
+      <BottomSheet visible={phase === 'invited'} onClose={handleDecline}>
+        {invite && <InviteSheetContent invite={invite} onAccept={handleAccept} onDecline={handleDecline} />}
+      </BottomSheet>
     </ScreenContainer>
   );
 }
@@ -293,11 +367,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
   },
+  inviteHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 20,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  inviteDetails: {
+    borderRadius: 14,
+    padding: 14,
+  },
   inviteRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 10,
+    paddingVertical: 6,
   },
   inviteRowLabel: {
     fontSize: 13,
@@ -309,6 +404,14 @@ const styles = StyleSheet.create({
   },
   action: {
     marginTop: 10,
+  },
+  notNow: {
+    alignItems: 'center',
+    marginTop: 14,
+  },
+  notNowText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   subheading: {
     fontSize: 11,
@@ -353,5 +456,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginBottom: 4,
+  },
+  graphsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  graphsIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  graphsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  footerNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 12,
+  },
+  footerNoteText: {
+    flex: 1,
+    marginTop: 0,
   },
 });

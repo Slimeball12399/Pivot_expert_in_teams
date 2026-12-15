@@ -3,7 +3,7 @@ import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import { GridComponent, MarkAreaComponent } from 'echarts/components';
 import { useEffect, useRef } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '../providers/ThemeProvider';
 
@@ -12,11 +12,11 @@ echarts.use([SVGRenderer, LineChart, GridComponent, MarkAreaComponent]);
 const CHART_HEIGHT = 160;
 const SCREEN_PADDING = 48;
 
-export function SwayTimelineChart({ history }) {
+export function SwayTimelineChart({ history, extraInset = 0 }) {
   const { theme } = useTheme();
   const chartRef = useRef(null);
   const { width } = useWindowDimensions();
-  const chartWidth = width - SCREEN_PADDING;
+  const chartWidth = width - SCREEN_PADDING - extraInset;
 
   useEffect(() => {
     if (!chartRef.current) return undefined;
@@ -69,8 +69,43 @@ export function SwayTimelineChart({ history }) {
   }, [history, chartWidth, theme]);
 
   return (
-    <View style={{ width: chartWidth, height: CHART_HEIGHT }}>
-      <SvgChart ref={chartRef} />
+    <View style={{ width: chartWidth }}>
+      <View style={{ width: chartWidth, height: CHART_HEIGHT }}>
+        <SvgChart ref={chartRef} />
+      </View>
+      <View style={styles.legendRow}>
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, { backgroundColor: theme.colors.stability }]} />
+          <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>X · side to side (+ right)</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, { backgroundColor: theme.colors.speech }]} />
+          <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>Y · front to back (+ front)</Text>
+        </View>
+      </View>
+      <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>Centre zone ±5 mm</Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  legendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+    marginTop: 6,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  swatch: {
+    width: 10,
+    height: 10,
+    borderRadius: 2,
+  },
+  legendText: {
+    fontSize: 11,
+  },
+});

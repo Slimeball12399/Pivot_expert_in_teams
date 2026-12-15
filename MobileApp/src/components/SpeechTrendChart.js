@@ -13,11 +13,11 @@ echarts.use([SVGRenderer, LineChart, GridComponent]);
 const CHART_HEIGHT = 180;
 const SCREEN_PADDING = 48;
 
-export function SpeechTrendChart({ points }) {
+export function SpeechTrendChart({ points, extraInset = 0 }) {
   const { theme } = useTheme();
   const chartRef = useRef(null);
   const { width } = useWindowDimensions();
-  const chartWidth = width - SCREEN_PADDING;
+  const chartWidth = width - SCREEN_PADDING - extraInset;
 
   useEffect(() => {
     if (!chartRef.current) return undefined;

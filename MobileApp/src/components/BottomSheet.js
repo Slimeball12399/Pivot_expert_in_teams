@@ -1,16 +1,23 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../providers/ThemeProvider';
 
 // A slide-up sheet with a backdrop and drag handle.
 export function BottomSheet({ visible, onClose, children }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalRoot}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: theme.colors.surface }]}>
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: theme.colors.surface, paddingBottom: Math.max(24, insets.bottom + 12) },
+          ]}
+        >
           <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
           {children}
         </View>
@@ -35,7 +42,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
-    paddingBottom: 36,
   },
   handle: {
     width: 36,

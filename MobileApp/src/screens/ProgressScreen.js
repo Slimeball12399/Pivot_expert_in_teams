@@ -96,7 +96,7 @@ export function ProgressScreen() {
                 <View style={[styles.legendDash, { backgroundColor: theme.colors.speech }]} />
                 <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>Speech</Text>
               </View>
-              <SpeechTrendChart points={trend} />
+              <SpeechTrendChart points={trend} extraInset={32} />
               <View style={[styles.infoBox, { backgroundColor: `${theme.colors.accent}33` }]}>
                 <Text style={[styles.infoTitle, { color: theme.colors.text }]}>What this means</Text>
                 <Text style={[styles.infoBody, { color: theme.colors.text }]}>

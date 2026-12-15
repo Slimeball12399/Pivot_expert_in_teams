@@ -14,6 +14,7 @@ export async function waitForSession() {
   await delay(4000);
   return {
     trainerName: 'Jonas',
+    trainerLastName: 'Berg',
     boardName: 'PV-0142',
     boardLocation: 'Studio A',
   };
@@ -65,15 +66,6 @@ export function subscribeLiveTalk({ talkNumber, onTick, durationMs = 16000 }) {
   return () => clearInterval(interval);
 }
 
-export async function fetchSessionProgress() {
-  await delay(300);
-  return {
-    trainerName: 'Jonas',
-    talksSoFar: 2,
-    sessionElapsedLabel: '9:38',
-  };
-}
-
 export async function fetchStabilityResult(talkNumber) {
   await delay(400);
   return {
@@ -98,11 +90,46 @@ export async function fetchVoiceResult() {
   };
 }
 
-export async function fetchTalksInSession() {
+export async function fetchPastTalks() {
   await delay(300);
   return [
-    { talkNumber: 3, label: 'Just finished', durationLabel: '4:02', speech: 74, stability: 66 },
-    { talkNumber: 2, label: null, durationLabel: '5:02', speech: 70, stability: 62 },
-    { talkNumber: 1, label: null, durationLabel: '4:10', speech: 68, stability: 60 },
+    { talkNumber: 2, durationLabel: '5:02', speech: 70, stability: 62 },
+    { talkNumber: 1, durationLabel: '4:10', speech: 68, stability: 60 },
   ];
+}
+
+const TARGET_MIN = 60;
+const TARGET_MAX = 85;
+
+export async function fetchTalkGraphData(talkNumber) {
+  await delay(500);
+  const totalSeconds = 242;
+  const pointCount = 20;
+  let voice = 72;
+  let stability = 64;
+  const points = Array.from({ length: pointCount }, (_, i) => {
+    const t = Math.round((i / (pointCount - 1)) * totalSeconds);
+    voice = Math.round(randomWalk(voice, 55, 92, 14));
+    stability = Math.round(randomWalk(stability, 50, 88, 12));
+    return {
+      t,
+      voice,
+      voiceStatus: voice >= TARGET_MIN && voice <= TARGET_MAX ? 'on' : 'work',
+      stability,
+      stabilityStatus: stability >= TARGET_MIN && stability <= TARGET_MAX ? 'on' : 'work',
+    };
+  });
+
+  const words = TRANSCRIPT_LINES.join(' ').split(' ');
+  const wordSpacing = totalSeconds / words.length;
+  const transcriptWords = words.map((word, i) => ({ word, t: Math.round(i * wordSpacing) }));
+
+  return {
+    talkNumber,
+    totalSeconds,
+    targetMin: TARGET_MIN,
+    targetMax: TARGET_MAX,
+    points,
+    transcriptWords,
+  };
 }
