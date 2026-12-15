@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LoadErrorState } from '../components/LoadErrorState';
 import { MeasureBar } from '../components/MeasureBar';
+import { ProgressSkeleton } from '../components/ProgressSkeleton';
 import { ScoreCard } from '../components/ScoreCard';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { SpeechTrendChart } from '../components/SpeechTrendChart';
@@ -56,7 +57,7 @@ export function ProgressScreen() {
       {loadError ? (
         <LoadErrorState message={loadError} />
       ) : loading ? (
-        <Text style={[styles.body, { color: theme.colors.textSecondary }]}>Loading your progress…</Text>
+        <ProgressSkeleton />
       ) : !progress || progress.countedCount === 0 ? (
         <Text style={[styles.body, { color: theme.colors.textSecondary }]}>
           Your speech and stability scores will show up here once sessions start being counted.

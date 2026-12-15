@@ -1,9 +1,10 @@
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '../components/BottomSheet';
 import { LiveTranscript } from '../components/LiveTranscript';
+import { LiveViewSkeleton } from '../components/LiveViewSkeleton';
 import { PivotIcon } from '../components/PivotIcon';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { SwayCompass } from '../components/SwayCompass';
@@ -152,11 +153,7 @@ function stabilityStatus(value) {
 function LiveView({ live, invite }) {
   const { theme } = useTheme();
   if (!live) {
-    return (
-      <View style={styles.centeredFill}>
-        <Text style={[styles.body, { color: theme.colors.textSecondary }]}>Connecting to the board…</Text>
-      </View>
-    );
+    return <LiveViewSkeleton />;
   }
   const status = stabilityStatus(live.stabilityNow);
   const statusColor = status.tone === 'good' ? theme.colors.success : theme.colors.danger;
@@ -253,8 +250,13 @@ function BetweenTalksView({ analysing, invite, lastResult, talks, sessionElapsed
 
       {analysing && (
         <View style={[styles.banner, { backgroundColor: `${theme.colors.accent}33` }]}>
-          <Text style={[styles.bannerTitle, { color: theme.colors.text }]}>Analysing your voice</Text>
-          <Text style={[styles.body, { color: theme.colors.text, marginTop: 0 }]}>
+          <View style={styles.bannerHeaderRow}>
+            <ActivityIndicator size="small" color={theme.colors.text} />
+            <Text style={[styles.bannerTitle, { color: theme.colors.text, marginBottom: 0 }]}>
+              Analysing your voice
+            </Text>
+          </View>
+          <Text style={[styles.body, { color: theme.colors.text, marginTop: 4 }]}>
             Usually under a minute. Stability is ready.
           </Text>
         </View>
@@ -451,6 +453,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     marginBottom: 16,
+  },
+  bannerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   bannerTitle: {
     fontSize: 13,
