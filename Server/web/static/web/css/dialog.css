@@ -158,6 +158,24 @@
     padding-left: 40px;
 }
 
+/* The board field with few boards: a dropdown, the chevron on the right
+   instead of the magnifying glass, clicked rather than typed in. */
+.session-search > .session-search-chevron {
+    left: auto;
+    right: 12px;
+}
+
+.session-search-dropdown > .session-search-glass,
+.session-search:not(.session-search-dropdown) > .session-search-chevron {
+    display: none;
+}
+
+.session-search-dropdown .input {
+    padding-left: 16px;
+    padding-right: 40px;
+    cursor: pointer;
+}
+
 .session-search[hidden],
 .session-speaker[hidden] {
     display: none;

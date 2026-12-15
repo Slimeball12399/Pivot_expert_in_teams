@@ -55,7 +55,7 @@ def make_speaker(email, trainer=None, **user_fields):
 
     user = register_speaker(
         email=email, password=PASSWORD, first_name="Mikkel", last_name="Jensen",
-        phone_number="20 12 34 56", birth_date="1996-01-01", height_cm=180,
+        phone_number="20 12 34 56", birth_date="1996-01-01", height_cm=180, sex="male",
         consents=["privacy_notice"])
     User.objects.filter(pk=user.pk).update(**{"email_verified_at": now(), **user_fields})
     if trainer is not None:

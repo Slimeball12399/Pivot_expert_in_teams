@@ -1,0 +1,1 @@
+cryptography>=44   # AES-GCM for secure-mode UDP LIVE; bench mode needs only the standard library

@@ -20,7 +20,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from accounts.models import SpeakerProfile, User
-from core.models import Session, Talk
+from core.models import Board, Session, Talk
 
 # Error codes (ValidationError.code) the web views and the API react to.
 SPEAKER_NOT_YOURS = "speaker_not_yours"
@@ -29,6 +29,11 @@ NOT_ADMIN = "not_admin"
 SESSION_NOT_YOURS = "session_not_yours"
 INVALID_TRANSITION = "invalid_transition"
 SPEAKER_ALREADY_LIVE = "speaker_already_live"
+# Starting a session: no board chosen, a board that isn't there, or one that
+# isn't free and online any more (went offline, or another session took it).
+BOARD_REQUIRED = "board_required"
+BOARD_NOT_FOUND = "board_not_found"
+BOARD_NOT_AVAILABLE = "board_not_available"
 
 # Default of update_session's optional fields, meaning "leave as it is".
 # None can't be used for that, because scheduled_at=None removes the schedule.
@@ -184,7 +189,7 @@ def get_sessions(trainer, status="past", query="", period="all"):
             .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
             .order_by("-created_at"))
 
-def get_session(user: User, session_id: uuid.UUID) -> Session:
+def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False) -> Session:
     """Returns the session with its talks if `user` may access it; raises
     otherwise, so the caller stops right there.
     - admin: the sessions they are the trainer of
@@ -194,23 +199,23 @@ def get_session(user: User, session_id: uuid.UUID) -> Session:
     Callers check the status they need themselves.
 
     The talks come in the same call (two queries in total):
-    session.talks.all() holds them oldest first, without discarded ones, each
-    with its full voice result. A talk without one yet raises on
-    talk.full_voice_result, so read it with getattr(talk, "full_voice_result", None).
+    session.talks.all() holds them oldest first, without discarded ones
+    unless `with_discarded` (the session page, which shows them crossed out),
+    each with its full voice and stability results. A talk without one yet
+    raises on talk.full_voice_result (or full_stability_result), so read it
+    with getattr(talk, "full_voice_result", None).
     session.talks.filter(...) still runs its own query over all talks.
+    session.talk_count: its talks without discarded ones, either way.
     """
-    talks = Prefetch(
-        "talks",
-        queryset=(Talk.objects
-                  .exclude(status=Talk.Status.DISCARDED)
-                  .select_related("full_voice_result")
-                  .order_by("started_at")))
+    talks = Talk.objects.select_related("full_voice_result", "full_stability_result").order_by("started_at")
+    if not with_discarded:
+        talks = talks.exclude(status=Talk.Status.DISCARDED)
+    sessions = (Session.objects.prefetch_related(Prefetch("talks", queryset=talks))
+                .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED))))
     if user.role == User.Role.ADMIN:
-        session = (Session.objects.prefetch_related(talks)
-                   .filter(pk=session_id, trainer__user=user).first())
+        session = sessions.filter(pk=session_id, trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:
-        session = (Session.objects.prefetch_related(talks)
-                   .filter(pk=session_id, speaker__user=user).first())
+        session = sessions.filter(pk=session_id, speaker__user=user).first()
     else:
         session = None
     if session is None:
@@ -263,9 +268,14 @@ def update_session(
 # --- State machine events ---
 
 @transaction.atomic
-def start_session(trainer: User, session_id: uuid.UUID) -> Session:
-    """Starts a session (NOT_STARTED -> LIVE), sets started_at and returns it.
-    Refused if the speaker already has a LIVE session."""
+def start_session(trainer: User, session_id: uuid.UUID, board_id: int | None = None) -> Session:
+    """Starts a session (NOT_STARTED -> LIVE) on the board `board_id`, sets
+    its board and started_at and returns it. A board is required, and it must
+    be online (Board.Status.ONLINE: connected and in no session; boards are
+    shared, any admin may use any). Refused if the speaker already has a LIVE
+    session, or the board is taken by another one meanwhile (the database's
+    one_live_session_per_board: the gateway sets the board in_session only
+    once the trainer connects)."""
     if trainer.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage sessions.", code=NOT_ADMIN)
     session = get_session(user=trainer, session_id=session_id)
@@ -275,23 +285,41 @@ def start_session(trainer: User, session_id: uuid.UUID) -> Session:
             f"{session.get_status_display().lower()}.",
             code=INVALID_TRANSITION)
 
+    if board_id is None:
+        raise ValidationError("Choose a board to start the session on.", code=BOARD_REQUIRED)
+    board = Board.objects.filter(id=board_id).first()
+    if board is None:
+        raise ValidationError(f"There is no board {board_id}.", code=BOARD_NOT_FOUND)
+    if board.status != Board.Status.ONLINE:
+        raise ValidationError(
+            f"Board {board_id} isn't free and online any more; choose another one.",
+            code=BOARD_NOT_AVAILABLE)
+
+    session.board = board
     session.status = Session.Status.LIVE
     session.started_at = timezone.now()
     try:
-        session.save(update_fields=["status", "started_at"])
+        session.save(update_fields=["board", "status", "started_at"])
     except IntegrityError as exc:
         if "one_live_session_per_speaker" in str(exc):
             raise ValidationError(
                 "This speaker already has a live session.", code=SPEAKER_ALREADY_LIVE) from exc
+        if "one_live_session_per_board" in str(exc):
+            raise ValidationError(
+                f"Board {board_id} is in another live session; choose another one.",
+                code=BOARD_NOT_AVAILABLE) from exc
         raise
     return session
 
 
 @transaction.atomic
-def end_session(trainer: User, session_id: uuid.UUID) -> Session:
+def end_session(trainer: User, session_id: uuid.UUID,
+                open_talk_status: str = Talk.Status.PROCESSING) -> Session:
     """Ends a live session (LIVE -> FINISHED), sets ended_at and returns it.
-    A talk still recording or paused is finished at the same moment
-    (-> PROCESSING, with its duration), as if the trainer had finished it."""
+    A talk still recording or paused is closed at the same moment, with its
+    duration: -> PROCESSING, as if the trainer had finished it, or
+    open_talk_status: FAILED when the live process ends the session because
+    the trainer's connection didn't come back in time."""
     if trainer.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage sessions.", code=NOT_ADMIN)
     session = get_session(user=trainer, session_id=session_id)
@@ -305,7 +333,7 @@ def end_session(trainer: User, session_id: uuid.UUID) -> Session:
     # From get_session's prefetch, so the returned session shows the change.
     for talk in session.talks.all():
         if talk.status in (Talk.Status.RECORDING, Talk.Status.PAUSED):
-            talk.close(Talk.Status.PROCESSING, now)
+            talk.close(open_talk_status, now)
     session.status = Session.Status.FINISHED
     session.ended_at = now
     session.save(update_fields=["status", "ended_at"])
