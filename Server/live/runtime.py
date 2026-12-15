@@ -6,7 +6,9 @@ uvicorn worker: a second worker would have its own, empty, connections.
 """
 
 from django.conf import settings
+from django.utils import timezone
 
+from live.models import Connection
 from live.Services.AudioService import AudioService
 from live.Services.BoardService import BoardService
 from live.Services.CommandsService import CommandsService
@@ -28,6 +30,17 @@ CONNECTIONS = ConnectionService(
 # What the two live services share (sending, saving, the talk's start and
 # speaker), and the ended talks' final results.
 FEEDBACK = FeedbackService(CONNECTIONS.connections, interval=settings.LIVE_FEEDBACK_SECONDS)
+
+
+def talk_changed(session_id, event, talk):
+    """A talk started, paused or resumed: the speaker's phone is told (the
+    trainer's screen made the change, or has its own reply)."""
+    FEEDBACK.send(session_id, {"type": "talk", "event": event, "talk": talk,
+                               "at": timezone.now().isoformat()},
+                  kinds=(Connection.Kind.SPEAKER_FEEDBACK,))
+
+
+COMMANDS.on_talk_changed = talk_changed
 # The live voice windows: each talk's clock is checked after every frame
 # AudioService writes (on_written).
 VOICE = VoiceLiveService(

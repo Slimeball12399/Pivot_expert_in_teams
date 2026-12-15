@@ -29,6 +29,10 @@ SPEAKER_INACTIVE = "speaker_inactive"
 NOT_ADMIN = "not_admin"
 SESSION_NOT_YOURS = "session_not_yours"
 INVALID_TRANSITION = "invalid_transition"
+# Joining a session from the phone: it isn't live (any more), or its display
+# setting doesn't show the live feedback on the phone.
+SESSION_NOT_LIVE = "session_not_live"
+STREAMING_NOT_ALLOWED = "streaming_not_allowed"
 SPEAKER_ALREADY_LIVE = "speaker_already_live"
 # Starting a session: no board chosen, a board that isn't there, or one that
 # isn't free and online any more (went offline, or another session took it).
@@ -133,7 +137,10 @@ def list_sessions(
     if speaker_id is not None:
         sessions = sessions.filter(speaker__user_id=speaker_id)
 
+    counted = ~Q(talks__status=Talk.Status.DISCARDED)
     return list(sessions.select_related("trainer__user", "speaker__user")
+                .annotate(speech=Avg("talks__full_voice_result__voice_score", filter=counted),
+                          stability=Avg("talks__full_stability_result__stability_score", filter=counted))
                 .order_by("-created_at")[offset:offset + limit])
 
 
@@ -236,8 +243,11 @@ def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False)
     talks = Talk.objects.select_related("full_voice_result", "full_stability_result").order_by("started_at")
     if not with_discarded:
         talks = talks.exclude(status=Talk.Status.DISCARDED)
+    counted = ~Q(talks__status=Talk.Status.DISCARDED)
     sessions = (Session.objects.prefetch_related(Prefetch("talks", queryset=talks))
-                .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED))))
+                .annotate(talk_count=Count("talks", filter=counted),
+                          speech=Avg("talks__full_voice_result__voice_score", filter=counted),
+                          stability=Avg("talks__full_stability_result__stability_score", filter=counted)))
     if user.role == User.Role.ADMIN:
         session = sessions.filter(pk=session_id, trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:
@@ -246,6 +256,25 @@ def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False)
         session = None
     if session is None:
         raise ValidationError("This session is not one of yours.", code=SESSION_NOT_YOURS)
+    return session
+
+
+def get_streamable_session(user: User, session_id: uuid.UUID) -> Session:
+    """The session `user`, a speaker, may connect their phone to: their own,
+    live right now, and with a display setting that shows the live feedback on
+    the phone (MOBILE or BOTH, not WEB). Checked for the offer and again for
+    the answer, so a session that ended or was changed in between isn't
+    joined. Raises session_not_yours (a trainer, someone else's session or one
+    that doesn't exist: the same error), session_not_live or
+    streaming_not_allowed."""
+    if user.role != User.Role.SPEAKER:
+        raise ValidationError("This session is not one of yours.", code=SESSION_NOT_YOURS)
+    session = get_session(user=user, session_id=session_id)
+    if session.status != Session.Status.LIVE:
+        raise ValidationError("This session isn't live.", code=SESSION_NOT_LIVE)
+    if session.display == Session.Display.WEB:
+        raise ValidationError(
+            "This session's feedback isn't shown on the phone.", code=STREAMING_NOT_ALLOWED)
     return session
 
 

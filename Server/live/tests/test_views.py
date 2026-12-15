@@ -7,6 +7,7 @@ from unittest import mock
 
 from aiortc import RTCPeerConnection, RTCSessionDescription
 from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 
 from live import runtime
 from live.models import Connection
@@ -15,6 +16,8 @@ from live.Services.CommandsService import CommandsService
 from live.Services.ConnectionService import CONNECTION_NOT_FOUND, NOT_WAITING_FOR_ANSWER, ConnectionService
 from live.Services.FeedbackService import FeedbackService
 from live.views import INVALID_BODY, NOT_RECORDING, UNAUTHORIZED
+
+from .test_commands import FakeChannel
 
 TOKEN = "test-token"
 HEADERS = {"X-Live-Token": TOKEN}
@@ -162,3 +165,33 @@ class InternalApiTests(SimpleTestCase):
         with self.subTest("again: not recording any more"):
             response = await self.post(url)
             self.assertEqual((response.status_code, response.json()["code"]), (404, NOT_RECORDING))
+
+    async def test_stop_recording_tells_the_phone(self):
+        talk_id = uuid.uuid4()
+        self.audio.start_recording(self.session_id, talk_id)
+        phone = Connection(session_id=self.session_id, user_id=self.user_id,
+                           kind=Connection.Kind.SPEAKER_FEEDBACK, peer=None, channel=FakeChannel(),
+                           now=timezone.now())
+        trainer = Connection(session_id=self.session_id, user_id=self.user_id,
+                             kind=Connection.Kind.TRAINER_AUDIO, peer=None, channel=FakeChannel(),
+                             now=timezone.now())
+        self.connections.connections.update({phone.key: phone, trainer.key: trainer})
+
+        response = await self.post(f"/talks/{talk_id}/stop-recording/")
+        self.feedback.check_task.cancel()
+
+        self.assertEqual(response.status_code, 200)
+        with self.subTest("the phone: the talk ended"):
+            [message] = phone.channel.sent
+            self.assertEqual({key: message[key] for key in ("type", "event", "talk")},
+                             {"type": "talk", "event": "ended", "talk": {"id": str(talk_id)}})
+            self.assertIn("at", message)
+        with self.subTest("the trainer's screen: not sent, it ended the talk itself"):
+            self.assertEqual(trainer.channel.sent, [])
+
+        with self.subTest("a talk that isn't recording: nobody is told"):
+            phone.channel.sent.clear()
+            response = await self.post(f"/talks/{uuid.uuid4()}/stop-recording/")
+            self.feedback.check_task.cancel()
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(phone.channel.sent, [])

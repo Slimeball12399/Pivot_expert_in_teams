@@ -22,7 +22,7 @@ class Connection:
 
     class Kind(StrEnum):
         TRAINER_AUDIO = "TRAINER_AUDIO"  # the trainer's browser: mic in, feedback out
-        SPEAKER_FEEDBACK = "SPEAKER_FEEDBACK"  # the speaker's phone: feedback out only (later)
+        SPEAKER_FEEDBACK = "SPEAKER_FEEDBACK"  # the speaker's phone: feedback and talk events out, nothing in
 
     class State(StrEnum):
         WAITING_FOR_ANSWER = "WAITING_FOR_ANSWER"  # offer made, no answer yet
@@ -39,9 +39,10 @@ class Connection:
         self.peer = peer
         # "control": talk commands in, feedback out.
         self.channel = channel
-        # "board" (the trainer's connection only): the board's live samples
-        # out, unordered and never resent, so a lost one is simply replaced
-        # by the next and never holds the others (or "control") up.
+        # "board": the board's live samples out (the trainer's connection and
+        # the speaker's phone), unordered and never resent, so a lost one is
+        # simply replaced by the next and never holds the others (or
+        # "control") up.
         self.board_channel: RTCDataChannel | None = None
         self.state = Connection.State.WAITING_FOR_ANSWER
         self.created_at = now

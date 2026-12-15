@@ -10,6 +10,16 @@ from live.Services.ConnectionService import ConnectionService
 
 from .test_commands import CommandsServiceTestCase, FakeChannel
 
+
+class FakePeer:
+    """Stands in for the aiortc peer connection: it can only be closed."""
+
+    def __init__(self):
+        self.closed = False
+
+    async def close(self):
+        self.closed = True
+
 # ConnectionService.connection_dropped: what a lost connection does, and the
 # reconnect timeout (time_out). No WebRTC: the connection has no peer, a fake
 # channel stands in for the data channel. Offers and answers need aiortc and a
@@ -72,6 +82,22 @@ class BoardSampleTests(CommandsServiceTestCase):
         # Nothing on the control channel: the board has its own.
         self.assertEqual(self.connection.channel.sent, [])
 
+    def test_the_phone_gets_it_too(self):
+        self.connection.board_channel = FakeChannel()
+        phone = self.make_connection(self.speaker, Connection.Kind.SPEAKER_FEEDBACK)
+        phone.board_channel = FakeChannel()
+        self.connections.connections[phone.key] = phone
+
+        self.assertIs(self.connections.send_board_sample(self.session.id, self.sample), True)
+        self.assertEqual(phone.board_channel.sent, self.connection.board_channel.sent)
+        self.assertEqual(len(phone.board_channel.sent), 1)
+
+        with self.subTest("the trainer's channel closed: only the phone gets it"):
+            self.connection.board_channel.readyState = "closed"
+            self.assertIs(self.connections.send_board_sample(self.session.id, self.sample), True)
+            self.assertEqual(len(phone.board_channel.sent), 2)
+            self.assertEqual(len(self.connection.board_channel.sent), 1)
+
     def test_nothing_without_an_open_channel(self):
         cases = [
             ("no board channel", None),
@@ -122,6 +148,24 @@ class BoardChangedTests(CommandsServiceTestCase):
     def test_no_trainer_connection_nothing_happens(self):
         self.change(False, session_id=uuid.uuid4())
         self.assertEqual(self.connection.channel.sent, [])
+
+    def test_the_phone_is_told_too_and_leaves_the_talk(self):
+        phone = self.make_connection(self.speaker, Connection.Kind.SPEAKER_FEEDBACK)
+        self.connections.connections[phone.key] = phone
+        self.command(Command.START_TALK)
+
+        self.change(False)
+        self.assertEqual(phone.channel.sent, [{"type": "board_status", "state": "offline"}])
+        # Paused once, by the trainer's connection (the phone commands nothing).
+        self.assertEqual(Talk.objects.get(session=self.session).pauses.count(), 1)
+        self.change(True)
+        self.assertEqual(phone.channel.sent[-1], {"type": "board_status", "state": "online"})
+
+    def test_a_phone_without_a_trainer_connection_is_still_told(self):
+        phone = self.make_connection(self.speaker, Connection.Kind.SPEAKER_FEEDBACK)
+        self.connections.connections = {phone.key: phone}
+        self.change(False)
+        self.assertEqual(phone.channel.sent, [{"type": "board_status", "state": "offline"}])
 
 
 class ReconnectTimeoutTests(CommandsServiceTestCase):
@@ -177,3 +221,41 @@ class ReconnectTimeoutTests(CommandsServiceTestCase):
         self.time_out()
         self.session.refresh_from_db()
         self.assertEqual(self.session.status, Session.Status.FINISHED)
+
+
+class SessionEndedTests(CommandsServiceTestCase):
+    """close_session tells the speaker's phone before it closes the
+    connections, and says why."""
+
+    def setUp(self):
+        super().setUp()
+        self.connections = ConnectionService(ice_servers=[], commands=self.service, audio=self.audio,
+                                             farewell_delay=0)
+        self.phone = self.make_connection(self.speaker, Connection.Kind.SPEAKER_FEEDBACK)
+        for connection in (self.connection, self.phone):
+            connection.peer = FakePeer()
+            self.connections.connections[connection.key] = connection
+
+    def test_the_phone_is_told_then_everything_is_closed(self):
+        self.assertTrue(async_to_sync(self.connections.close_session)(self.session.id))
+
+        with self.subTest("the phone: told why"):
+            self.assertEqual(self.phone.channel.sent, [{"type": "session_ended", "reason": "finished"}])
+        with self.subTest("the trainer's screen: not told, it ended the session itself"):
+            self.assertEqual(self.connection.channel.sent, [])
+        with self.subTest("both closed and forgotten"):
+            self.assertTrue(self.phone.peer.closed)
+            self.assertTrue(self.connection.peer.closed)
+            self.assertEqual(self.connections.connections, {})
+
+    def test_no_reconnect_says_the_trainer_was_lost(self):
+        self.connections.reconnect_timeout = 0
+        with self.assertLogs("live.Services.ConnectionService", "INFO"):
+            async_to_sync(self.connections.time_out)(self.session.id, self.trainer.user.id)
+        self.assertEqual(self.phone.channel.sent, [{"type": "session_ended", "reason": "trainer_lost"}])
+
+    def test_a_phone_that_is_away_is_just_closed(self):
+        self.phone.channel.readyState = "closed"
+        async_to_sync(self.connections.close_session)(self.session.id)
+        self.assertEqual(self.phone.channel.sent, [])
+        self.assertTrue(self.phone.peer.closed)

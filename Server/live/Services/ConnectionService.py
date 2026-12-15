@@ -13,6 +13,14 @@ and kind: a new offer for the same session and kind replaces the old peer (a
 reload or a reconnect), so a second tab can't open a second mic. Only the user
 the offer was made for can answer it, and only once.
 
+The speaker's phone connects the same way (kind SPEAKER_FEEDBACK, offered
+after Django checked the session is live and shown on the phone): its channels
+only carry what the live process sends. It gets the trainer's feedback
+(voice, stability, board_status, talk_updated), the board's live samples, the
+talk events (start, pause, resume, end) and, when the session closes, a
+session_ended. Its commands are refused, and its dropping never pauses the
+talk or starts the reconnect timer.
+
 A trainer whose connection drops has reconnect_timeout seconds (10 minutes)
 to connect again; if no connection of theirs comes up by then, the session
 is finished: its open talk failed (Talk FAILED, its recording closed), the
@@ -61,7 +69,7 @@ class ConnectionService:
 
     def __init__(self, ice_servers: list[str], commands: CommandsService, audio: AudioService,
                  turn_secret: str = "", relay_only: bool = False, offer_timeout: float = 30,
-                 reconnect_timeout: float = 600):
+                 reconnect_timeout: float = 600, farewell_delay: float = 0.5):
         # STUN/TURN server URLs every peer is made with (settings.RTC_ICE_SERVERS).
         self.ice_servers = ice_servers
         # Signs the peers' own TURN credentials (settings.TURN_SECRET).
@@ -79,6 +87,10 @@ class ConnectionService:
         self.offer_timeout = offer_timeout
         # Seconds a dropped trainer has to connect again before the session is finished.
         self.reconnect_timeout = reconnect_timeout
+        # Seconds the speaker's phone gets, after its session_ended is sent,
+        # before the connection is closed: a message sent just before closing
+        # can be lost.
+        self.farewell_delay = farewell_delay
         # The current connections, by (session_id, kind) (Connection.key).
         self.connections: dict[tuple[uuid.UUID, Connection.Kind], Connection] = {}
         # The running reconnect timers (time_out), by the dropped connection's key.
@@ -97,9 +109,9 @@ class ConnectionService:
         closed first: the newest request wins. Django has already checked that
         `user_id` may connect to `session_id` as `kind`.
 
-        The offer has a "control" data channel and, for TRAINER_AUDIO, an
-        audio track the server only receives and a "board" data channel
-        (unordered, no retransmits) for the board's live samples. It holds every ICE candidate
+        The offer has a "control" data channel, a "board" data channel
+        (unordered, no retransmits) for the board's live samples and, for
+        TRAINER_AUDIO, an audio track the server only receives. It holds every ICE candidate
         (aiortc gathers them all before setLocalDescription returns), so no
         trickle ICE. Not connected within offer_timeout seconds: closed and removed.
         """
@@ -119,8 +131,7 @@ class ConnectionService:
         connection = Connection(
             session_id=session_id, user_id=user_id, kind=kind, peer=peer,
             channel=peer.createDataChannel("control"), now=timezone.now())
-        if kind == Connection.Kind.TRAINER_AUDIO:
-            connection.board_channel = peer.createDataChannel("board", ordered=False, maxRetransmits=0)
+        connection.board_channel = peer.createDataChannel("board", ordered=False, maxRetransmits=0)
 
         # In first, so a request arriving during the awaits below replaces this one.
         old = self.connections.get(connection.key)
@@ -156,8 +167,28 @@ class ConnectionService:
             # The board's state from the start, so a screen (re)loaded while the
             # board is away shows it too.
             state = self.board_state(session_id) if self.board_state is not None else None
-            if state is not None and connection.kind == Connection.Kind.TRAINER_AUDIO:
+            if state is not None:
                 self.send_board_status(connection, state)
+
+        if kind == Connection.Kind.SPEAKER_FEEDBACK:
+            @connection.channel.on("open")
+            async def on_speaker_open():
+                # Where the talks stand now, so a phone that joins in the middle
+                # of a talk, or reconnects, doesn't wait for the next event:
+                # {"type": "snapshot", "talk": {"id", "number", "status"}, or null
+                # when no talk is going on}.
+                open_talk = await (Talk.objects.filter(
+                    session_id=session_id, status__in=[Talk.Status.RECORDING, Talk.Status.PAUSED])
+                    .values("id", "status", "started_at").afirst())
+                talk = None
+                if open_talk is not None:
+                    # Its place in the session, 1 to n, as the commands count it:
+                    # discarded talks don't count.
+                    number = await (Talk.objects.filter(session_id=session_id, started_at__lte=open_talk["started_at"])
+                                    .exclude(status=Talk.Status.DISCARDED).acount())
+                    talk = {"id": str(open_talk["id"]), "number": number, "status": open_talk["status"]}
+                if self.connections.get(connection.key) is connection and connection.channel.readyState == "open":
+                    connection.channel.send(json.dumps({"type": "snapshot", "talk": talk}))
 
         @connection.channel.on("message")
         async def on_message(message):
@@ -245,7 +276,7 @@ class ConnectionService:
             status__in=[Talk.Status.RECORDING, Talk.Status.PAUSED]).values_list("id", flat=True)]
         for talk_id in open_talks:
             self.audio.finish_recording(talk_id)
-        await self.close_session(session_id)
+        await self.close_session(session_id, reason="trainer_lost")
         try:
             trainer = await User.objects.aget(pk=user_id)
             await sync_to_async(end_session)(trainer, session_id, open_talk_status=Talk.Status.FAILED)
@@ -267,23 +298,24 @@ class ConnectionService:
         until the board is back (CommandsService). Either way the trainer's
         screen is told (send_board_status). No trainer's connection: nothing
         to pause (a talk only records while it is there)."""
-        connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
-        if connection is None:
-            return
-        if not connected:
+        trainer = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
+        if trainer is not None and not connected:
             try:
-                await self.commands.run_command(connection, Command.PAUSE_TALK)
+                await self.commands.run_command(trainer, Command.PAUSE_TALK)
             except ValidationError:
                 # no_open_talk, or invalid_transition for a talk already paused.
                 pass
             except Exception:
-                logger.exception("Pausing the talk of %s after its board dropped failed", connection)
-        self.send_board_status(connection, connected)
+                logger.exception("Pausing the talk of %s after its board dropped failed", trainer)
+        for kind in Connection.Kind:
+            connection = self.connections.get((session_id, kind))
+            if connection is not None:
+                self.send_board_status(connection, connected)
 
     def send_board_status(self, connection: Connection, connected: bool):
         """{"type": "board_status", "state": "online" or "offline"} on the
-        connection's control channel, if it is open: the live screen shows a
-        bar while the board is away."""
+        connection's control channel, if it is open: the live screen and the
+        phone show a bar while the board is away."""
         if connection.channel.readyState == "open":
             connection.channel.send(json.dumps({"type": "board_status",
                                                 "state": "online" if connected else "offline"}))
@@ -291,34 +323,44 @@ class ConnectionService:
     def send_board_sample(self, session_id: uuid.UUID, sample) -> bool:
         """The board's newest live sample (anything with roll, pitch, cop_x,
         cop_y and t_us, as live.board_comms.protocol.Sample) to the session's
-        trainer, on the "board" channel:
+        trainer and speaker's phone, on their "board" channels:
 
           {"t": board time in ms since the epoch (UTC), "roll", "pitch" (deg),
            "cop_x", "cop_y" (mm from the board centre)}
 
-        False, and nothing sent, while the trainer's channel isn't open (no
+        False, and nothing sent, while none of their channels is open (no
         connection, not connected yet, or dropped): a live sample is only worth
         anything now. Called by the board gateway for every LIVE packet."""
-        connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
-        if connection is None or connection.board_channel is None or connection.board_channel.readyState != "open":
-            return False
-        connection.board_channel.send(json.dumps({
+        payload = json.dumps({
             "t": sample.t_us // 1000,
             "roll": round(sample.roll, 2),
             "pitch": round(sample.pitch, 2),
             "cop_x": round(sample.cop_x, 1),
             "cop_y": round(sample.cop_y, 1),
-        }))
-        return True
+        })
+        sent = False
+        for kind in Connection.Kind:
+            connection = self.connections.get((session_id, kind))
+            if connection is not None and connection.board_channel is not None and connection.board_channel.readyState == "open":
+                connection.board_channel.send(payload)
+                sent = True
+        return sent
 
-    async def close_session(self, session_id: uuid.UUID) -> bool:
+    async def close_session(self, session_id: uuid.UUID, reason: str = "finished") -> bool:
         """Closes and removes every connection of the session (ending or
         aborting it), stops its reconnect timer, and returns whether there
-        was a connection."""
+        was a connection. The speaker's phone, if connected, is told first:
+        {"type": "session_ended", "reason": "finished", or "trainer_lost" when
+        the trainer didn't come back in time}, then given farewell_delay
+        seconds to receive it."""
         for key in [key for key in self.timeouts if key[0] == session_id]:
             timeout = self.timeouts.pop(key)
             if timeout is not asyncio.current_task():
                 timeout.cancel()
+        phone = self.connections.get((session_id, Connection.Kind.SPEAKER_FEEDBACK))
+        if phone is not None and phone.channel.readyState == "open":
+            phone.channel.send(json.dumps({"type": "session_ended", "reason": reason}))
+            await asyncio.sleep(self.farewell_delay)
         connections = [connection for connection in self.connections.values()
                        if connection.session_id == session_id]
         for connection in connections:

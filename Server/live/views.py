@@ -138,7 +138,18 @@ async def stop_recording(request, talk_id):
     runtime.FEEDBACK.watch(talk_id)
     runtime.BOARDS.stop_recording(talk_id, timezone.now())
     runtime.STABILITY.forget(talk_id)
+    # The talk's session, from its recording (which finish_recording takes
+    # away): the speaker's phone is told the talk ended, and its final results
+    # follow as talk_updated (FeedbackService.watch). A talk that isn't
+    # recording has no phone to tell: the live process restarted, so its
+    # connections are gone too.
+    session_id = next((session_id for session_id, recording in runtime.AUDIO.recordings.items()
+                       if recording.talk_id == talk_id), None)
     recording = runtime.AUDIO.finish_recording(talk_id)
+    if session_id is not None:
+        runtime.FEEDBACK.send(session_id, {"type": "talk", "event": "ended", "talk": {"id": str(talk_id)},
+                                           "at": timezone.now().isoformat()},
+                              kinds=(Connection.Kind.SPEAKER_FEEDBACK,))
     if recording is None:
         raise ValidationError("This talk isn't recording.", code=NOT_RECORDING)
     return JsonResponse({
