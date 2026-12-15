@@ -59,9 +59,10 @@ export function ProgressScreen() {
       ) : loading ? (
         <ProgressSkeleton />
       ) : !progress || progress.countedCount === 0 ? (
-        <Text style={[styles.body, { color: theme.colors.textSecondary }]}>
-          Your speech and stability scores will show up here once sessions start being counted.
-        </Text>
+        <LoadErrorState
+          icon="trending-up"
+          message="Your speech and stability scores will show up here once sessions start being counted."
+        />
       ) : (
         <>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>

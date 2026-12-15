@@ -2,13 +2,13 @@ import { router } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { CalibrationCompass } from '../components/CalibrationCompass';
-import { ProgressBar } from '../components/ProgressBar';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { ScreenHeader } from '../components/ScreenHeader';
-import { StatusPill } from '../components/StatusPill';
 import { DIRECTIONS, HOLD_SECONDS, useCalibrateBoard } from '../hooks/useCalibrateBoard';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
+import { ProgressBar } from '../ui/ProgressBar';
+import { ScreenHeader } from '../ui/ScreenHeader';
+import { StatusPill } from '../ui/StatusPill';
 
 const DIRECTION_LABEL = { left: 'Left', right: 'Right', front: 'Front', back: 'Back' };
 const DIRECTION_PROMPT = {

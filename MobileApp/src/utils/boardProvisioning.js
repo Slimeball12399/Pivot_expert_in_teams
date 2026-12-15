@@ -104,10 +104,10 @@ export function disconnectBoard(device) {
   } catch {}
 }
 
-export function signalLabel(rssi) {
-  if (rssi >= -55) return 'Strong signal';
-  if (rssi >= -70) return 'Good signal';
-  return 'Weak signal';
+export function signalStrength(rssi) {
+  if (rssi >= -55) return 'strong';
+  if (rssi >= -70) return 'good';
+  return 'weak';
 }
 
 export function describeProvisioningError(error, fallback) {

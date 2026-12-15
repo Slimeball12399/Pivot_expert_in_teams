@@ -5,12 +5,12 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { ChecklistRow } from '../components/ChecklistRow';
 import { LoadErrorState } from '../components/LoadErrorState';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { ScreenHeader } from '../components/ScreenHeader';
 import { WifiListSkeleton } from '../components/WifiListSkeleton';
 import { WifiNetworkPicker } from '../components/WifiNetworkPicker';
 import { useChangeBoardWifi } from '../hooks/useChangeBoardWifi';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
+import { ScreenHeader } from '../ui/ScreenHeader';
 import { TextInput } from '../ui/TextInput';
 
 export function ChangeBoardWifiScreen({ boardId }) {

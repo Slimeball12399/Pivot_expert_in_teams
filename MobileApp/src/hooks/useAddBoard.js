@@ -6,7 +6,7 @@ import { API_HOST } from '../api/client';
 import { addBoard, fetchBoard, updateBoardWifi } from '../api/boards';
 import {
   connectBoard, describeConfigError, describeProvisioningError, disconnectBoard,
-  findBoards, requestBlePermissions, scanWifi, sendServerConfig, sendWifi, stopSearch,
+  findBoards, requestBlePermissions, scanWifi, sendServerConfig, sendWifi, signalStrength, stopSearch,
 } from '../utils/boardProvisioning';
 
 //Bluetooth scan, Wi-Fi hand-off, health check + save.
@@ -18,7 +18,7 @@ function mapNetwork(network) {
   return {
     ssid: network.ssid,
     security: network.secure ? 'Secured' : 'Open',
-    signal: network.rssi >= -55 ? 'strong' : network.rssi >= -70 ? 'good' : 'weak',
+    signal: signalStrength(network.rssi),
   };
 }
 

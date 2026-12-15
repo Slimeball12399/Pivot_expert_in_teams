@@ -6,7 +6,7 @@ import { fetchBoard, resetBoardToken, updateBoardWifi } from '../api/boards';
 import { API_HOST } from '../api/client';
 import {
   connectBoard, describeConfigError, describeProvisioningError, disconnectBoard,
-  findBoards, requestBlePermissions, scanWifi, sendServerConfig, sendWifi, stopSearch,
+  findBoards, requestBlePermissions, scanWifi, sendServerConfig, sendWifi, signalStrength, stopSearch,
 } from '../utils/boardProvisioning';
 
 const HEALTH_CHECK_ATTEMPTS = 8;
@@ -16,7 +16,7 @@ function mapNetwork(network) {
   return {
     ssid: network.ssid,
     security: network.secure ? 'Secured' : 'Open',
-    signal: network.rssi >= -55 ? 'strong' : network.rssi >= -70 ? 'good' : 'weak',
+    signal: signalStrength(network.rssi),
   };
 }
 

@@ -1,17 +1,12 @@
 import { Feather } from '@expo/vector-icons';
-import * as ScreenOrientation from 'expo-screen-orientation';
-import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { feedback } from '../../assets/styles/colors';
-import { fetchTalkGraphData } from '../api/train';
+import { useTalkGraphs } from '../hooks/useTalkGraphs';
 import { useTheme } from '../providers/ThemeProvider';
 import { ScrubTranscript } from './ScrubTranscript';
 import { TalkTargetChart } from './TalkTargetChart';
-
-const BODY_PADDING = 20;
-const CARD_PADDING = 16;
 
 function formatTime(totalSeconds) {
   const minutes = Math.floor(totalSeconds / 60);
@@ -31,31 +26,7 @@ function LegendDot({ color, label }) {
 
 export function TalkGraphsModal({ visible, talkNumber, durationLabel, onClose }) {
   const { theme } = useTheme();
-  const [data, setData] = useState(null);
-  const [nowSeconds, setNowSeconds] = useState(0);
-  const chartRef = useRef(null);
-  const { width, height } = useWindowDimensions();
-  const chartWidth = Math.max(width, height) - (BODY_PADDING + CARD_PADDING) * 2;
-
-  useEffect(() => {
-    if (!visible) return undefined;
-    let cancelled = false;
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-    (async () => {
-      const result = await fetchTalkGraphData(talkNumber);
-      if (!cancelled) setData(result);
-    })();
-    return () => {
-      cancelled = true;
-      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-    };
-  }, [visible, talkNumber]);
-
-  function handleScrub(locationX) {
-    if (!data) return;
-    const ratio = Math.min(1, Math.max(0, locationX / chartWidth));
-    setNowSeconds(Math.round(ratio * data.totalSeconds));
-  }
+  const { data, nowSeconds, chartWidth, handleScrub } = useTalkGraphs({ visible, talkNumber });
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -88,7 +59,6 @@ export function TalkGraphsModal({ visible, talkNumber, durationLabel, onClose })
                 </Text>
               </View>
               <View
-                ref={chartRef}
                 style={{ width: chartWidth }}
                 onStartShouldSetResponder={() => true}
                 onMoveShouldSetResponder={() => true}
@@ -155,13 +125,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   body: {
-    padding: BODY_PADDING,
+    padding: 20,
     gap: 16,
   },
   chartCard: {
     borderRadius: 16,
     borderWidth: 1,
-    padding: CARD_PADDING,
+    padding: 16,
   },
   chartHeaderRow: {
     flexDirection: 'row',

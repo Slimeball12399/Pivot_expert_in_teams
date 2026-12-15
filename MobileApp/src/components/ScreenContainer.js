@@ -31,7 +31,7 @@ export function ScreenContainer({ children, scroll = false, edges }) {
 
   return (
     <SafeAreaView edges={edges} style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.content}>{children}</View>
       </KeyboardAvoidingView>
     </SafeAreaView>

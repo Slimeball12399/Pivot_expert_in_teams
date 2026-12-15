@@ -1,12 +1,12 @@
 import { StyleSheet, Text } from 'react-native';
 
 import { BrandMark } from '../components/BrandMark';
-import { FormError } from '../components/FormError';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { CODE_LENGTH, useResetCode } from '../hooks/useResetCode';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
 import { CodeInput } from '../ui/CodeInput';
+import { FormError } from '../ui/FormError';
 
 export function ResetCodeScreen() {
   const { theme } = useTheme();

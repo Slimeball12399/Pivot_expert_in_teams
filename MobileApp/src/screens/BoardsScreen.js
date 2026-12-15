@@ -64,12 +64,7 @@ export function BoardsScreen() {
           <BoardRowSkeleton />
         </>
       ) : boards.length === 0 ? (
-        <View style={styles.centerState}>
-          <Feather name="cpu" size={96} color={theme.colors.textSecondary} style={styles.centerIcon} />
-          <Text style={[styles.centerText, { color: theme.colors.textSecondary }]}>
-            No boards yet. Add one to get started.
-          </Text>
-        </View>
+        <LoadErrorState icon="cpu" message="No boards yet. Add one to get started." />
       ) : (
         <>
           {boards.map((board) => (
@@ -148,20 +143,6 @@ const styles = StyleSheet.create({
   },
   addButton: {
     marginBottom: 20,
-  },
-  centerState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  centerIcon: {
-    opacity: 0.35,
-    marginBottom: 16,
-  },
-  centerText: {
-    fontSize: 14,
-    textAlign: 'center',
   },
   helper: {
     fontSize: 13,

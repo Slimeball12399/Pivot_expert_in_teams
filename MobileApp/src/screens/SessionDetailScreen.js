@@ -3,11 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { LoadErrorState } from '../components/LoadErrorState';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { ScreenHeader } from '../components/ScreenHeader';
 import { TalkRow } from '../components/TalkRow';
 import { TalkRowSkeleton } from '../components/TalkRowSkeleton';
 import { useSessionDetail } from '../hooks/useSessionDetail';
 import { useTheme } from '../providers/ThemeProvider';
+import { ScreenHeader } from '../ui/ScreenHeader';
 import { dateBadge } from '../utils/format';
 
 export function SessionDetailScreen({ sessionId }) {

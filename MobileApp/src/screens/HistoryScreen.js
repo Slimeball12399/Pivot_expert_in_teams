@@ -65,9 +65,10 @@ export function HistoryScreen() {
           <SessionRowSkeleton />
         </>
       ) : sessions.length === 0 ? (
-        <Text style={[styles.empty, { color: theme.colors.textSecondary }]}>
-          {searchText ? 'No sessions match your search.' : 'Your past sessions will show up here once you’ve trained.'}
-        </Text>
+        <LoadErrorState
+          icon={searchText ? 'search' : 'clock'}
+          message={searchText ? 'No sessions match your search.' : 'Your past sessions will show up here once you’ve trained.'}
+        />
       ) : (
         <FlatList
           data={sessions}
@@ -111,10 +112,5 @@ const styles = StyleSheet.create({
   filterText: {
     fontSize: 13,
     fontWeight: '700',
-  },
-  empty: {
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 20,
   },
 });

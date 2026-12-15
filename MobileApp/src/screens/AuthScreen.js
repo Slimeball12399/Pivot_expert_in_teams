@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { LayoutAnimation, StyleSheet, Text } from 'react-native';
 
 import { BrandMark } from '../components/BrandMark';
-import { FormError } from '../components/FormError';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { useLoginForm } from '../hooks/useLoginForm';
 import { useRegisterForm } from '../hooks/useRegisterForm';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Checkbox';
+import { FormError } from '../ui/FormError';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
 import { TextInput } from '../ui/TextInput';

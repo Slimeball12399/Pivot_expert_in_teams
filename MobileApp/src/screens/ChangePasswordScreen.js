@@ -1,10 +1,10 @@
 import { StyleSheet, Text } from 'react-native';
 
-import { FormError } from '../components/FormError';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { useChangePasswordForm } from '../hooks/useChangePasswordForm';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
+import { FormError } from '../ui/FormError';
 
 export function ChangePasswordScreen() {
   const { theme } = useTheme();
