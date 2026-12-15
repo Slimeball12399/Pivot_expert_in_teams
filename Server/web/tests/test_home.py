@@ -25,9 +25,9 @@ class HomeViewTests(TestCase):
                 response, f"{reverse(settings.LOGIN_URL)}?next={URL}", fetch_redirect_response=False)
 
         with self.subTest("logged in: shows the page"):
-            admin = User.objects.create_user(
-                "admin@example.com", PASSWORD, first_name="Anna", last_name="Hansen",
-                role=User.Role.ADMIN)
+            # A trainer has an AdminProfile, which the home page reads.
+            admin = User.objects.create_superuser(
+                "admin@example.com", PASSWORD, first_name="Anna", last_name="Hansen")
             self.client.force_login(admin)
             response = self.client.get(URL)
             self.assertEqual(response.status_code, 200)
