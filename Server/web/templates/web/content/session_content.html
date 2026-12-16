@@ -62,7 +62,7 @@ plain: one per page. The script only looks inside [data-session-content].
         </section>
         <section class="panel score-card stability">
             <div class="graph">
-                <h3>Stability over the talk</h3>
+                <h3 class="graph-title-setting">Stability over the talk {# What the board was set to for this talk, filled in by the script: "Active, level 3". #}<span class="graph-setting" data-talk-setting></span></h3>
                 <div class="graph-plot">
                     {% include "web/graphs/timeline_chart.html" with id="stability-chart" measure="stability" %}
                 </div>
@@ -127,6 +127,7 @@ plain: one per page. The script only looks inside [data-session-content].
                 <div role="columnheader">Talk</div>
                 <div class="talk-table-started" role="columnheader">Started</div>
                 <div class="talk-table-length" role="columnheader">Length</div>
+                <div class="talk-table-board" role="columnheader">Board</div>
                 <div class="talk-table-speech" role="columnheader">Speech</div>
                 <div class="talk-table-stability" role="columnheader">Stability</div>
                 <div class="talk-table-actions" role="columnheader">
@@ -143,6 +144,8 @@ plain: one per page. The script only looks inside [data-session-content].
             <div class="talk-table-name" role="cell" data-field="name"></div>
             <div class="talk-table-muted talk-table-started" role="cell" data-field="started"></div>
             <div class="talk-table-muted talk-table-length" role="cell" data-field="length"></div>
+            {# The board the session ran on (its name). #}
+            <div class="talk-table-muted talk-table-board" role="cell" data-field="board"></div>
             {# A score bar: the score, then a line as long as it (--value); a dash for no score. #}
             <div class="talk-table-speech" role="cell">
                 <span class="score-bar score-bar-speech" data-score="speech">

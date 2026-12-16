@@ -33,6 +33,10 @@
 // session is the confirm dialog's. A refusal (a talk is
 // already going, the connection isn't up) shows in [data-live-message].
 // Commands go as {"id": n, "type": ...}; the reply has the same id.
+// The board's two dropdowns (mode, difficulty) send set_mode and
+// set_difficulty with a "value" the moment they change; the reply's "board"
+// says what the board has now, and a refusal puts the dropdown back. They are
+// in the session header, so gone while a talk goes on.
 //
 // The browser's own recording of each talk: a MediaRecorder on the mic,
 // started when the live process says the talk started, paused and resumed
@@ -133,6 +137,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var loading = screen.querySelector("[data-live-loading]");
     var content = screen.querySelector("[data-live-content]");
     var message = screen.querySelector("[data-live-message]");
+    // The board settings are in the session header, outside the screen.
+    var modeSelect = document.querySelector("[data-board-mode]");
+    var difficultySelect = document.querySelector("[data-board-difficulty]");
     var boardToast = null;  // the "board disconnected" toast while the board is away
     var connectionToast = null;  // the "connection dropped" toast while the screen reconnects
     var status = screen.querySelector("[data-live-connection-status]");
@@ -301,16 +308,17 @@ document.addEventListener("DOMContentLoaded", function () {
         message.hidden = !text;
     }
 
-    // Sends a command on the channel; reply(data) gets the live process's
+    // Sends a command on the channel (fields: more keys of the message, like
+    // the value of a setting); reply(data) gets the live process's
     // answer. False when the channel isn't open (nothing sent).
-    function send(type, reply) {
+    function send(type, reply, fields) {
         if (!live.channel || live.channel.readyState !== "open") {
             showMessage("Not connected yet. Wait for the connection, then try again.");
             return false;
         }
         var id = nextCommand++;
         waiting[id] = reply;
-        live.channel.send(JSON.stringify({id: id, type: type}));
+        live.channel.send(JSON.stringify(Object.assign({id: id, type: type}, fields)));
         return true;
     }
 
@@ -436,6 +444,13 @@ document.addEventListener("DOMContentLoaded", function () {
                     }
                     if (live.connection === peer && event.channel.label === "control") {
                         live.channel = event.channel;
+                        // What the board is in: the dropdowns show it once the channel is
+                        // open (the peer is "connected" before the channel opens).
+                        if (live.channel.readyState === "open") {
+                            askBoard();
+                        } else {
+                            live.channel.addEventListener("open", askBoard);
+                        }
                         live.channel.addEventListener("message", function (message) {
                             var data;
                             try {
@@ -751,7 +766,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // ok(reply), when given, runs on the live process's ok, before the refresh.
-    function command(button, type, failed, ok) {
+    // fields: more keys for the message (start_talk takes the difficulty).
+    function command(button, type, failed, ok, fields) {
         showMessage("");
         button.disabled = true;
         var sent = send(type, function (reply) {
@@ -765,7 +781,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 ok(reply);
             }
             refresh();
-        });
+        }, fields);
         if (!sent) {
             button.disabled = false;
         }
@@ -795,6 +811,48 @@ document.addEventListener("DOMContentLoaded", function () {
             });
         }
     });
+
+    // Asks the live process what the board is in (get_board) and shows it in the
+    // dropdowns. Nothing is shown when the session has no board.
+    function askBoard() {
+        if (!live.channel || live.channel.readyState !== "open") {
+            return;
+        }
+        send("get_board", function (reply) {
+            if (reply.type === "ok") {
+                boardSettings = reply.board;
+                modeSelect.value = reply.board.mode;
+                difficultySelect.value = String(reply.board.difficulty);
+            }
+        });
+    }
+
+    // The board's mode and difficulty: each is sent on the control channel the
+    // moment it changes (set_mode, set_difficulty), and the board has it at once;
+    // a refusal puts the dropdown back. They sit in the session header, which is
+    // hidden while a talk goes on, so the difficulty can't change during one.
+    var boardSettings = {mode: modeSelect.value, difficulty: Number(difficultySelect.value)};
+    [[modeSelect, "set_mode", "mode", false], [difficultySelect, "set_difficulty", "difficulty", true]]
+        .forEach(function (entry) {
+            var select = entry[0], type = entry[1], key = entry[2], isNumber = entry[3];
+            select.addEventListener("change", function () {
+                showMessage("");
+                select.disabled = true;
+                var sent = send(type, function (reply) {
+                    select.disabled = false;
+                    if (reply.type === "ok") {
+                        boardSettings[key] = reply.board[key];
+                    } else {
+                        showMessage(reply.detail || "Couldn't change the board.");
+                        select.value = boardSettings[key];
+                    }
+                }, {value: isNumber ? Number(select.value) : select.value});
+                if (!sent) {
+                    select.disabled = false;
+                    select.value = boardSettings[key];
+                }
+            });
+        });
 
     // End talk: over HTTP, not the channel (the talk is finished in Django,
     // which then stops its recording in the live process).

@@ -1,0 +1,47 @@
+{% extends "web/base.html" %}
+{% load static %}
+
+{% block title %}Devices | Pivot{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'web/css/devices.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/device-card.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/badge.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/filter-menu.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/pagination.css' %}">
+<script src="{% static 'web/js/filter-menu.js' %}" defer></script>
+<script src="{% static 'web/js/devices.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
+<section class="devices-page">
+    <div class="devices-head">
+        <div class="devices-head-text">
+            <h1>Devices</h1>
+            <p class="devices-summary">{{ board_count }} board{{ board_count|pluralize }}</p>
+        </div>
+        <form class="devices-search" method="get" role="search">
+            {# Keeps the current filter when searching. #}
+            <input type="hidden" name="status" value="{{ status }}">
+            {% heroicon_outline "magnifying-glass" size=20 aria_hidden="true" %}
+            <input class="input" type="search" name="q" value="{{ query }}" placeholder="Search boards"
+                aria-label="Search boards">
+        </form>
+    </div>
+
+    {% include "web/components/filter_menu.html" with id="device-filters" groups=filter_groups %}
+
+    {# The cards. The script sends a card's Calibrate or Clear fault button to its URL and shows what came back as a toast. #}
+    <div class="devices-grid" data-devices data-csrf-token="{{ csrf_token }}">
+        {% for board in page %}
+        {% include "web/components/device_card.html" with board=board %}
+        {% empty %}
+        <p class="devices-empty">
+            {% if query %}No board matches &ldquo;{{ query }}&rdquo;.
+            {% else %}No boards here. Boards are added and set up in the Pivot mobile app.{% endif %}
+        </p>
+        {% endfor %}
+    </div>
+    {% include "web/components/pagination.html" %}
+</section>
+{% endblock %}

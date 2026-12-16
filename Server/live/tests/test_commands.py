@@ -3,6 +3,7 @@ import tempfile
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 from asgiref.sync import async_to_sync
 from django.core.exceptions import ValidationError
@@ -10,13 +11,16 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import Session, Talk
-from core.services.TalksService import TALK_ALREADY_OPEN
+from core.models import Board, Session, Talk
+from core.services.TalksService import SESSION_NOT_LIVE, TALK_ALREADY_OPEN
+from live.board_comms.commands import Mode
 from live.models import Connection, Recording
 from live.Services.AudioService import AudioService
 from live.Services.CommandsService import (
     BOARD_OFFLINE,
     INVALID_COMMAND,
+    INVALID_VALUE,
+    NO_BOARD,
     NO_OPEN_TALK,
     NOT_ALLOWED,
     Command,
@@ -69,10 +73,100 @@ class CommandsServiceTestCase(TestCase):
         return connection.channel.sent[-1]
 
 
+class SettingTests(CommandsServiceTestCase):
+    """set_mode, set_difficulty and get_board: the live screen's two dropdowns.
+    Nothing is saved: the board's mode and difficulty are the live process's
+    knowledge (from the board and from what was sent to it); they are sent to
+    the board when they change, only between talks, and a talk keeps what the
+    board was in when it started."""
+
+    def setUp(self):
+        super().setUp()
+        self.board = Board.objects.create(id=101, token="a" * 64, name="PV-0101", studio="Studio A")
+        Session.objects.filter(pk=self.session.pk).update(board=self.board)
+
+    def setting(self, type, value=None, command_id=1, connection=None):
+        connection = connection or self.connection
+        message = {"id": command_id, "type": type}
+        if value is not None:
+            message["value"] = value
+        async_to_sync(self.service.handle)(connection, json.dumps(message))
+        return connection.channel.sent[-1]
+
+    def start(self, command_id=10):
+        async_to_sync(self.service.handle)(
+            self.connection, json.dumps({"id": command_id, "type": Command.START_TALK}))
+        return self.connection.channel.sent[-1]
+
+    def open_talk(self):
+        return Talk.objects.get(session=self.session, status=Talk.Status.RECORDING)
+
+    def test_the_board_is_asked_and_told(self):
+        with self.subTest("a board nobody has set: passive, 1"):
+            self.assertEqual(self.setting(Command.GET_BOARD), {
+                "id": 1, "type": "ok", "board": {"mode": "passive", "difficulty": 1}})
+        with self.subTest("the mode"):
+            self.assertEqual(self.setting(Command.SET_MODE, "active", command_id=2), {
+                "id": 2, "type": "ok", "board": {"mode": "active", "difficulty": 1}})
+        with self.subTest("the difficulty, in either mode"):
+            self.assertEqual(self.setting(Command.SET_DIFFICULTY, 4, command_id=3), {
+                "id": 3, "type": "ok", "board": {"mode": "active", "difficulty": 4}})
+        with self.subTest("asked again: the same"):
+            self.assertEqual(self.setting(Command.GET_BOARD, command_id=4)["board"], {"mode": "active", "difficulty": 4})
+
+    def test_a_talk_keeps_what_the_board_was_in_when_it_started(self):
+        self.setting(Command.SET_MODE, "active")
+        self.setting(Command.SET_DIFFICULTY, 4, command_id=2)
+        self.assertEqual(self.start()["type"], "ok")
+        talk = self.open_talk()
+        self.assertEqual((talk.board_mode, talk.difficulty), ("active", 4))
+        with self.subTest("not changeable during the talk, but it can be asked"):
+            self.assertEqual(self.setting(Command.SET_DIFFICULTY, 2, command_id=3)["code"], TALK_ALREADY_OPEN)
+            self.assertEqual(self.setting(Command.SET_MODE, "passive", command_id=4)["code"], TALK_ALREADY_OPEN)
+            self.assertEqual(self.setting(Command.GET_BOARD, command_id=5)["board"], {"mode": "active", "difficulty": 4})
+        with self.subTest("the next talk gets the new setting, the earlier keeps its own"):
+            Talk.objects.filter(pk=talk.pk).update(status=Talk.Status.COMPLETED)
+            self.setting(Command.SET_DIFFICULTY, 2, command_id=6)
+            self.start(command_id=11)
+            self.assertEqual(self.open_talk().difficulty, 2)
+            talk.refresh_from_db()
+            self.assertEqual(talk.difficulty, 4)
+
+    def test_the_board_is_told_the_moment_it_changes(self):
+        self.service.boards = mock.Mock()
+        self.service.boards.board_settings.return_value = (Mode.PASSIVE, 1)
+        self.setting(Command.SET_MODE, "active")
+        self.service.boards.set_settings.assert_called_with(self.board.id, Mode.ACTIVE, 1)
+        self.service.boards.board_settings.return_value = (Mode.ACTIVE, 1)
+        self.setting(Command.SET_DIFFICULTY, 3, command_id=2)
+        self.service.boards.set_settings.assert_called_with(self.board.id, Mode.ACTIVE, 3)
+
+    def test_a_value_that_is_not_a_choice(self):
+        cases = [(Command.SET_MODE, "hard"), (Command.SET_MODE, None), (Command.SET_MODE, 1),
+                 (Command.SET_DIFFICULTY, 0), (Command.SET_DIFFICULTY, 6), (Command.SET_DIFFICULTY, "3"),
+                 (Command.SET_DIFFICULTY, 2.5), (Command.SET_DIFFICULTY, True), (Command.SET_DIFFICULTY, None)]
+        for type, value in cases:
+            with self.subTest(type=type, value=value):
+                self.assertEqual(self.setting(type, value)["code"], INVALID_VALUE)
+        self.assertEqual(self.setting(Command.GET_BOARD)["board"], {"mode": "passive", "difficulty": 1})
+
+    def test_only_while_the_session_is_live_and_has_a_board(self):
+        with self.subTest("no board"):
+            Session.objects.filter(pk=self.session.pk).update(board=None)
+            self.assertEqual(self.setting(Command.SET_MODE, "active")["code"], NO_BOARD)
+        with self.subTest("not live"):
+            Session.objects.filter(pk=self.session.pk).update(status=Session.Status.FINISHED)
+            self.assertEqual(self.setting(Command.SET_MODE, "active")["code"], SESSION_NOT_LIVE)
+
+    def test_only_the_trainers_connection(self):
+        phone = self.make_connection(self.speaker, Connection.Kind.SPEAKER_FEEDBACK)
+        self.assertEqual(self.setting(Command.SET_MODE, "active", connection=phone)["code"], NOT_ALLOWED)
+
+
 class CommandTests(CommandsServiceTestCase):
     def test_start_pause_resume(self):
         # What the browser sends; finish and discard are HTTP.
-        self.assertEqual(list(Command), ["start_talk", "pause_talk", "resume_talk"])
+        self.assertEqual(list(Command), ["start_talk", "pause_talk", "resume_talk", "set_mode", "set_difficulty", "get_board"])
 
         with self.subTest("start: a recording talk, number 1, the reply with the browser's id"):
             reply = self.command(Command.START_TALK, command_id=7)
@@ -120,8 +214,8 @@ class CommandTests(CommandsServiceTestCase):
         Talk.objects.create(session=self.session, status=Talk.Status.COMPLETED,
                             started_at=timezone.now() - timedelta(minutes=3))
         Talk.objects.create(session=self.session, status=Talk.Status.DISCARDED,
-                            started_at=timezone.now() - timedelta(minutes=2))  # doesn't count
-        self.assertEqual(self.command(Command.START_TALK)["talk"]["number"], 2)
+                            started_at=timezone.now() - timedelta(minutes=2))  # counts: numbers stay put
+        self.assertEqual(self.command(Command.START_TALK)["talk"]["number"], 3)
 
     def test_rejects(self):
         with self.subTest("pause or resume without an open talk"):

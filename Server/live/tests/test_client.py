@@ -69,6 +69,18 @@ class LiveClientTests(SimpleTestCase):
             self.assertEqual(self.last()["headers"]["X-Live-Token"], TOKEN)
             self.assertEqual(self.last()["headers"]["Content-Type"], "application/json")
 
+    def test_board_command(self):
+        self.server.reply = (200, {"command": "calibrate", "accepted": True})
+        self.assertEqual(self.live.board_command(101, "calibrate"), {"command": "calibrate", "accepted": True})
+        self.assertEqual(self.last()["path"], "/boards/101/command/")
+        self.assertEqual(self.last()["body"], {"command": "calibrate"})
+        self.assertEqual(self.last()["headers"]["X-Live-Token"], TOKEN)
+        with self.subTest("the live process's refusal"):
+            self.server.reply = (409, {"code": "board_in_session", "detail": "In a session."})
+            with self.assertRaises(LiveError) as raised:
+                self.live.board_command(101, "clear_fault")
+            self.assertEqual((raised.exception.code, raised.exception.status), ("board_in_session", 409))
+
     @override_settings(RTC_ICE_SERVERS=["stun:203.0.113.7:3478", "turn:203.0.113.7:3478"],
                        TURN_SECRET="secret", RTC_RELAY_ONLY=True)
     def test_offer_ice_servers(self):

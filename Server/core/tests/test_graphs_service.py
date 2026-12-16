@@ -58,7 +58,8 @@ class GetTalkGraphsTests(TestCase):
 
         with self.subTest("metadata: the third talk (the discarded one counts), its start and real length"):
             self.assertEqual(graphs["talk"], {
-                "id": talk.id, "number": 3, "started_at": talk.started_at, "length": 420})
+                "id": talk.id, "number": 3, "started_at": talk.started_at, "length": 420,
+                "board_mode": "passive", "difficulty": 1})
         with self.subTest("each window's score at its end, in time order, on 0 to 100; a gap at the pause"):
             # 30 s windows starting at 0 and 5 s: their points at 30 and 35 s; the pause at 100 s.
             self.assertEqual(graphs["voice_config"]["points"], [[30.0, 40.0], [35.0, 67.5], [100.0, None]])
@@ -97,6 +98,26 @@ class GetTalkGraphsTests(TestCase):
             with self.subTest(f"{tile['key']}: its score and band from the ranges file"):
                 self.assertEqual(tile["score"], round(score_measure(measure, tile["value"], talk.session.speaker.sex)))
                 self.assertEqual(tile["level"], measure_level(measure, tile["value"], talk.session.speaker.sex))
+
+    def test_the_four_stability_tiles(self):
+        talk = self.make_talk(50, 120)
+        FullStabilityResult.objects.create(talk=talk, stability_score=64.4, sway_deviation=12.3, sway_speed=9.8,
+                                           time_at_centre=71.0, max_deviation=33.3)
+        tiles = self.graphs(talk)["stability_tiles"]
+        self.assertEqual([tile["key"] for tile in tiles],
+                         ["sway_deviation", "sway_speed", "time_at_centre", "max_deviation"])
+        self.assertEqual([tile["value"] for tile in tiles], [12.3, 9.8, 71.0, 33.3])
+        self.assertEqual([tile["unit"] for tile in tiles], ["mm", "mm/s", "%", "mm"])
+        for tile in tiles[:3]:
+            with self.subTest(f"{tile['key']}: its score and band from the ranges file"):
+                self.assertEqual(tile["score"], round(score_measure(tile["key"], tile["value"])))
+                self.assertEqual(tile["level"], measure_level(tile["key"], tile["value"]))
+        with self.subTest("max deviation is shown, not scored"):
+            self.assertEqual((tiles[3]["score"], tiles[3]["level"]), (None, None))
+
+    def test_no_full_stability_result_no_stability_tile_values(self):
+        tiles = self.graphs(self.make_talk(50, 90))["stability_tiles"]
+        self.assertEqual([(tile["value"], tile["score"], tile["level"]) for tile in tiles], [(None, None, None)] * 4)
 
     def test_the_tiles_use_the_speakers_sex(self):
         talk = self.make_talk(50, 120)

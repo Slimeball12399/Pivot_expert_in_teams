@@ -9,7 +9,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import FullStabilityResult, FullVoiceResult, Session, Talk
+from core.models import Board, FullStabilityResult, FullVoiceResult, Session, Talk
 from live.client import LIVE_UNAVAILABLE, LiveError
 from live.models import Connection
 
@@ -53,7 +53,7 @@ class SessionEndpointTests(APITestCase):
         body = response.json()
         self.assertEqual(set(body), {
             "id", "status", "speaker", "trainer", "display", "scheduled_at",
-            "started_at", "ended_at", "voice_score", "stability_score"})
+            "started_at", "ended_at", "voice_score", "stability_score", "board"})
         self.assertEqual(body["status"], "NOT_STARTED")
         self.assertEqual(body["display"], "BOTH")
         self.assertEqual(body["speaker"]["id"], str(self.speaker.pk))
@@ -98,8 +98,9 @@ class SessionEndpointTests(APITestCase):
         talks = response.json()["talks"]
         self.assertEqual([t["voice_score"] for t in talks], [72.5, None])
         self.assertEqual([t["stability_score"] for t in talks], [64.0, None])
-        self.assertEqual(set(talks[0]), {"id", "status", "started_at", "duration", "voice_score",
-                                         "stability_score"})
+        self.assertEqual(set(talks[0]), {"id", "number", "status", "started_at", "duration", "voice_score",
+                                         "stability_score", "board_mode", "difficulty"})
+        self.assertEqual([t["number"] for t in talks], [1, 2])
         with self.subTest("the session's own averages"):
             body = response.json()
             self.assertEqual((body["voice_score"], body["stability_score"]), (72.5, 64.0))
@@ -113,6 +114,23 @@ class SessionEndpointTests(APITestCase):
             self.client.force_authenticate(self.trainer.user)
             response = self.client.get(reverse("api:session", args=[uuid.uuid4()]))
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_board_is_null_until_assigned_then_short(self):
+        for label, user in [("the trainer", self.trainer.user), ("the speaker", self.speaker)]:
+            with self.subTest(f"{label}: no board yet"):
+                self.client.force_authenticate(user)
+                self.assertIsNone(self.client.get(self.url).json()["board"])
+                self.assertIsNone(self.client.get(LIST_URL).json()[0]["board"])
+
+        board = Board.objects.create(id=101, token="a" * 64, name="PV-0101", studio="Studio A",
+                                     wifi="secret-net", firmware_version=512)
+        Session.objects.filter(pk=self.session.pk).update(board=board)
+        expected = {"id": 101, "name": "PV-0101", "studio": "Studio A"}
+        for label, user in [("the trainer", self.trainer.user), ("the speaker", self.speaker)]:
+            with self.subTest(f"{label}: the board, with nothing of the admin's"):
+                self.client.force_authenticate(user)
+                self.assertEqual(self.client.get(self.url).json()["board"], expected)
+                self.assertEqual(self.client.get(LIST_URL).json()[0]["board"], expected)
 
     def test_update(self):
         self.client.force_authenticate(self.trainer.user)

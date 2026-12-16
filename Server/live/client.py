@@ -8,6 +8,7 @@ the live process itself never imports it.
   client.answer(session.id, user.id, Connection.Kind.TRAINER_AUDIO, answer_sdp)
   client.close_session(session.id)                        # -> True if there were connections
   path = client.stop_recording(talk.id)                   # -> the PCM under FILES_DIR, or None
+  client.board_command(board.id, "calibrate")             # or "clear_fault"
 
 The caller has already checked who the user is and that they may do it; the
 live process trusts the token, not the user. The browser's side of the
@@ -123,6 +124,14 @@ class LiveClient:
             left = settings.FILES_DIR / "recordings" / f"{talk_id}.pcm"
             return left if left.is_file() else None
         return settings.FILES_DIR / data["path"]
+
+    def board_command(self, board_id: int, command: str) -> dict:
+        """Asks a connected board to "calibrate" or "clear_fault": {"command",
+        "accepted": True} once it has accepted (a calibration goes on after
+        that). Errors: board_offline (404: not connected), board_in_session
+        (409: it streams for a live session), command_timeout (504), or the
+        board's own refusal as its reason (409: busy, invalid_state, ...)."""
+        return self.post(f"/boards/{board_id}/command/", {"command": command})
 
     def post(self, path: str, body: dict | None = None) -> dict | None:
         """POSTs the body as JSON with the token and returns the JSON answer

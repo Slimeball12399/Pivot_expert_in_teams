@@ -183,9 +183,9 @@ class ConnectionService:
                 talk = None
                 if open_talk is not None:
                     # Its place in the session, 1 to n, as the commands count it:
-                    # discarded talks don't count.
-                    number = await (Talk.objects.filter(session_id=session_id, started_at__lte=open_talk["started_at"])
-                                    .exclude(status=Talk.Status.DISCARDED).acount())
+                    # discarded talks count too, so a talk keeps its number.
+                    number = await Talk.objects.filter(
+                        session_id=session_id, started_at__lte=open_talk["started_at"]).acount()
                     talk = {"id": str(open_talk["id"]), "number": number, "status": open_talk["status"]}
                 if self.connections.get(connection.key) is connection and connection.channel.readyState == "open":
                     connection.channel.send(json.dumps({"type": "snapshot", "talk": talk}))

@@ -138,7 +138,7 @@ def list_sessions(
         sessions = sessions.filter(speaker__user_id=speaker_id)
 
     counted = ~Q(talks__status=Talk.Status.DISCARDED)
-    return list(sessions.select_related("trainer__user", "speaker__user")
+    return list(sessions.select_related("trainer__user", "speaker__user", "board")
                 .annotate(speech=Avg("talks__full_voice_result__voice_score", filter=counted),
                           stability=Avg("talks__full_stability_result__stability_score", filter=counted))
                 .order_by("-created_at")[offset:offset + limit])
@@ -244,7 +244,7 @@ def get_session(user: User, session_id: uuid.UUID, with_discarded: bool = False)
     if not with_discarded:
         talks = talks.exclude(status=Talk.Status.DISCARDED)
     counted = ~Q(talks__status=Talk.Status.DISCARDED)
-    sessions = (Session.objects.prefetch_related(Prefetch("talks", queryset=talks))
+    sessions = (Session.objects.select_related("board").prefetch_related(Prefetch("talks", queryset=talks))
                 .annotate(talk_count=Count("talks", filter=counted),
                           speech=Avg("talks__full_voice_result__voice_score", filter=counted),
                           stability=Avg("talks__full_stability_result__stability_score", filter=counted)))

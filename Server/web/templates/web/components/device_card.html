@@ -13,7 +13,56 @@ copy for each board from the boards JSON.
   data-device-name, data-device-studio, data-device-badge, data-device-meta:
   where the script puts the board's name, studio, status badge and status line;
   it adds device-card-<status> to the card for the top edge's colour.
+
+The same card, drawn by the server with the board's details and its two
+buttons (Calibrate, Clear fault), on the Devices page, one per board of the
+page. Its script (devices.js) sends a button's click to its URL and shows the
+answer as a toast. The buttons work only while the board is online and free:
+in a session never (the live process refuses too), offline there is nobody to
+ask.
+
+  {% include "web/components/device_card.html" with board=board %}
+
+  board  a board from list_boards (its live session in board.live_sessions),
+         with board.firmware_label set by the view (version "2.0" from the
+         reported number)
 {% endcomment %}
+{% if board %}
+<article class="card device-card board-card device-card-{{ board.status }}" data-device-card data-board-id="{{ board.id }}">
+    <div class="device-card-title">
+        <strong class="text-name">{{ board.name }}</strong>
+        <span class="text-secondary">{{ board.studio }}</span>
+    </div>
+    {% if board.status == "online" %}{% include "web/components/badge.html" with text="Online" tone="success" %}
+    {% elif board.status == "in_session" %}{% include "web/components/badge.html" with text="In session" tone="info" %}
+    {% else %}{% include "web/components/badge.html" with text="Offline" %}{% endif %}
+
+    <dl class="board-card-details">
+        <div class="board-card-detail"><dt class="text-label-small">Number</dt><dd class="text-meta">{{ board.id }}</dd></div>
+        <div class="board-card-detail"><dt class="text-label-small">Wi-Fi</dt><dd class="text-meta">{{ board.wifi|default:"Not set" }}</dd></div>
+        <div class="board-card-detail"><dt class="text-label-small">Firmware</dt><dd class="text-meta">{{ board.firmware_label|default:"&ndash;" }}</dd></div>
+        <div class="board-card-detail"><dt class="text-label-small">Last online</dt><dd class="text-meta">{% if board.last_online_at %}{{ board.last_online_at|date:"j M Y, H:i" }}{% else %}Never{% endif %}</dd></div>
+        <div class="board-card-detail"><dt class="text-label-small">Calibrated</dt><dd class="text-meta">{% if board.calibrated_at %}{{ board.calibrated_at|date:"j M Y, H:i" }}{% else %}Not yet{% endif %}</dd></div>
+        <div class="board-card-detail"><dt class="text-label-small">Added</dt><dd class="text-meta">{{ board.created_at|date:"j M Y" }}</dd></div>
+        {% with live=board.live_sessions.0 %}{% if live %}
+        <div class="board-card-detail"><dt class="text-label-small">In session</dt><dd class="text-meta">{% if live.trainer %}{{ live.trainer.user.get_full_name|default:live.trainer.user.email }}{% else %}Trainer removed{% endif %}{% if live.started_at %}, since {{ live.started_at|date:"H:i" }}{% endif %}</dd></div>
+        {% endif %}{% endwith %}
+    </dl>
+
+    <div class="board-card-actions">
+        <button type="button" class="button button-quiet" data-board-command data-url="{% url 'web:board_calibrate' board.id %}"
+            data-done="Calibration started. Tilt the board left and right, then front and back."{% if board.status != "online" %} disabled title="Only an online board that is not in a session can be calibrated."{% endif %}>
+            {% heroicon_outline "adjustments-horizontal" size=20 aria_hidden="true" %}
+            Calibrate
+        </button>
+        <button type="button" class="button button-quiet" data-board-command data-url="{% url 'web:board_clear_fault' board.id %}"
+            data-done="Fault cleared."{% if board.status != "online" %} disabled title="Only an online board that is not in a session can be cleared."{% endif %}>
+            {% heroicon_outline "wrench" size=20 aria_hidden="true" %}
+            Clear fault
+        </button>
+    </div>
+</article>
+{% else %}
 <div class="card device-card" data-device-card>
     <div class="device-card-title">
         <strong class="text-name" data-device-name></strong>
@@ -22,3 +71,4 @@ copy for each board from the boards JSON.
     <span class="badge" data-device-badge></span>
     <span class="text-meta device-card-meta" data-device-meta></span>
 </div>
+{% endif %}

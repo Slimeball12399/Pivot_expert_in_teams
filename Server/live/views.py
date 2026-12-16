@@ -12,11 +12,14 @@ may do it; this only does it.
   POST /answer/                         {session_id, user_id, kind, sdp}  -> 204
   POST /sessions/<id>/close/                                              -> {"closed": true/false}
   POST /talks/<id>/stop-recording/                                        -> {"talk_id", "path"}
+  POST /boards/<number>/command/        {command: "calibrate" or "clear_fault"}
+                                                                          -> {"command", "accepted": true}
 
 Errors: {"code", "detail"}, 400 for a bad body (with "errors" per field, from
 the serializers), 401 without the token, 404
-for nothing found (or not that user's, or a malformed id in the URL), 409 for
-the wrong state. "path" is the recording's PCM, relative to FILES_DIR (the
+for nothing found (or not that user's, or a malformed id in the URL, or a board
+that isn't connected), 409 for the wrong state (a board in a live session, or
+one that refused the command), 504 when a board doesn't answer a command. "path" is the recording's PCM, relative to FILES_DIR (the
 folder both processes share, mounted in different places on the host and in
 Docker).
 """
@@ -34,7 +37,8 @@ from rest_framework import serializers
 
 from live import runtime
 from live.models import Connection
-from live.serializers import AnswerSerializer, ConnectionBaseSerializer
+from live.serializers import AnswerSerializer, BoardCommandSerializer, ConnectionBaseSerializer
+from live.Services.BoardService import BOARD_NOT_CONNECTED, COMMAND_TIMEOUT
 from live.Services.ConnectionService import (
     CONNECTION_NOT_FOUND,
     CONNECTION_REPLACED,
@@ -51,6 +55,8 @@ STATUS = {
     INVALID_BODY: 400,
     CONNECTION_NOT_FOUND: 404,
     NOT_RECORDING: 404,
+    BOARD_NOT_CONNECTED: 404,
+    COMMAND_TIMEOUT: 504,
     NOT_WAITING_FOR_ANSWER: 409,
     CONNECTION_REPLACED: 409,
 }
@@ -156,3 +162,15 @@ async def stop_recording(request, talk_id):
         "talk_id": str(recording.talk_id),
         "path": recording.path.relative_to(runtime.AUDIO.recordings_dir.parent).as_posix(),
     })
+
+
+@require_POST
+@internal_only
+async def board_command(request, board_id):
+    """Asks a connected board to calibrate or clear its fault. Returns once the
+    board has accepted it (a calibration then goes on until the person has
+    tilted the board; calibrated_at is saved when it ends well). Refused
+    while the board is in a live session (409 board_in_session)."""
+    data = read_body(request, BoardCommandSerializer)
+    print(f"[live] board_command board={board_id} command={data['command'].name}", flush=True)
+    return JsonResponse(await runtime.BOARDS.send_command(board_id, data["command"]))

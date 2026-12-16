@@ -38,6 +38,16 @@ on every STATUS frame (in_session while the board streams for a session, from
 the frame's stream_on, else online), when a session on it starts or ends,
 offline on disconnect, and every board offline when the gateway starts (none
 is connected yet). Django offers the online boards when a session starts.
+Commands and settings: send_command asks a connected board to CALIBRATE or
+CLEAR_FAULT and waits for its CMD_RESULT. Both are refused while the board
+streams for a live session, so a calibration never runs in the middle of a talk. A calibration that ends well
+saves Board.calibrated_at when its CALIBRATION_RESULT comes in. The trainer's
+mode (passive or active) and difficulty (1 to 5, in both modes: it sets how much power the actuators get)
+are the board's own, set between talks on the live screen. Nothing is saved:
+the board says what it is in (every sample carries its mode and difficulty,
+learned in handle_live), and what is sent to it is kept (set_settings), so STATE
+goes out with them when it connects, when a session starts and the moment they
+change. A talk copies them when it starts.
 LIVE packets: each one's newest sample goes to the session's trainer
 (on_live: ConnectionService's "board" data channel, for the dart chart), and
 once a second per board a line goes to the log. See the board comms design
@@ -60,12 +70,13 @@ from datetime import UTC, datetime, timedelta
 
 from asgiref.sync import sync_to_async
 
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from core.models import Board, Session
 from telemetry.TelemetryService import store_samples
 from live.board_comms import protocol
-from live.board_comms.commands import Event, Mode, OpState, Reason
+from live.board_comms.commands import Command, Event, Mode, OpState, Reason
 from live.board_comms.protocol import FrameType, HelloFlag, PacketType, ProtocolError
 from live.models import BoardConnection
 
@@ -90,6 +101,15 @@ CLOSING_SECONDS = 5
 # away: longer than the board can keep samples it couldn't send (20 s).
 OFFLINE_KEEP_SECONDS = 30
 SAMPLE_RATE_HZ = 100
+# How long a command waits for the board's CMD_RESULT, seconds. A calibration
+# is only accepted by then: it goes on for as long as the person tilts the
+# board, and ends with its own CALIBRATION_RESULT.
+COMMAND_TIMEOUT_SECONDS = 5
+# Error codes (ValidationError.code) of the commands. A refusal by the board
+# has the code of its Reason, lower case (busy, invalid_state, ...).
+BOARD_NOT_CONNECTED = "board_offline"
+BOARD_IN_SESSION = "board_in_session"
+COMMAND_TIMEOUT = "command_timeout"
 
 
 class BoardService:
@@ -120,6 +140,16 @@ class BoardService:
         # streaming for a session: its newest sample, for the trainer's screen.
         # None: nothing.
         self.on_live = None
+        # The commands waiting for their CMD_RESULT, by (board number,
+        # cmd_id): each a future that gets (ok, reason).
+        self.pending: dict[tuple[int, int], asyncio.Future] = {}
+        # The mode and difficulty each board is in (kept in memory, nothing saved):
+        # from what the board says in its samples, and what was sent to it.
+        self.state: dict[int, tuple[Mode, int]] = {}
+        # The next cmd_id. The board answers a cmd_id it has seen again from
+        # its memory, without running it, so a restart of this process must not
+        # start at the same number: it starts from the clock.
+        self.next_cmd_id = int(time.time()) & 0xFFFFFFFF
         self.tcp_server: asyncio.Server | None = None
         self.udp_transport: asyncio.DatagramTransport | None = None
 
@@ -201,8 +231,10 @@ class BoardService:
             live_sessions = [session_id for session_id in sessions if session_id not in self.ending]
             connection.session_id = (live_sessions or sessions or [None])[0]
             connection.streaming = bool(live_sessions)
+            mode, difficulty = self.board_settings(board_id)
             connection.send(protocol.encode_frame(FrameType.STATE, protocol.STATE.pack(
-                int(connection.streaming), BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, Mode.PASSIVE, 0, live_key)))
+                int(connection.streaming), BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, mode,
+                difficulty, live_key)))
             await writer.drain()
             # Only now, with the handshake done (STATE is out), is the board
             # online: a board that fails before this never shows as online.
@@ -231,6 +263,11 @@ class BoardService:
             # Offline first, before anything else: the moment the connection
             # breaks, the board can't be offered for a session any more. Only
             # if it is still the current one (not replaced by a newer connection).
+            if connection is not None:
+                # Commands still waiting for this connection's board get no answer now.
+                for (board_id, cmd_id), waiting in list(self.pending.items()):
+                    if board_id == connection.board_id and not waiting.done():
+                        waiting.set_exception(ConnectionError("The board disconnected."))
             if connection is not None and self.boards.get(connection.board_id) is connection:
                 del self.boards[connection.board_id]
                 await Board.objects.filter(id=connection.board_id).aupdate(
@@ -307,10 +344,15 @@ class BoardService:
             elif event == Event.CMD_RESULT:
                 cmd_id, ok, reason = protocol.EVENT_CMD_RESULT.unpack(args)
                 logger.info("%s command %d: %s", connection, cmd_id, "ok" if ok else Reason(reason).name)
+                waiting = self.pending.get((connection.board_id, cmd_id))
+                if waiting is not None and not waiting.done():
+                    waiting.set_result((bool(ok), reason))
             elif event == Event.CALIBRATION_RESULT:
                 ok, reason, roll, pitch = protocol.EVENT_CALIBRATION_RESULT.unpack(args)
                 logger.info("%s calibration %s, roll offset %+.2f, pitch offset %+.2f", connection,
                             "done" if ok else f"failed ({Reason(reason).name})", roll / 100, pitch / 100)
+                if ok:
+                    await Board.objects.filter(id=connection.board_id).aupdate(calibrated_at=timezone.now())
             elif event == Event.FAULT:
                 (code,) = protocol.EVENT_FAULT.unpack(args)
                 logger.warning("%s FAULT %d", connection, code)
@@ -335,7 +377,7 @@ class BoardService:
         connection = self.boards.get(board_id)
         if connection is not None and (connection.session_id != session_id or not connection.streaming):
             connection.session_id = session_id
-            self.set_streaming(board_id, True)
+            self.set_streaming(board_id, True, *self.board_settings(board_id))
             await self.set_status(board_id, Board.Status.IN_SESSION)
 
     async def end_session(self, session_id: uuid.UUID):
@@ -440,10 +482,72 @@ class BoardService:
             return False
         connection.streaming = on
         connection.send(protocol.encode_frame(FrameType.STATE, protocol.STATE.pack(
-            int(on), BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, mode, difficulty, connection.live_key)))
-        logger.info("%s streaming %s%s", connection, "on" if on else "off",
-                    f", {mode.name.lower()}, difficulty {difficulty}" if on else "")
+            int(on), BATCH_INTERVAL_MS, SAMPLE_RATE_HZ, mode, difficulty,
+            connection.live_key)))
+        # Every STATE sent, with what it carries (difficulty included, in both modes).
+        logger.info("%s STATE sent: streaming %s, %s, difficulty %d", connection, "on" if on else "off",
+                    mode.name.lower(), difficulty)
         return True
+
+    def board_settings(self, board_id: int) -> tuple[Mode, int]:
+        """The mode and difficulty the board is in: what it last said in a
+        sample, or what was last sent to it; passive and 1 before either."""
+        return self.state.get(board_id, (Mode.PASSIVE, 1))
+
+    def set_settings(self, board_id: int, mode: Mode, difficulty: int) -> bool:
+        """The trainer changed the board's mode or difficulty (1 to 5, between
+        talks): kept, and sent to the board right away as a new STATE that
+        leaves streaming as it is. False when the board isn't connected: it
+        gets them in STATE when it connects."""
+        self.state[board_id] = (mode, difficulty)
+        connection = self.boards.get(board_id)
+        if connection is None:
+            logger.info("Board %s settings %s, difficulty %d kept: it isn't connected, it gets them when it "
+                        "connects", board_id, mode.name.lower(), difficulty)
+            return False
+        return self.set_streaming(board_id, connection.streaming, mode, difficulty)
+
+    def learn_state(self, board_id: int, sample: protocol.Sample):
+        """The board's own word for what it is in: a sample while it is passive
+        or active says which, and its difficulty (0 = none says nothing)."""
+        if sample.op_state in (OpState.PASSIVE, OpState.ACTIVE):
+            mode = Mode.ACTIVE if sample.op_state == OpState.ACTIVE else Mode.PASSIVE
+            difficulty = sample.difficulty or self.board_settings(board_id)[1]
+            self.state[board_id] = (mode, difficulty)
+
+    async def send_command(self, board_id: int, command: Command) -> dict:
+        """Asks a connected board to do `command` (CALIBRATE or CLEAR_FAULT)
+        and waits up to COMMAND_TIMEOUT_SECONDS for its CMD_RESULT. Returns
+        {"command": "calibrate", "accepted": True}: for a calibration that
+        only means it has begun; calibrated_at is saved when it ends well.
+
+        Raises ValidationError, with the code: board_offline (not connected,
+        or it disconnected while waiting), board_in_session (it streams for a
+        live session, or one that just ended and waits for its last BATCH:
+        nothing is sent), command_timeout (no answer), or the board's own
+        refusal, as its Reason (invalid_state, busy, failed, ...)."""
+        connection = self.boards.get(board_id)
+        if connection is None:
+            raise ValidationError("The board isn't connected.", code=BOARD_NOT_CONNECTED)
+        if connection.streaming or connection.session_id in self.ending:
+            raise ValidationError("The board is in a live session. Wait until the session has ended.",
+                                  code=BOARD_IN_SESSION)
+        self.next_cmd_id = (self.next_cmd_id + 1) & 0xFFFFFFFF
+        key = (board_id, self.next_cmd_id)
+        self.pending[key] = asyncio.get_running_loop().create_future()
+        connection.send(protocol.encode_frame(FrameType.CMD, protocol.CMD.pack(self.next_cmd_id, command)))
+        try:
+            ok, reason = await asyncio.wait_for(self.pending[key], COMMAND_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            raise ValidationError("The board didn't answer in time.", code=COMMAND_TIMEOUT) from None
+        except ConnectionError:
+            raise ValidationError("The board disconnected.", code=BOARD_NOT_CONNECTED) from None
+        finally:
+            self.pending.pop(key, None)
+        if not ok:
+            refusal = Reason(reason).name.lower()
+            raise ValidationError(f"The board refused: {refusal.replace('_', ' ')}.", code=refusal)
+        return {"command": command.name.lower(), "accepted": True}
 
     async def keep_alive(self, connection: BoardConnection):
         """PING every PING_SECONDS (the board drops a silent server after
@@ -478,6 +582,7 @@ class BoardService:
         if not samples or newest <= connection.last_live:
             return
         connection.last_live = newest
+        self.learn_state(connection.board_id, samples[-1])
 
         # The newest sample to the session's screen; the rest of the packet's
         # are only shown in the log (the complete record comes through BATCH).

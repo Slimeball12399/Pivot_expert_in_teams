@@ -77,3 +77,35 @@
     font-weight: 600;
     color: var(--error-text);
 }
+
+/* The board's two settings in the session header, right after the mic and board
+   indicators on the left; the space in the middle is the actions' margin-left: auto. */
+.session-header-settings {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 1.5rem;
+}
+
+/* Each setting: its label, then the dropdown beside it. */
+.session-header-setting {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+}
+
+.board-settings-select {
+    min-width: 6rem;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--background-raised);
+    color: var(--text);
+    font: inherit;
+}
+
+.board-settings-select:disabled {
+    opacity: 0.5;
+}

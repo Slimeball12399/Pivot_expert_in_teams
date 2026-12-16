@@ -312,7 +312,16 @@ class SessionPageTests(TestCase):
                 # As Django's JSON writes times: ISO 8601, milliseconds, Z.
                 "started_at": DjangoJSONEncoder().default(self.session.started_at),
                 "ended_at": DjangoJSONEncoder().default(self.session.ended_at),
+                "board": None,
             })
+
+        with self.subTest("each talk's mode and difficulty, what the board had when it started"):
+            self.assertEqual([talk["difficulty"] for talk in data["talks"]], [1, 1, 1])
+            self.assertEqual([talk["board_mode"] for talk in data["talks"]], ["passive"] * 3)
+            Talk.objects.filter(pk=self.first.pk).update(difficulty=4, board_mode="active")
+            data = self.get_json(self.url).json()
+            self.assertEqual([talk["difficulty"] for talk in data["talks"]], [4, 1, 1])
+            self.assertEqual([talk["board_mode"] for talk in data["talks"]], ["active", "passive", "passive"])
 
         with self.subTest("every talk, oldest first, numbered, with its length and score"):
             self.assertEqual([talk["number"] for talk in data["talks"]], [1, 2, 3])

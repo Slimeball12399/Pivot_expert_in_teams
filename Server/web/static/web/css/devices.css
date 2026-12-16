@@ -1,0 +1,100 @@
+/* Devices page: the head like the Users page's, and a grid of board cards. */
+
+.devices-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1rem;
+}
+
+.devices-page h1 {
+    margin: 0;
+}
+
+.devices-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+}
+
+.devices-head-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.devices-summary {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+.devices-search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* As many cards in a row as fit; the card's own max width is lifted so they fill the column. */
+.devices-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.devices-grid .board-card {
+    max-width: none;
+}
+
+.devices-empty {
+    grid-column: 1 / -1;
+    margin: 2rem 0;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+/* The setup as a list: a label and its value on each line. */
+.board-card-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 100%;
+    margin: 0;
+}
+
+.board-card-detail {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.board-card-detail dt,
+.board-card-detail dd {
+    margin: 0;
+}
+
+.board-card-detail dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* The two buttons, one under the other, each as wide as the card. */
+.board-card-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: auto;
+    padding-top: 0.5rem;
+}
+
+.board-card-actions .button {
+    width: 100%;
+    justify-content: center;
+}
+
+.board-card-actions .button[disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

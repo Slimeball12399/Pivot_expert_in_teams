@@ -21,7 +21,7 @@ from django.db.models import DateTimeField, ExpressionWrapper, F, Prefetch
 from django.utils import timezone
 
 from accounts.models import User
-from core.models import File, PartialStabilityResult, PartialVoiceResult, Session, Talk
+from core.models import BoardMode, File, PartialStabilityResult, PartialVoiceResult, Session, Talk
 from core.services.FilesService import ALLOWED_TYPES, EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, get_session
 from core.tasks import analyse_talk, analyse_talk_stability
@@ -38,10 +38,13 @@ STABILITY_DELAY_SECONDS = 5
 
 
 @transaction.atomic
-def start_talk(trainer: User, session_id: uuid.UUID) -> Talk:
+def start_talk(trainer: User, session_id: uuid.UUID, board_mode: str = BoardMode.PASSIVE,
+               difficulty: int = 1) -> Talk:
     """Starts a talk in one of `trainer`'s live sessions and returns it
-    (RECORDING, started_at set). Refused while the session already has a talk
-    that is recording or paused."""
+    (RECORDING, started_at set), with the mode and difficulty the board is in
+    (the live process knows them from the board and passes them; they are kept
+    for the talk). Refused while the session already has a talk that is
+    recording or paused."""
     if trainer.role != User.Role.ADMIN:
         raise ValidationError("Only admins can manage talks.", code=NOT_ADMIN)
     session = get_session(user=trainer, session_id=session_id)
@@ -52,7 +55,8 @@ def start_talk(trainer: User, session_id: uuid.UUID) -> Talk:
             code=SESSION_NOT_LIVE)
 
     try:
-        return Talk.objects.create(session=session, started_at=timezone.now())
+        return Talk.objects.create(
+            session=session, started_at=timezone.now(), board_mode=board_mode, difficulty=difficulty)
     except IntegrityError as exc:
         if "one_open_talk_per_session" in str(exc):
             raise ValidationError(
@@ -226,6 +230,7 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     talks = (Talk.objects
              .select_related("full_voice_result", "full_stability_result", "session__speaker")
              .prefetch_related(
+                 "pauses",
                  Prefetch("partial_voice_results", queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
                      F("start_at") + F("window_length"), output_field=DateTimeField()))),
                  Prefetch("partial_stability_results", queryset=PartialStabilityResult.objects.order_by(

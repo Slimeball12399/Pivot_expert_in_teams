@@ -1,10 +1,12 @@
 from datetime import timedelta
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 
 from core.validators import validate_scheduled_at
 
+from .boards import BoardMode
 from .core import File, UUIDModel
 
 
@@ -105,6 +107,12 @@ class Talk(UUIDModel):
     started_at = models.DateTimeField()
     # Null while recording, set when recording stops.
     duration = models.DurationField(null=True, blank=True)
+    # What the session's board was in when the talk started (the live process
+    # knows it from the board), fixed for the talk: the mode, and how much power
+    # the actuators get (difficulty, 1 to 5, in both modes).
+    board_mode = models.CharField(max_length=8, choices=BoardMode.choices, default=BoardMode.PASSIVE)
+    difficulty = models.PositiveSmallIntegerField(
+        default=1, validators=[MinValueValidator(1), MaxValueValidator(5)])
     # How many times the analysis has run for this talk, failed runs included
     # (the worker's task counts each one). Automatic retries come later.
     analysis_attempts = models.PositiveSmallIntegerField(default=0)

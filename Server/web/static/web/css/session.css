@@ -80,6 +80,21 @@
     text-transform: uppercase;
 }
 
+/* The stability heading with the talk's board setting at its right end. */
+.score-card > .graph > .graph-title-setting {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+}
+
+.graph-setting {
+    text-transform: none;
+    font-weight: 400;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
 /* The data boxes under the score ring: a 2 by 2 grid. */
 .score-card > .score > .data-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -212,9 +227,9 @@
 }
 
 .talk-table-row {
-    /* Talk, Started, Length, Speech, Stability, Actions (delete and show) */
+    /* Talk, Started, Length, Board, Speech, Stability, Actions (delete and show) */
     display: grid;
-    grid-template-columns: 88px 80px 80px minmax(140px, 1fr) minmax(140px, 1fr) 76px;
+    grid-template-columns: 150px 80px 80px 90px minmax(140px, 1fr) minmax(140px, 1fr) 76px;
     align-items: center;
     column-gap: 1rem;
     padding: 0 0.5rem;
@@ -252,6 +267,12 @@
     white-space: nowrap;
 }
 
+/* The board's mode and the talk's difficulty after the talk's name ("Active 3"). */
+.talk-table-setting {
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
 .talk-table-muted {
     color: var(--text-muted);
     white-space: nowrap;
@@ -279,7 +300,7 @@
 /* Narrower tables (their own width, a container query) drop things instead
    of squeezing, in this order:
      700px and up   everything
-     500 to 699px   the score lines go, only the numbers stay
+     500 to 699px   the score lines, Board and the board setting go, only the numbers stay
      420 to 499px   also without Started
      340 to 419px   also without Length
      below 340px    also without Speech and Stability: the talk, delete and view */
@@ -288,7 +309,9 @@
         grid-template-columns: 88px 64px 64px 56px 56px minmax(76px, 1fr);
     }
 
-    .talk-table .score-bar-track {
+    .talk-table .score-bar-track,
+    .talk-table .talk-table-setting,
+    .talk-table .talk-table-board {
         display: none;
     }
 }
