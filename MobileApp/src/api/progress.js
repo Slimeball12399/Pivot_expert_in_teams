@@ -11,18 +11,18 @@ const PERIOD_DAYS = {
 };
 
 const VOICE_ANALYSIS_FIELDS = [
-  { key: 'pitchVariation', label: 'Pitch variation', field: 'f0_range_q90_q10', unit: 'Hz', decimals: 0, domain: [10, 80] },
+  { key: 'pitchVariation', label: 'Pitch range', field: 'pitch_range', unit: 'Hz', decimals: 0, domain: [10, 80] },
   {
     key: 'speakingRate',
-    label: 'Speaking rate',
-    field: 'mean_speaking_rate',
-    unit: 'syll/s',
+    label: 'Pace',
+    field: 'pace',
+    unit: 'syl/s',
     decimals: 1,
     domain: [2.5, 6.5],
     target: [4, 5],
   },
-  { key: 'pauses', label: 'Pauses', field: 'pause_frequency', unit: '/min', decimals: 0, domain: [0, 20] },
-  { key: 'loudness', label: 'Loudness', field: 'spl_dbfs', unit: 'dBFS', decimals: 0, domain: [-40, -10] },
+  { key: 'pauses', label: 'Pause rhythm', field: 'pause_rhythm', unit: 's/min', decimals: 1, domain: [0, 30] },
+  { key: 'loudness', label: 'Loudness', field: 'loudness', unit: 'dB', decimals: 0, domain: [-40, -10] },
 ];
 
 function withinPeriod(iso, period) {
@@ -35,6 +35,13 @@ function round(value, decimals) {
   if (value == null) return null;
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;
+}
+
+// A talk's voice tiles (graphs.voice_tiles) as {key: measured value}.
+function voiceTileValues(talk) {
+  const values = {};
+  for (const tile of talk.graphs?.voice_tiles ?? []) values[tile.key] = tile.value;
+  return values;
 }
 
 function average(items, field) {
@@ -79,8 +86,8 @@ export async function fetchProgress({ period = '8w' } = {}) {
     Promise.all(earliestTalkIds.map((id) => apiRequest(`/talks/${id}/`))),
   ]);
 
-  const recentResults = recentTalks.map((talk) => talk.full_voice_result).filter(Boolean);
-  const earliestResults = earliestTalks.map((talk) => talk.full_voice_result).filter(Boolean);
+  const recentResults = recentTalks.map(voiceTileValues);
+  const earliestResults = earliestTalks.map(voiceTileValues);
 
   const speechScoreRaw = average(recentTalks, 'voice_score');
   const voiceAnalysis = VOICE_ANALYSIS_FIELDS

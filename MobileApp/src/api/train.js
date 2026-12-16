@@ -1,23 +1,14 @@
-import { fetchTalkVoiceTimeline } from './sessions';
+import { fetchTalkGraphs } from './sessions';
 
-const TARGET_MIN = 60;
-const TARGET_MAX = 85;
-
-// Voice timeline (GET /talks/<id>/ -> partial_voice_results). 
+// Voice and stability over the talk (GET /talks/<id>/ -> graphs).
 export async function fetchTalkGraphData(talkId, talkNumber) {
-  const timeline = await fetchTalkVoiceTimeline(talkId);
-  const totalSeconds = timeline.length ? timeline[timeline.length - 1].t : 0;
-  const points = timeline.map(({ t, voiceScore }) => ({
-    t,
-    voice: voiceScore,
-    voiceStatus: voiceScore != null && voiceScore >= TARGET_MIN && voiceScore <= TARGET_MAX ? 'on' : 'work',
-  }));
-
+  const graphs = await fetchTalkGraphs(talkId);
   return {
     talkNumber,
-    totalSeconds,
-    targetMin: TARGET_MIN,
-    targetMax: TARGET_MAX,
-    points,
+    totalSeconds: graphs.lengthSeconds,
+    targetMin: graphs.target?.low ?? 50,
+    targetMax: graphs.target?.high ?? 100,
+    voicePoints: graphs.voicePoints,
+    stabilityPoints: graphs.stabilityPoints,
   };
 }

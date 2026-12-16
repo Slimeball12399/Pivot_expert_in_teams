@@ -40,8 +40,8 @@ export function TrainLiveView({ live, invite }) {
 
         <View style={styles.row}>
           <View style={styles.flexItem}>
-            <Text style={[styles.subValue, { color: theme.colors.text }]}>{live.swayAreaCm2} cm²</Text>
-            <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>SWAY AREA</Text>
+            <Text style={[styles.subValue, { color: theme.colors.text }]}>{live.swayDeviationMm} mm</Text>
+            <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>SWAY DEVIATION</Text>
           </View>
           <View style={styles.flexItem}>
             <Text style={[styles.subValue, { color: theme.colors.text }]}>{live.swaySpeedMms} mm/s</Text>

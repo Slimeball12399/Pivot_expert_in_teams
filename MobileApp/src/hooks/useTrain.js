@@ -102,29 +102,26 @@ export function useTrain() {
       fetchTalkDetail(talkId),
       fetchSessionDetail(sessionIdRef.current),
     ]);
-    const measures = lastStabilityMeasuresRef.current;
     setLastResult({
       talkId,
-      talkNumber: currentTalkRef.current?.number,
+      talkNumber: result.number ?? currentTalkRef.current?.number,
       durationLabel: formatDurationLabel(result.durationMinutes),
       voice: result.speechScore,
       stability: result.stabilityScore,
-      pitchRange: result.voiceMeasures?.pitchRangeHz ?? null,
-      loudness: result.voiceMeasures?.loudnessDbfs ?? null,
-      pauseRhythm: result.voiceMeasures?.pauseFrequency ?? null,
-      // No backend measure for this yet.
-      finalFalls: null,
-      swaySpeedMms: measures?.sway_speed?.value ?? null,
-      timeCentredPct: measures?.time_at_centre?.value ?? null,
-      maxSwayMm: measures?.sway_deviation?.value ?? null,
-      // No backend measure for this yet.
-      swayAreaCm2: null,
+      pitchRange: result.voiceMeasures.pitchRange,
+      loudness: result.voiceMeasures.loudness,
+      pauseRhythm: result.voiceMeasures.pauseRhythm,
+      pace: result.voiceMeasures.pace,
+      swayDeviationMm: result.stabilityMeasures.swayDeviationMm,
+      swaySpeedMms: result.stabilityMeasures.swaySpeedMms,
+      timeCentredPct: result.stabilityMeasures.timeAtCentrePct,
+      maxSwayMm: result.stabilityMeasures.maxDeviationMm,
     });
     setTalks(
       session.talks
         .filter((talk) => talk.id !== talkId)
         .map((talk, index) => ({
-          talkNumber: index + 1,
+          talkNumber: talk.number ?? index + 1,
           durationLabel: formatDurationLabel(talk.durationMinutes),
           speech: talk.speechScore,
           stability: talk.stabilityScore,
@@ -174,6 +171,7 @@ export function useTrain() {
           stabilityNow: Math.round(message.stability_score),
           swaySpeedMms: message.measures?.sway_speed?.value ?? null,
           timeCentredPct: message.measures?.time_at_centre?.value ?? null,
+          swayDeviationMm: message.measures?.sway_deviation?.value ?? null,
         }));
         break;
       }

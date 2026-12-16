@@ -50,7 +50,7 @@ export function TrainMetricsGrid({ talk }) {
           { label: 'PITCH RANGE', value: talk?.pitchRange },
           { label: 'LOUDNESS', value: talk?.loudness },
           { label: 'PAUSE RHYTHM', value: talk?.pauseRhythm },
-          { label: 'FINAL FALLS', value: talk?.finalFalls },
+          { label: 'PACE', value: talk?.pace },
         ]}
       />
       <MetricRow
@@ -58,7 +58,7 @@ export function TrainMetricsGrid({ talk }) {
         score={talk?.stability}
         accentColor={theme.colors.stability}
         subMetrics={[
-          { label: 'SWAY AREA', value: talk?.swayAreaCm2 != null ? `${talk.swayAreaCm2} cm²` : null },
+          { label: 'SWAY DEVIATION', value: talk?.swayDeviationMm != null ? `${talk.swayDeviationMm} mm` : null },
           { label: 'SWAY SPEED', value: talk?.swaySpeedMms != null ? `${talk.swaySpeedMms} mm/s` : null },
           { label: 'TIME CENTRED', value: talk?.timeCentredPct != null ? `${talk.timeCentredPct} %` : null },
           { label: 'MAX SWAY', value: talk?.maxSwayMm != null ? `${talk.maxSwayMm} mm` : null },

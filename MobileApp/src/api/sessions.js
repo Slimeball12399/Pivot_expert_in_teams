@@ -59,25 +59,37 @@ export async function fetchSessionHistory({ limit = 20, offset = 0 } = {}) {
   };
 }
 
-function mapVoiceMeasures(result) {
-  if (!result) return null;
-  return {
-    pitchRangeHz: result.f0_range_q90_q10 != null ? Math.round(result.f0_range_q90_q10) : null,
-    speakingRate: result.mean_speaking_rate != null ? Math.round(result.mean_speaking_rate * 10) / 10 : null,
-    pauseFrequency: result.pause_frequency != null ? Math.round(result.pause_frequency) : null,
-    loudnessDbfs: result.spl_dbfs != null ? Math.round(result.spl_dbfs) : null,
-  };
+// A graphs tile list
+function tileField(tiles, field) {
+  const byKey = {};
+  for (const tile of tiles ?? []) byKey[tile.key] = tile[field] ?? null;
+  return byKey;
 }
 
 function mapTalk(talk) {
+  // Voice shows each measure's score, stability its measured value.
+  const voice = tileField(talk.graphs?.voice_tiles, 'score');
+  const stability = tileField(talk.graphs?.stability_tiles, 'value');
   return {
     id: talk.id,
+    number: talk.number ?? null,
     status: talk.status,
     startedAt: talk.started_at,
     durationMinutes: parseDurationMinutes(talk.duration),
     speechScore: talk.voice_score != null ? Math.round(talk.voice_score) : null,
     stabilityScore: talk.stability_score != null ? Math.round(talk.stability_score) : null,
-    voiceMeasures: mapVoiceMeasures(talk.full_voice_result),
+    voiceMeasures: {
+      pitchRange: voice.pitch_range ?? null,
+      loudness: voice.loudness ?? null,
+      pauseRhythm: voice.pause_rhythm ?? null,
+      pace: voice.pace ?? null,
+    },
+    stabilityMeasures: {
+      swayDeviationMm: stability.sway_deviation ?? null,
+      swaySpeedMms: stability.sway_speed ?? null,
+      timeAtCentrePct: stability.time_at_centre ?? null,
+      maxDeviationMm: stability.max_deviation ?? null,
+    },
   };
 }
 
@@ -97,14 +109,17 @@ export async function fetchTalkDetail(talkId) {
   return mapTalk(talk);
 }
 
-// The talk's voice score over time 
-export async function fetchTalkVoiceTimeline(talkId) {
+// A talk's voice and stability score over time. Points are [seconds from the
+// talk's start, score]; [seconds, null] is a pause, so the line breaks there.
+export async function fetchTalkGraphs(talkId) {
   const talk = await apiRequest(`/talks/${talkId}/`);
-  const startedAt = new Date(talk.started_at).getTime();
-  return talk.partial_voice_results.map((window) => ({
-    t: Math.round((new Date(window.start_at).getTime() - startedAt) / 1000),
-    voiceScore: window.voice_score != null ? Math.round(window.voice_score) : null,
-  }));
+  const graphs = talk.graphs ?? {};
+  return {
+    lengthSeconds: graphs.talk?.length ?? 0,
+    target: graphs.voice_config?.target ?? null,
+    voicePoints: graphs.voice_config?.points ?? [],
+    stabilityPoints: graphs.stability_config?.points ?? [],
+  };
 }
 
 // The live session for the current speaker
@@ -117,6 +132,8 @@ export async function fetchLiveSession() {
     display: session.display,
     trainerName: session.trainer?.first_name ?? null,
     trainerLastName: session.trainer?.last_name ?? null,
+    boardName: session.board?.name ?? null,
+    boardLocation: session.board?.studio ?? null,
     startedAt: session.started_at,
   };
 }

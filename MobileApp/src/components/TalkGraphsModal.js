@@ -65,7 +65,8 @@ export function TalkGraphsModal({ visible, talkId, talkNumber, durationLabel, on
                 onResponderMove={(e) => handleScrub(e.nativeEvent.locationX)}
               >
                 <TalkTargetChart
-                  points={data.points}
+                  voicePoints={data.voicePoints}
+                  stabilityPoints={data.stabilityPoints}
                   totalSeconds={data.totalSeconds}
                   targetMin={data.targetMin}
                   targetMax={data.targetMax}
