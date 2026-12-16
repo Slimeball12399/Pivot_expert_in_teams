@@ -10,4 +10,5 @@ urlpatterns = [
     path("answer/", views.answer, name="answer"),
     path("sessions/<uuid:session_id>/close/", views.close_session, name="close_session"),
     path("talks/<uuid:talk_id>/stop-recording/", views.stop_recording, name="stop_recording"),
+    path("boards/<int:board_id>/command/", views.board_command, name="board_command"),
 ]

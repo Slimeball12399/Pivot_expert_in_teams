@@ -39,7 +39,7 @@ class TalkEndpointTests(APITestCase):
                 body = response.json()
                 # Only what the talk screen shows: no raw windows, no full results.
                 self.assertEqual(set(body), {"id", "number", "status", "started_at", "duration", "voice_score",
-                                             "stability_score", "graphs"})
+                                             "stability_score", "board_mode", "difficulty", "graphs"})
                 self.assertEqual(body["id"], str(self.talk.pk))
                 self.assertEqual((body["voice_score"], body["stability_score"]), (72.5, 64.0))
                 graphs = body["graphs"]

@@ -82,6 +82,13 @@ document.addEventListener("DOMContentLoaded", function () {
                 box.classList.toggle(level, tile.level === level);
             });
         });
+        // The board's mode and difficulty this talk started with, next to the stability heading.
+        var setting = content.querySelector("[data-talk-setting]");
+        if (setting) {
+            setting.textContent = graphs.talk
+                ? (graphs.talk.board_mode === "active" ? "Active" : "Passive") + ", level " + graphs.talk.difficulty
+                : "";
+        }
         slider.max = graphs.voice_config.x.max;
         slider.value = 0;
         updateTime();
@@ -121,10 +128,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 note.textContent = " (discarded)";
                 row.querySelector("[data-field=name]").append(note);
             }
+            // The board's mode and the talk's difficulty, next to the name: "Active 3".
+            var setting = document.createElement("span");
+            setting.className = "talk-table-setting";
+            setting.textContent = " " + (talk.board_mode === "active" ? "Active" : "Passive") + " " + talk.difficulty;
+            row.querySelector("[data-field=name]").append(setting);
             row.querySelector("[data-field=started]").textContent = new Date(talk.started_at)
                 .toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
             row.querySelector("[data-field=length]").textContent =
                 talk.duration === null ? "–" : clock(talk.duration);
+            row.querySelector("[data-field=board]").textContent = data.session.board || "–";
             // The two score bars: the rounded score and a line as long as it, or a dash.
             [["speech", "Speech", talk.speech], ["stability", "Stability", talk.stability]].forEach(function (score) {
                 var bar = row.querySelector("[data-score=" + score[0] + "]");

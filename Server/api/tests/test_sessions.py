@@ -99,7 +99,7 @@ class SessionEndpointTests(APITestCase):
         self.assertEqual([t["voice_score"] for t in talks], [72.5, None])
         self.assertEqual([t["stability_score"] for t in talks], [64.0, None])
         self.assertEqual(set(talks[0]), {"id", "number", "status", "started_at", "duration", "voice_score",
-                                         "stability_score"})
+                                         "stability_score", "board_mode", "difficulty"})
         self.assertEqual([t["number"] for t in talks], [1, 2])
         with self.subTest("the session's own averages"):
             body = response.json()

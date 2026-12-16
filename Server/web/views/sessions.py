@@ -177,9 +177,9 @@ def session_list(request):
 @vary_on_headers("Accept")
 def session(request, session_id):
     """GET: the session as JSON, for the page's script to draw:
-    {"session": {"id", "status", "started_at", "ended_at"}, "talks": [{"id",
+    {"session": {"id", "status", "started_at", "ended_at", "board" (the board's name, or null)}, "talks": [{"id",
     "number", "status", "started_at", "duration" (seconds), "speech",
-    "stability", "url" (its graphs, web:talk; DELETE there discards it),
+    "stability", "board_mode" ("passive" or "active") and "difficulty" (1 to 5), what the board was set to when the talk started, "url" (its graphs, web:talk; DELETE there discards it),
     "finish_url" (End talk,
     web:talk_finish), "paused_seconds" and "paused_at" (the ended pauses'
     seconds and the start of the one going on, for a talk going on; else 0
@@ -227,6 +227,8 @@ def session(request, session_id):
                 "duration": row.duration.total_seconds() if row.duration else None,
                 "speech": result.voice_score if result is not None else None,
                 "stability": stability.stability_score if stability is not None else None,
+                "board_mode": row.board_mode,
+                "difficulty": row.difficulty,
                 "url": reverse("web:talk", args=[row.id]),
                 "finish_url": reverse("web:talk_finish", args=[row.id]),
                 "paused_seconds": paused_seconds,
@@ -239,6 +241,7 @@ def session(request, session_id):
                 "status": session.status,
                 "started_at": session.started_at,
                 "ended_at": session.ended_at,
+                "board": session.board.name if session.board_id else None,
             },
             "talks": talks,
             **get_talk_graphs(talk),

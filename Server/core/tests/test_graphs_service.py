@@ -58,7 +58,8 @@ class GetTalkGraphsTests(TestCase):
 
         with self.subTest("metadata: the third talk (the discarded one counts), its start and real length"):
             self.assertEqual(graphs["talk"], {
-                "id": talk.id, "number": 3, "started_at": talk.started_at, "length": 420})
+                "id": talk.id, "number": 3, "started_at": talk.started_at, "length": 420,
+                "board_mode": "passive", "difficulty": 1})
         with self.subTest("each window's score at its end, in time order, on 0 to 100; a gap at the pause"):
             # 30 s windows starting at 0 and 5 s: their points at 30 and 35 s; the pause at 100 s.
             self.assertEqual(graphs["voice_config"]["points"], [[30.0, 40.0], [35.0, 67.5], [100.0, None]])

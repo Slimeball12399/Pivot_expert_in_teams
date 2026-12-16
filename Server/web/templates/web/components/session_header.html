@@ -44,6 +44,24 @@ yet), so the page loads that script. The back arrow is an icon button.
         <span class="board-level-track"><span class="board-level-dot" data-cop="x"></span></span>
         <span class="board-level-track"><span class="board-level-dot" data-cop="y"></span></span>
     </span>
+    {% if practice and session.status == "LIVE" %}
+    {# Live screen only: the board's two settings, on the left of the bar next to the mic and board indicators. They start as the board is in (the script asks with get_board when it connects): the script sends a change on the control channel (set_mode) and the difficulty (1 to 5, how much power the actuators get, in both modes: the script sends a change on the control channel, set_difficulty, and the board has it at once; a talk keeps the one it started with). This header is hidden while a talk goes on, so neither can change then. #}
+    <div class="session-header-settings">
+        <label class="session-header-setting">
+            <span class="text-label-small">Mode</span>
+            <select class="board-settings-select" data-board-mode>
+                <option value="passive">Passive</option>
+                <option value="active">Active</option>
+            </select>
+        </label>
+        <label class="session-header-setting">
+            <span class="text-label-small">Difficulty</span>
+            <select class="board-settings-select" data-board-difficulty>
+                {% for level in "12345" %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+            </select>
+        </label>
+    </div>
+    {% endif %}
     <div class="session-header-actions">
         {% if session.status == "NOT_STARTED" %}
         {# Opens the session dialog as Start session: Now chosen, the board required; it starts it, then its live screen. #}

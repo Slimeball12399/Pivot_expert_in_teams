@@ -42,7 +42,9 @@ def get_talk_graphs(talk: Talk | None) -> dict:
 
     - `talk`: {"id", "number" (its place in the session, 1 to n, discarded
       talks included, so a talk keeps its number when an earlier one is
-      discarded), "started_at", "length" (seconds, pauses included)},
+      discarded), "started_at", "length" (seconds, pauses included),
+      "board_mode" ("passive" or "active") and "difficulty" (1 to 5), what the
+      board was set to when the talk started},
       or None for no talk (then the graphs are empty)
     - `voice_config`: on the same 0 to 100 scale as stability, each partial
       result's voice_score (0 to 100, ScoresService) at the end of its
@@ -116,6 +118,8 @@ def get_talk_graphs(talk: Talk | None) -> dict:
             "number": talk.session.talks.filter(started_at__lte=talk.started_at).count(),
             "started_at": talk.started_at,
             "length": length,
+            "board_mode": talk.board_mode,
+            "difficulty": talk.difficulty,
         }
     x = {"min": 0, "max": length, "interval": 10, "window": 60}
 

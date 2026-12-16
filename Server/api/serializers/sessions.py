@@ -99,6 +99,10 @@ class TalkSummarySerializer(serializers.Serializer):
     voice_score = serializers.FloatField(source="full_voice_result.voice_score", allow_null=True)
     # The overall stability score, 0 to 100; null until the talk is processed.
     stability_score = serializers.FloatField(source="full_stability_result.stability_score", allow_null=True)
+    # What the session's board was set to when the talk started, fixed for the
+    # talk: "passive" or "active", and the difficulty, 1 to 5 (both modes).
+    board_mode = serializers.CharField()
+    difficulty = serializers.IntegerField()
 
     @extend_schema_field(serializers.IntegerField())
     def get_number(self, talk):

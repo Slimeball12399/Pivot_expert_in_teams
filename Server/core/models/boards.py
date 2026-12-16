@@ -4,6 +4,11 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
+class BoardMode(models.TextChoices):
+    PASSIVE = "passive", "Passive"  # the board measures only
+    ACTIVE = "active", "Active"  # the board disturbs the balance
+
+
 class Board(models.Model):
     """A Pivot balance board. Added and set up in the mobile app; the board
     gateway (TCP + UDP) looks it up by its number when it connects.

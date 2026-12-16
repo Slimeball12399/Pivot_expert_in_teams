@@ -15,6 +15,8 @@ from live.Services.AudioService import AudioService
 from live.Services.CommandsService import CommandsService
 from live.Services.ConnectionService import CONNECTION_NOT_FOUND, NOT_WAITING_FOR_ANSWER, ConnectionService
 from live.Services.FeedbackService import FeedbackService
+from django.core.exceptions import ValidationError
+from live.Services.BoardService import BOARD_IN_SESSION, BOARD_NOT_CONNECTED, COMMAND_TIMEOUT
 from live.views import INVALID_BODY, NOT_RECORDING, UNAUTHORIZED
 
 from .test_commands import FakeChannel
@@ -195,3 +197,46 @@ class InternalApiTests(SimpleTestCase):
             self.feedback.check_task.cancel()
             self.assertEqual(response.status_code, 404)
             self.assertEqual(phone.channel.sent, [])
+
+
+@override_settings(ROOT_URLCONF="live.urls", MIDDLEWARE=[], LIVE_INTERNAL_TOKEN=TOKEN)
+class BoardCommandViewTests(SimpleTestCase):
+    """POST /boards/<id>/command/: the boards service is a mock; what it
+    answers or raises is what comes back."""
+
+    def setUp(self):
+        self.boards = mock.AsyncMock()
+        patcher = mock.patch.object(runtime, "BOARDS", self.boards)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def post(self, body, headers=HEADERS):
+        return await self.async_client.post("/boards/101/command/", data=json.dumps(body),
+                                            content_type="application/json", headers=headers)
+
+    async def test_the_board_accepts(self):
+        self.boards.send_command.return_value = {"command": "calibrate", "accepted": True}
+        response = await self.post({"command": "calibrate"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"command": "calibrate", "accepted": True})
+        board_id, command = self.boards.send_command.await_args.args
+        self.assertEqual((board_id, command.name), (101, "CALIBRATE"))
+        await self.post({"command": "clear_fault"})
+        self.assertEqual(self.boards.send_command.await_args.args[1].name, "CLEAR_FAULT")
+
+    async def test_the_errors(self):
+        cases = [(BOARD_NOT_CONNECTED, 404), (COMMAND_TIMEOUT, 504), (BOARD_IN_SESSION, 409), ("busy", 409)]
+        for code, status in cases:
+            with self.subTest(code):
+                self.boards.send_command.side_effect = ValidationError("No.", code=code)
+                response = await self.post({"command": "calibrate"})
+                self.assertEqual((response.status_code, response.json()["code"]), (status, code))
+
+    async def test_rejects(self):
+        with self.subTest("an unknown command"):
+            response = await self.post({"command": "explode"})
+            self.assertEqual(response.status_code, 400)
+        with self.subTest("no token"):
+            response = await self.post({"command": "calibrate"}, headers={})
+            self.assertEqual(response.status_code, 401)
+        self.boards.send_command.assert_not_awaited()
