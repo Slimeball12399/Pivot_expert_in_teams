@@ -248,8 +248,7 @@ export function useTrain() {
     try {
       await connect(sessionId);
     } catch {
-      // The session ended, was replaced, or the live process is down: back
-      // to waiting, the next poll picks it up again if it's still there.
+      // Session ended/replaced/down: fall back to waiting, polling picks it up again.
       returnToWaiting();
     }
   }

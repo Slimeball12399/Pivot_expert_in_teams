@@ -1,6 +1,7 @@
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useEffect, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fetchTalkGraphData } from '../api/train';
 
@@ -11,7 +12,9 @@ export function useTalkGraphs({ visible, talkId, talkNumber }) {
   const [data, setData] = useState(null);
   const [nowSeconds, setNowSeconds] = useState(0);
   const { width, height } = useWindowDimensions();
-  const chartWidth = Math.max(width, height) - (BODY_PADDING + CARD_PADDING) * 2;
+  const insets = useSafeAreaInsets();
+  // Landscape safe-area insets (camera cutout, rounded corners) aren't in useWindowDimensions.
+  const chartWidth = Math.max(width, height) - (BODY_PADDING + CARD_PADDING) * 2 - insets.left - insets.right;
 
   useEffect(() => {
     if (!visible || !talkId) return undefined;
