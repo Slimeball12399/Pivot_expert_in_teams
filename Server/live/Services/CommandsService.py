@@ -186,7 +186,7 @@ class CommandsService:
             else:
                 raise ValidationError(f"Unknown command: {command}.", code=INVALID_COMMAND)
 
-        # Its place in the session, 1 to n, as on the session page: discarded talks don't count.
-        number = (Talk.objects.filter(session_id=connection.session_id, started_at__lte=talk.started_at)
-                  .exclude(status=Talk.Status.DISCARDED).count())
+        # Its place in the session, 1 to n, as on the session page and in the
+        # API: discarded talks count too, so a talk keeps its number.
+        number = Talk.objects.filter(session_id=connection.session_id, started_at__lte=talk.started_at).count()
         return {"id": str(talk.id), "number": number, "status": talk.status}

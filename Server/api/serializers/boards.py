@@ -13,15 +13,21 @@ from core.models import Board, Session
 # Base serializer: the fields an admin sets on a board, defined once here.
 
 
-class BoardBaseSerializer(serializers.Serializer):
-    """What the admin chooses: the board's name, where it is, and the Wi-Fi
-    network the mobile app set it up for (blank: not set up yet)."""
+class BoardIdentitySerializer(serializers.Serializer):
+    """The two fields that say which board it is and where: defined once here,
+    for the admin's board and for the short form in a session."""
 
     # What people call it, e.g. "PV-0142"; no other board may have it
     # (checked by BoardsService: a "name" field error).
     name = serializers.CharField(max_length=50)
     # Where the board is, e.g. "Studio A".
     studio = serializers.CharField(max_length=100)
+
+
+class BoardBaseSerializer(BoardIdentitySerializer):
+    """What the admin chooses: the board's name, where it is, and the Wi-Fi
+    network the mobile app set it up for (blank: not set up yet)."""
+
     # The network name (SSID). A network name is at most 32 bytes, which can
     # be fewer than 32 characters (e.g. with "æøå"), so the bytes are checked too.
     wifi = serializers.CharField(max_length=32, allow_blank=True, required=False)
@@ -47,6 +53,14 @@ class BoardUpdateSerializer(BoardBaseSerializer):
 
 
 # Output
+
+
+class BoardSummarySerializer(BoardIdentitySerializer):
+    """A board in short form, as a session shows it to its trainer and its
+    speaker: the number, the name and the studio. Nothing about the Wi-Fi,
+    the firmware or the board's state: those are the admin's (BoardSerializer)."""
+
+    id = serializers.IntegerField()
 
 
 class BoardLiveSessionSerializer(serializers.Serializer):

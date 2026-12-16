@@ -40,7 +40,7 @@ class TalkGraphsViewTests(TestCase):
         data = response.json()
         self.assertEqual(
             set(data), {"talk", "voice_config", "stability_config", "speech_score", "stability_score",
-                        "voice_tiles"})
+                        "voice_tiles", "stability_tiles"})
         self.assertEqual(data["talk"]["id"], str(self.talk.id))
         self.assertEqual(data["talk"]["number"], 1)
         self.assertEqual(data["speech_score"], 73)

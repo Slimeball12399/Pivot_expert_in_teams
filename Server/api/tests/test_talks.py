@@ -7,7 +7,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
+from core.models import (
+    FullStabilityResult, FullVoiceResult, PartialStabilityResult, PartialVoiceResult, Session, Talk, TalkPause,
+)
 
 
 class TalkEndpointTests(APITestCase):
@@ -24,14 +26,9 @@ class TalkEndpointTests(APITestCase):
             started_at=timezone.now() - timedelta(minutes=10), duration=timedelta(minutes=4))
         self.url = reverse("api:talk", args=[self.talk.pk])
 
-    def test_a_talk_in_full(self):
+    def test_a_talk_is_its_summary_and_its_graphs(self):
         FullVoiceResult.objects.create(talk=self.talk, voice_score=72.5, spl_dbfs=-24.0)
-        # Saved out of order, returned in time order.
-        for seconds, pace in [(5, 1.5), (0, -2.0)]:
-            PartialVoiceResult.objects.create(
-                talk=self.talk, start_at=self.talk.started_at + timedelta(seconds=seconds),
-                window_length=timedelta(seconds=30), voice_score=3.0,
-                pace_score=pace, pitch_variation_score=0.5)
+        FullStabilityResult.objects.create(talk=self.talk, stability_score=64.0, sway_speed=12.5)
 
         for label, user in [("the trainer", self.trainer.user), ("the speaker", self.speaker)]:
             with self.subTest(label):
@@ -40,21 +37,58 @@ class TalkEndpointTests(APITestCase):
 
                 self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
                 body = response.json()
+                # Only what the talk screen shows: no raw windows, no full results.
+                self.assertEqual(set(body), {"id", "number", "status", "started_at", "duration", "voice_score",
+                                             "stability_score", "graphs"})
                 self.assertEqual(body["id"], str(self.talk.pk))
-                self.assertEqual(body["full_voice_result"]["voice_score"], 72.5)
-                self.assertEqual(body["full_voice_result"]["spl_dbfs"], -24.0)
-                windows = body["partial_voice_results"]
-                self.assertEqual([w["pace_score"] for w in windows], [-2.0, 1.5])
-                self.assertEqual(set(windows[0]), {
-                    "start_at", "voice_score", "pace_score", "pitch_variation_score"})
+                self.assertEqual((body["voice_score"], body["stability_score"]), (72.5, 64.0))
+                graphs = body["graphs"]
+                self.assertEqual((graphs["speech_score"], graphs["stability_score"]), (72, 64))
+                self.assertEqual(len(graphs["voice_tiles"]), 4)
+                self.assertEqual(len(graphs["stability_tiles"]), 4)
 
     def test_a_talk_without_results(self):
         self.client.force_authenticate(self.trainer.user)
         body = self.client.get(self.url).json()
 
-        self.assertIsNone(body["full_voice_result"])
         self.assertIsNone(body["voice_score"])
-        self.assertEqual(body["partial_voice_results"], [])
+        self.assertIsNone(body["stability_score"])
+        graphs = body["graphs"]
+        self.assertEqual(graphs["voice_config"]["points"], [])
+        self.assertEqual(graphs["stability_config"]["points"], [])
+        self.assertEqual([tile["value"] for tile in graphs["voice_tiles"] + graphs["stability_tiles"]], [None] * 8)
+
+    def test_graphs_are_the_webs_with_a_gap_at_the_pause(self):
+        started = self.talk.started_at
+        for seconds in (10, 40):
+            PartialVoiceResult.objects.create(
+                talk=self.talk, start_at=started + timedelta(seconds=seconds - 10),
+                window_length=timedelta(seconds=10), voice_score=80.0)
+        PartialStabilityResult.objects.create(
+            talk=self.talk, start_at=started, window_length=timedelta(seconds=5), stability_score=70.0)
+        TalkPause.objects.create(talk=self.talk, paused_at=started + timedelta(seconds=20),
+                                 resumed_at=started + timedelta(seconds=30))
+
+        self.client.force_authenticate(self.speaker)
+        graphs = self.client.get(self.url).json()["graphs"]
+
+        self.assertEqual(graphs["talk"]["number"], 1)
+        self.assertEqual(graphs["voice_config"]["points"], [[10.0, 80.0], [20.0, None], [40.0, 80.0]])
+        self.assertEqual(graphs["stability_config"]["points"], [[5.0, 70.0], [20.0, None]])
+        # Recorded time (4 min) plus the pause (10 s), in seconds.
+        self.assertEqual(graphs["talk"]["length"], 250)
+        self.assertEqual(len(graphs["voice_tiles"]), 4)
+
+    def test_the_number_counts_discarded_talks(self):
+        later = Talk.objects.create(
+            session=self.talk.session, status=Talk.Status.COMPLETED,
+            started_at=self.talk.started_at + timedelta(minutes=5), duration=timedelta(minutes=1))
+        Talk.objects.create(
+            session=self.talk.session, status=Talk.Status.DISCARDED,
+            started_at=self.talk.started_at - timedelta(minutes=5))
+        self.client.force_authenticate(self.trainer.user)
+        self.assertEqual(self.client.get(self.url).json()["number"], 2)
+        self.assertEqual(self.client.get(reverse("api:talk", args=[later.pk])).json()["number"], 3)
 
     def test_not_found(self):
         cases = [

@@ -25,6 +25,16 @@ VOICE_TILES = [
     ("pace", "Pace", "mean_speaking_rate", "syl/s"),
 ]
 
+# The four tiles next to the Stability ring, from the talk's full stability
+# result: (key, label, measure in the ranges file, unit). Max deviation has
+# no bands (shown, not scored), so its score and level are None.
+STABILITY_TILES = [
+    ("sway_deviation", "Sway Deviation", "sway_deviation", "mm"),
+    ("sway_speed", "Sway Speed", "sway_speed", "mm/s"),
+    ("time_at_centre", "Time Centred", "time_at_centre", "%"),
+    ("max_deviation", "Max Deviation", "max_deviation", "mm"),
+]
+
 
 def get_talk_graphs(talk: Talk | None) -> dict:
     """The graphs of `talk`, a talk from get_talk() (its partial voice results
@@ -57,6 +67,10 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     - `stability_score`: the talk's overall stability score, 0 to 100,
       rounded (its full stability result), next to speech_score; None until
       the worker's stability job has saved it (or without a board)
+    - `stability_tiles`: the four tiles next to the Stability ring
+      (STABILITY_TILES), the same shape as voice_tiles, from the talk's full
+      stability result; value, score and level None without one (and always
+      for max deviation: it has no bands)
 
     The time axis is the talk's real length (recorded time plus its pauses),
     shown one minute at a time (window 60 s, ticks every 10 s): the chart
@@ -70,6 +84,7 @@ def get_talk_graphs(talk: Talk | None) -> dict:
     speech_score = None
     stability_score = None
     result = None
+    stability = None
     sex = None
     if talk is not None:
         # The speaker's sex picks the tiles' bands (get_talk selects the speaker).
@@ -120,6 +135,17 @@ def get_talk_graphs(talk: Talk | None) -> dict:
             "level": measure_level(measure, value, sex),
         })
 
+    stability_tiles = []
+    for key, label, measure, unit in STABILITY_TILES:
+        value = getattr(stability, measure) if stability is not None else None
+        score = score_measure(measure, value, sex)
+        stability_tiles.append({
+            "key": key, "label": label, "unit": unit,
+            "value": round(value, 1) if value is not None else None,
+            "score": round(score) if score is not None else None,
+            "level": measure_level(measure, value, sex),
+        })
+
     return {
         "talk": meta,
         "voice_config": {
@@ -145,6 +171,7 @@ def get_talk_graphs(talk: Talk | None) -> dict:
         "speech_score": round(speech_score) if speech_score is not None else None,
         "voice_tiles": tiles,
         "stability_score": round(stability_score) if stability_score is not None else None,
+        "stability_tiles": stability_tiles,
     }
 
 

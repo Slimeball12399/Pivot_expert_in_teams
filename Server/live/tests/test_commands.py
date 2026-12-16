@@ -120,8 +120,8 @@ class CommandTests(CommandsServiceTestCase):
         Talk.objects.create(session=self.session, status=Talk.Status.COMPLETED,
                             started_at=timezone.now() - timedelta(minutes=3))
         Talk.objects.create(session=self.session, status=Talk.Status.DISCARDED,
-                            started_at=timezone.now() - timedelta(minutes=2))  # doesn't count
-        self.assertEqual(self.command(Command.START_TALK)["talk"]["number"], 2)
+                            started_at=timezone.now() - timedelta(minutes=2))  # counts: numbers stay put
+        self.assertEqual(self.command(Command.START_TALK)["talk"]["number"], 3)
 
     def test_rejects(self):
         with self.subTest("pause or resume without an open talk"):

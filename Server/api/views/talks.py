@@ -28,8 +28,10 @@ TAGS = ["talks"]
                    409: CodedErrorSerializer}),
 )
 class TalkDetailView(APIView):
-    """GET /api/talks/<id>/ - a talk with its full voice result (null until
-    processed) and its analysis windows, in time order.
+    """GET /api/talks/<id>/ - a talk in short form plus `graphs`, what the web
+    page draws: the voice and stability scores over time (seconds from the
+    talk's start, a gap at each pause), the overall scores, and the four
+    tiles of each with their levels. Null or empty until processed.
 
     DELETE /api/talks/<id>/ - an admin discards a completed or failed talk.
     The talk stays, with status DISCARDED and its results, and its audio is

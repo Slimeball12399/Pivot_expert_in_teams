@@ -226,6 +226,7 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     talks = (Talk.objects
              .select_related("full_voice_result", "full_stability_result", "session__speaker")
              .prefetch_related(
+                 "pauses",
                  Prefetch("partial_voice_results", queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
                      F("start_at") + F("window_length"), output_field=DateTimeField()))),
                  Prefetch("partial_stability_results", queryset=PartialStabilityResult.objects.order_by(
