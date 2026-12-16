@@ -19,7 +19,7 @@ export function TrainGraphsRow({ ready, onPress }) {
         </Text>
         <Text style={[styles.body, { color: theme.colors.textSecondary, marginTop: 2 }]}>
           {ready
-            ? 'Voice and stability over the talk, with what you said. Turn your phone sideways.'
+            ? 'Voice over the talk. Turn your phone sideways.'
             : 'They open here as soon as the voice analysis is done.'}
         </Text>
       </View>

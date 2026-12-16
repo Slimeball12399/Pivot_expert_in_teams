@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { feedback } from '../../assets/styles/colors';
 import { useTalkGraphs } from '../hooks/useTalkGraphs';
 import { useTheme } from '../providers/ThemeProvider';
-import { ScrubTranscript } from './ScrubTranscript';
 import { TalkTargetChart } from './TalkTargetChart';
 
 function formatTime(totalSeconds) {
@@ -77,15 +76,12 @@ export function TalkGraphsModal({ visible, talkId, talkNumber, durationLabel, on
               </View>
             </View>
 
-            <View style={styles.transcriptWrap}>
-              <View style={styles.timestampRow}>
-                <View style={[styles.timestampBadge, { backgroundColor: theme.colors.primary }]}>
-                  <Text style={[styles.timestampText, { color: theme.colors.primaryText }]}>
-                    {formatTime(nowSeconds)}
-                  </Text>
-                </View>
+            <View style={styles.timestampRow}>
+              <View style={[styles.timestampBadge, { backgroundColor: theme.colors.primary }]}>
+                <Text style={[styles.timestampText, { color: theme.colors.primaryText }]}>
+                  {formatTime(nowSeconds)}
+                </Text>
               </View>
-              <ScrubTranscript words={data.transcriptWords} nowSeconds={nowSeconds} />
             </View>
           </ScrollView>
         )}
@@ -142,9 +138,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.5,
-  },
-  transcriptWrap: {
-    gap: 8,
   },
   timestampRow: {
     flexDirection: 'row',

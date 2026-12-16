@@ -2,7 +2,6 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '../providers/ThemeProvider';
 import { formatElapsed, formatSwayNow } from '../utils/format';
-import { LiveTranscript } from './LiveTranscript';
 import { LiveViewSkeleton } from './LiveViewSkeleton';
 import { SwayCompass } from './SwayCompass';
 import { SwayTimelineChart } from './SwayTimelineChart';
@@ -62,8 +61,6 @@ export function TrainLiveView({ live, invite }) {
         </View>
         <SwayTimelineChart history={live.swayHistory} extraInset={32} />
       </View>
-
-      <LiveTranscript lines={live.transcript} />
     </View>
   );
 }

@@ -19,6 +19,5 @@ export async function fetchTalkGraphData(talkId, talkNumber) {
     targetMin: TARGET_MIN,
     targetMax: TARGET_MAX,
     points,
-    transcriptWords: [],
   };
 }
