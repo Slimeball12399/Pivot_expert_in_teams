@@ -34,6 +34,7 @@ module.exports = {
       'expo-secure-store',
       'expo-font',
       ['@orbital-systems/react-native-esp-idf-provisioning', { transport: 'ble', neverForLocation: true }],
+      '@config-plugins/react-native-webrtc',
       ...(process.platform === 'win32'
         ? [['expo-build-properties', { android: { cmakeVersion: '4.1.2' } }]]
         : ['expo-build-properties']),

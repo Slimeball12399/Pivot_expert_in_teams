@@ -24,9 +24,9 @@ function LegendDot({ color, label }) {
   );
 }
 
-export function TalkGraphsModal({ visible, talkNumber, durationLabel, onClose }) {
+export function TalkGraphsModal({ visible, talkId, talkNumber, durationLabel, onClose }) {
   const { theme } = useTheme();
-  const { data, nowSeconds, chartWidth, handleScrub } = useTalkGraphs({ visible, talkNumber });
+  const { data, nowSeconds, chartWidth, handleScrub } = useTalkGraphs({ visible, talkId, talkNumber });
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>

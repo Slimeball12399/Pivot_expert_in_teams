@@ -52,6 +52,7 @@ export function TrainBetweenTalksView({ analysing, invite, lastResult, talks, se
 
       <TalkGraphsModal
         visible={graphsOpen}
+        talkId={lastResult?.talkId}
         talkNumber={lastResult?.talkNumber}
         durationLabel={lastResult?.durationLabel}
         onClose={() => setGraphsOpen(false)}

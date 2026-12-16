@@ -1,11 +1,35 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RTCPeerConnection, RTCSessionDescription } from 'react-native-webrtc';
 
 import {
-  acceptInvite, fetchPastTalks, fetchStabilityResult, fetchVoiceResult, subscribeLiveTalk, waitForSession,
-} from '../api/train';
+  answerSessionJoin, fetchLiveSession, fetchSessionDetail, fetchTalkDetail, joinSession,
+} from '../api/sessions';
 
+const POLL_INTERVAL_MS = 5000;
 const SESSION_TICK_MS = 1000;
+const ICE_GATHERING_TIMEOUT_MS = 10000;
+
+function waitForIceGatheringComplete(peerConnection) {
+  if (peerConnection.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      peerConnection.removeEventListener('icegatheringstatechange', onChange);
+      resolve();
+    }, ICE_GATHERING_TIMEOUT_MS);
+    function onChange() {
+      if (peerConnection.iceGatheringState !== 'complete') return;
+      clearTimeout(timeout);
+      peerConnection.removeEventListener('icegatheringstatechange', onChange);
+      resolve();
+    }
+    peerConnection.addEventListener('icegatheringstatechange', onChange);
+  });
+}
+
+function formatDurationLabel(durationMinutes) {
+  return durationMinutes != null ? `${durationMinutes} min` : null;
+}
 
 export function useTrain() {
   const [phase, setPhase] = useState('waiting');
@@ -14,25 +38,57 @@ export function useTrain() {
   const [lastResult, setLastResult] = useState(null);
   const [talks, setTalks] = useState([]);
   const [sessionElapsedMs, setSessionElapsedMs] = useState(0);
-  const unsubscribeRef = useRef(null);
+
+  const peerConnectionRef = useRef(null);
+  const sessionIdRef = useRef(null);
+  const currentTalkRef = useRef(null);
+  const talkStartedAtRef = useRef(null);
+  const lastStabilityMeasuresRef = useRef(null);
+  const endedCleanlyRef = useRef(false);
   const sessionIntervalRef = useRef(null);
+  const talkIntervalRef = useRef(null);
+
+  const closeConnection = useCallback(() => {
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    clearInterval(sessionIntervalRef.current);
+    clearInterval(talkIntervalRef.current);
+    sessionIntervalRef.current = null;
+    talkIntervalRef.current = null;
+  }, []);
+
+  useEffect(() => () => closeConnection(), [closeConnection]);
+
+  const returnToWaiting = useCallback(() => {
+    closeConnection();
+    sessionIdRef.current = null;
+    currentTalkRef.current = null;
+    talkStartedAtRef.current = null;
+    lastStabilityMeasuresRef.current = null;
+    setInvite(null);
+    setLive(null);
+    setLastResult(null);
+    setTalks([]);
+    setSessionElapsedMs(0);
+    setPhase('waiting');
+  }, [closeConnection]);
 
   const listenForSession = useCallback(() => {
     let cancelled = false;
-    (async () => {
-      const found = await waitForSession();
-      if (!cancelled) {
-        setInvite(found);
+    const interval = setInterval(async () => {
+      try {
+        const session = await fetchLiveSession();
+        if (cancelled || !session || session.display === 'WEB') return;
+        clearInterval(interval);
+        setInvite(session);
         setPhase('invited');
+      } catch {
+        // A network blip: just try again on the next tick.
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    }, POLL_INTERVAL_MS);
+    return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
-  // Only listens for an invite while the Train tab is actually focused, so it
-  // can't pop the invite sheet up over a different tab.
   useFocusEffect(
     useCallback(() => {
       if (phase !== 'waiting') return undefined;
@@ -40,55 +96,170 @@ export function useTrain() {
     }, [phase, listenForSession]),
   );
 
-  useEffect(() => () => {
-    unsubscribeRef.current?.();
-    clearInterval(sessionIntervalRef.current);
-  }, []);
+  async function finishTalk(talkId) {
+    setPhase('analysing');
+    const [result, session] = await Promise.all([
+      fetchTalkDetail(talkId),
+      fetchSessionDetail(sessionIdRef.current),
+    ]);
+    const measures = lastStabilityMeasuresRef.current;
+    setLastResult({
+      talkId,
+      talkNumber: currentTalkRef.current?.number,
+      durationLabel: formatDurationLabel(result.durationMinutes),
+      voice: result.speechScore,
+      stability: result.stabilityScore,
+      pitchRange: result.voiceMeasures?.pitchRangeHz ?? null,
+      loudness: result.voiceMeasures?.loudnessDbfs ?? null,
+      pauseRhythm: result.voiceMeasures?.pauseFrequency ?? null,
+      // No backend measure for this yet.
+      finalFalls: null,
+      swaySpeedMms: measures?.sway_speed?.value ?? null,
+      timeCentredPct: measures?.time_at_centre?.value ?? null,
+      maxSwayMm: measures?.sway_deviation?.value ?? null,
+      // No backend measure for this yet.
+      swayAreaCm2: null,
+    });
+    setTalks(
+      session.talks
+        .filter((talk) => talk.id !== talkId)
+        .map((talk, index) => ({
+          talkNumber: index + 1,
+          durationLabel: formatDurationLabel(talk.durationMinutes),
+          speech: talk.speechScore,
+          stability: talk.stabilityScore,
+        })),
+    );
+    lastStabilityMeasuresRef.current = null;
+    setPhase('between');
+  }
 
-  async function handleAccept() {
-    const { talkNumber } = await acceptInvite();
-    setPhase('live');
+  function startTalkTicking() {
+    talkStartedAtRef.current = Date.now();
+    clearInterval(talkIntervalRef.current);
+    talkIntervalRef.current = setInterval(() => {
+      setLive((prev) => (prev ? { ...prev, elapsedMs: Date.now() - talkStartedAtRef.current } : prev));
+    }, SESSION_TICK_MS);
+  }
+
+  function handleControlMessage(raw) {
+    const message = JSON.parse(raw);
+    switch (message.type) {
+      case 'snapshot': {
+        currentTalkRef.current = message.talk;
+        if (message.talk) startTalkTicking();
+        setPhase('live');
+        break;
+      }
+      case 'talk': {
+        currentTalkRef.current = message.talk;
+        if (message.event === 'started') {
+          setLive({ talkNumber: message.talk.number, elapsedMs: 0 });
+          startTalkTicking();
+          setPhase('live');
+        } else if (message.event === 'ended') {
+          clearInterval(talkIntervalRef.current);
+          setPhase('analysing');
+        }
+        break;
+      }
+      case 'board_status': {
+        setLive((prev) => (prev ? { ...prev, boardOnline: message.state === 'online' } : prev));
+        break;
+      }
+      case 'stability': {
+        lastStabilityMeasuresRef.current = message.measures;
+        setLive((prev) => ({
+          ...(prev ?? { talkNumber: currentTalkRef.current?.number, elapsedMs: 0 }),
+          stabilityNow: Math.round(message.stability_score),
+          swaySpeedMms: message.measures?.sway_speed?.value ?? null,
+          timeCentredPct: message.measures?.time_at_centre?.value ?? null,
+        }));
+        break;
+      }
+      case 'talk_updated': {
+        finishTalk(message.talk_id);
+        break;
+      }
+      case 'session_ended': {
+        endedCleanlyRef.current = true;
+        returnToWaiting();
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  function handleBoardMessage(raw) {
+    const sample = JSON.parse(raw);
+    setLive((prev) => {
+      if (!prev) return prev;
+      const point = { t: Date.now() - (talkStartedAtRef.current ?? Date.now()), x: sample.cop_x, y: sample.cop_y };
+      const swayHistory = [...(prev.swayHistory ?? []), point].slice(-40);
+      return { ...prev, swayX: sample.cop_x, swayY: sample.cop_y, swayHistory };
+    });
+  }
+
+  async function connect(sessionId) {
+    endedCleanlyRef.current = false;
+    sessionIdRef.current = sessionId;
+    const offer = await joinSession(sessionId);
+
+    const peerConnection = new RTCPeerConnection({
+      iceServers: offer.iceServers,
+      iceTransportPolicy: offer.iceTransportPolicy,
+    });
+    peerConnectionRef.current = peerConnection;
+
+    peerConnection.addEventListener('datachannel', (event) => {
+      const channel = event.channel;
+      if (channel.label === 'control') {
+        channel.addEventListener('message', (event2) => handleControlMessage(event2.data));
+      } else if (channel.label === 'board') {
+        channel.addEventListener('message', (event2) => handleBoardMessage(event2.data));
+      }
+    });
+
+    peerConnection.addEventListener('connectionstatechange', () => {
+      const state = peerConnection.connectionState;
+      if ((state === 'disconnected' || state === 'failed') && !endedCleanlyRef.current
+        && sessionIdRef.current === sessionId) {
+        connect(sessionId).catch(() => returnToWaiting());
+      }
+    });
+
+    await peerConnection.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: offer.sdp }));
+    const answer = await peerConnection.createAnswer();
+    await peerConnection.setLocalDescription(answer);
+    await waitForIceGatheringComplete(peerConnection);
+
+    await answerSessionJoin(sessionId, peerConnection.localDescription.sdp);
+
     if (!sessionIntervalRef.current) {
       sessionIntervalRef.current = setInterval(() => {
         setSessionElapsedMs((prev) => prev + SESSION_TICK_MS);
       }, SESSION_TICK_MS);
     }
-    unsubscribeRef.current = subscribeLiveTalk({
-      talkNumber,
-      onTick: (tick) => {
-        setLive(tick);
-        if (tick.done) {
-          unsubscribeRef.current?.();
-          unsubscribeRef.current = null;
-          finishTalk(talkNumber);
-        }
-      },
-    });
+  }
+
+  async function handleAccept() {
+    const sessionId = invite.id;
+    try {
+      await connect(sessionId);
+    } catch {
+      // The session ended, was replaced, or the live process is down: back
+      // to waiting, the next poll picks it up again if it's still there.
+      returnToWaiting();
+    }
   }
 
   function handleDecline() {
-    setPhase('waiting');
     setInvite(null);
-  }
-
-  async function finishTalk(talkNumber) {
-    setPhase('analysing');
-    const [stability, pastTalks] = await Promise.all([fetchStabilityResult(talkNumber), fetchPastTalks()]);
-    setLastResult(stability);
-    setTalks(pastTalks);
-    const voice = await fetchVoiceResult(talkNumber);
-    setLastResult((prev) => ({ ...prev, ...voice }));
-    setPhase('between');
+    setPhase('waiting');
   }
 
   return {
-    phase,
-    invite,
-    live,
-    lastResult,
-    talks,
-    sessionElapsedMs,
-    handleAccept,
-    handleDecline,
+    phase, invite, live, lastResult, talks, sessionElapsedMs, handleAccept, handleDecline,
   };
 }

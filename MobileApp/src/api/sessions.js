@@ -76,6 +76,7 @@ function mapTalk(talk) {
     startedAt: talk.started_at,
     durationMinutes: parseDurationMinutes(talk.duration),
     speechScore: talk.voice_score != null ? Math.round(talk.voice_score) : null,
+    stabilityScore: talk.stability_score != null ? Math.round(talk.stability_score) : null,
     voiceMeasures: mapVoiceMeasures(talk.full_voice_result),
   };
 }
@@ -89,4 +90,48 @@ export async function fetchSessionDetail(sessionId) {
     ...mapSession(session, session.talks),
     talks: talkDetails.map(mapTalk),
   };
+}
+
+export async function fetchTalkDetail(talkId) {
+  const talk = await apiRequest(`/talks/${talkId}/`);
+  return mapTalk(talk);
+}
+
+// The talk's voice score over time 
+export async function fetchTalkVoiceTimeline(talkId) {
+  const talk = await apiRequest(`/talks/${talkId}/`);
+  const startedAt = new Date(talk.started_at).getTime();
+  return talk.partial_voice_results.map((window) => ({
+    t: Math.round((new Date(window.start_at).getTime() - startedAt) / 1000),
+    voiceScore: window.voice_score != null ? Math.round(window.voice_score) : null,
+  }));
+}
+
+// The live session for the current speaker
+export async function fetchLiveSession() {
+  const sessions = await apiRequest('/sessions/?status=LIVE');
+  const session = sessions[0];
+  if (!session) return null;
+  return {
+    id: session.id,
+    display: session.display,
+    trainerName: session.trainer?.first_name ?? null,
+    trainerLastName: session.trainer?.last_name ?? null,
+    startedAt: session.started_at,
+  };
+}
+
+// Joins the session's live feedback
+export async function joinSession(sessionId) {
+  const offer = await apiRequest(`/sessions/${sessionId}/join/`, { method: 'POST' });
+  return {
+    sdp: offer.sdp,
+    iceServers: offer.ice_servers,
+    iceTransportPolicy: offer.ice_transport_policy,
+  };
+}
+
+// The phone's answer to that offer. 
+export async function answerSessionJoin(sessionId, sdp) {
+  await apiRequest(`/sessions/${sessionId}/join/answer/`, { method: 'POST', body: { sdp } });
 }

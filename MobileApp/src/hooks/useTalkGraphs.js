@@ -7,18 +7,18 @@ import { fetchTalkGraphData } from '../api/train';
 const BODY_PADDING = 20;
 const CARD_PADDING = 16;
 
-export function useTalkGraphs({ visible, talkNumber }) {
+export function useTalkGraphs({ visible, talkId, talkNumber }) {
   const [data, setData] = useState(null);
   const [nowSeconds, setNowSeconds] = useState(0);
   const { width, height } = useWindowDimensions();
   const chartWidth = Math.max(width, height) - (BODY_PADDING + CARD_PADDING) * 2;
 
   useEffect(() => {
-    if (!visible) return undefined;
+    if (!visible || !talkId) return undefined;
     let cancelled = false;
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
     (async () => {
-      const result = await fetchTalkGraphData(talkNumber);
+      const result = await fetchTalkGraphData(talkId, talkNumber);
       if (!cancelled) setData(result);
     })();
     return () => {
@@ -27,7 +27,7 @@ export function useTalkGraphs({ visible, talkNumber }) {
       setNowSeconds(0);
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     };
-  }, [visible, talkNumber]);
+  }, [visible, talkId, talkNumber]);
 
   function handleScrub(locationX) {
     if (!data) return;

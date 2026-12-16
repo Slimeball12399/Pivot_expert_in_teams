@@ -30,19 +30,23 @@ export function TalkTargetChart({ points, totalSeconds, targetMin, targetMax, no
   const targetTop = yFor(targetMax, height);
   const targetHeight = yFor(targetMin, height) - targetTop;
   const nowX = xFor(nowSeconds, totalSeconds, width);
+  // No backend stability/sway timeline exists yet
+  const hasStability = points.some((point) => typeof point.stability === 'number');
 
   return (
     <Svg width={width} height={height}>
       <Rect x={0} y={targetTop} width={width} height={targetHeight} fill={`${theme.colors.success}22`} />
 
       <Path d={pathFor(points, 'voice', totalSeconds, width, height)} stroke={theme.colors.speech} strokeWidth={2.5} fill="none" />
-      <Path
-        d={pathFor(points, 'stability', totalSeconds, width, height)}
-        stroke={theme.colors.stability}
-        strokeWidth={2.5}
-        strokeDasharray="6,4"
-        fill="none"
-      />
+      {hasStability && (
+        <Path
+          d={pathFor(points, 'stability', totalSeconds, width, height)}
+          stroke={theme.colors.stability}
+          strokeWidth={2.5}
+          strokeDasharray="6,4"
+          fill="none"
+        />
+      )}
 
       {points.map((point) => (
         <Circle
@@ -53,7 +57,7 @@ export function TalkTargetChart({ points, totalSeconds, targetMin, targetMax, no
           fill={statusColor(point.voiceStatus, theme)}
         />
       ))}
-      {points.map((point) => (
+      {hasStability && points.map((point) => (
         <Circle
           key={`stability-${point.t}`}
           cx={xFor(point.t, totalSeconds, width)}
