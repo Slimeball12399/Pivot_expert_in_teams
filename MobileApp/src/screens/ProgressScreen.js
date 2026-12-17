@@ -29,9 +29,16 @@ export function ProgressScreen() {
   const { progress, loading, loadError, period, setPeriod } = useProgress();
   const recentCount = progress ? Math.min(progress.countedCount, 3) : 0;
   const trend = progress?.trend ?? [];
-  const speechDelta = trend.length >= 2
-    ? { value: trend[trend.length - 1].speechScore - trend[0].speechScore, sinceLabel: formatShortDate(trend[0].date) }
-    : null;
+  const delta = (field) => {
+    const scored = trend.filter((point) => point[field] != null);
+    if (scored.length < 2) return null;
+    return {
+      value: scored[scored.length - 1][field] - scored[0][field],
+      sinceLabel: formatShortDate(scored[0].date),
+    };
+  };
+  const speechDelta = delta('speechScore');
+  const stabilityDelta = delta('stabilityScore');
 
   return (
     <ScreenContainer scroll edges={['top', 'left', 'right']}>
@@ -81,9 +88,10 @@ export function ProgressScreen() {
             <ScoreCard
               label="STABILITY SCORE"
               accentColor={theme.colors.stability}
-              value={null}
-              delta={null}
-              caption="Not tracked yet."
+              value={progress.stabilityScore}
+              delta={stabilityDelta}
+              sparklinePoints={trend.map((point) => point.stabilityScore)}
+              caption={progress.stabilityScore == null ? 'No stability data yet.' : undefined}
             />
           </View>
 
@@ -93,10 +101,14 @@ export function ProgressScreen() {
 
           {trend.length > 0 && (
             <View style={[styles.chartCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-              <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>Speech score over time</Text>
+              <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>
+                Speech and stability over time
+              </Text>
               <View style={styles.legendRow}>
                 <View style={[styles.legendDash, { backgroundColor: theme.colors.speech }]} />
                 <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>Speech</Text>
+                <View style={[styles.legendDash, styles.legendGap, { backgroundColor: theme.colors.stability }]} />
+                <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>Stability</Text>
               </View>
               <SpeechTrendChart points={trend} extraInset={32} />
               <View style={[styles.infoBox, { backgroundColor: `${theme.colors.accent}33` }]}>
@@ -127,9 +139,6 @@ export function ProgressScreen() {
             )}
           </View>
 
-          <Text style={[styles.note, { color: theme.colors.textSecondary }]}>
-            Stability tracking isn&apos;t built yet, so it isn&apos;t shown here.
-          </Text>
         </>
       )}
     </ScreenContainer>
@@ -192,6 +201,9 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginRight: 6,
   },
+  legendGap: {
+    marginLeft: 14,
+  },
   legendText: {
     fontSize: 12,
   },
@@ -219,11 +231,5 @@ const styles = StyleSheet.create({
   infoBody: {
     fontSize: 12,
     lineHeight: 17,
-  },
-  note: {
-    fontSize: 12,
-    fontStyle: 'italic',
-    marginTop: 4,
-    marginBottom: 12,
   },
 });

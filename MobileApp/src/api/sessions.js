@@ -8,8 +8,8 @@ function buildQuery({ limit, offset }) {
   return params.join('&');
 }
 
-function averageVoiceScore(talks) {
-  const scores = talks.map((talk) => talk.voice_score).filter((score) => score != null);
+function averageScore(talks, field) {
+  const scores = talks.map((talk) => talk[field]).filter((score) => score != null);
   if (!scores.length) return null;
   return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
 }
@@ -23,7 +23,7 @@ function parseDurationMinutes(duration) {
   if (!duration) return null;
   const match = duration.match(/(?:(\d+) )?(\d+):(\d+):(\d+)/);
   if (!match) return null;
-  const [, days, hours, minutes, seconds] = match.slice(1).map(Number);
+  const [days, hours, minutes, seconds] = match.slice(1).map(Number);
   return Math.round(((days || 0) * 24 * 60) + (hours * 60) + minutes + (seconds / 60));
 }
 
@@ -44,7 +44,8 @@ function mapSession(session, talks) {
     date: session.started_at ?? session.scheduled_at,
     durationMinutes: minutesBetween(session.started_at, session.ended_at),
     talkCount: talks.length,
-    speechScore: averageVoiceScore(talks),
+    speechScore: averageScore(talks, 'voice_score'),
+    stabilityScore: averageScore(talks, 'stability_score'),
   };
 }
 

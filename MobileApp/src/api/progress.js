@@ -60,7 +60,15 @@ export async function fetchProgress({ period = '8w' } = {}) {
   const notCountedCount = inPeriod.length - counted.length;
 
   if (!counted.length) {
-    return { countedCount: 0, notCountedCount, sinceDate: null, speechScore: null, voiceAnalysis: [], trend: [] };
+    return {
+      countedCount: 0,
+      notCountedCount,
+      sinceDate: null,
+      speechScore: null,
+      stabilityScore: null,
+      voiceAnalysis: [],
+      trend: [],
+    };
   }
 
   const sessionDetails = await Promise.all(counted.map((session) => apiRequest(`/sessions/${session.id}/`)));
@@ -71,9 +79,14 @@ export async function fetchProgress({ period = '8w' } = {}) {
     .map((session) => ({
       date: session.started_at ?? session.scheduled_at,
       speechScore: average(session.talks, 'voice_score'),
+      stabilityScore: average(session.talks, 'stability_score'),
     }))
-    .filter((point) => point.speechScore != null)
-    .map((point) => ({ ...point, speechScore: Math.round(point.speechScore) }));
+    .filter((point) => point.speechScore != null || point.stabilityScore != null)
+    .map((point) => ({
+      ...point,
+      speechScore: point.speechScore != null ? Math.round(point.speechScore) : null,
+      stabilityScore: point.stabilityScore != null ? Math.round(point.stabilityScore) : null,
+    }));
 
   const recentSessionDetails = sessionDetails.slice(0, RECENT_SESSION_COUNT);
   const earliestSessionDetail = sessionDetails[sessionDetails.length - 1];
@@ -90,6 +103,7 @@ export async function fetchProgress({ period = '8w' } = {}) {
   const earliestResults = earliestTalks.map(voiceTileValues);
 
   const speechScoreRaw = average(recentTalks, 'voice_score');
+  const stabilityScoreRaw = average(recentTalks, 'stability_score');
   const voiceAnalysis = VOICE_ANALYSIS_FIELDS
     .map(({ key, label, field, unit, decimals, domain, target }) => ({
       key,
@@ -107,6 +121,7 @@ export async function fetchProgress({ period = '8w' } = {}) {
     notCountedCount,
     sinceDate: earliestSessionDetail.started_at ?? earliestSessionDetail.scheduled_at,
     speechScore: speechScoreRaw != null ? Math.round(speechScoreRaw) : null,
+    stabilityScore: stabilityScoreRaw != null ? Math.round(stabilityScoreRaw) : null,
     voiceAnalysis,
     trend,
   };

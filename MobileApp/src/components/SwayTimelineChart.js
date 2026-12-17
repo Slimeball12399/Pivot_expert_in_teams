@@ -12,7 +12,7 @@ echarts.use([SVGRenderer, LineChart, GridComponent, MarkAreaComponent]);
 const CHART_HEIGHT = 160;
 const SCREEN_PADDING = 48;
 
-export function SwayTimelineChart({ history, extraInset = 0 }) {
+export function SwayTimelineChart({ history = [], extraInset = 0 }) {
   const { theme } = useTheme();
   const chartRef = useRef(null);
   const { width } = useWindowDimensions();

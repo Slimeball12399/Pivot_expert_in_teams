@@ -27,12 +27,34 @@ export function SpeechTrendChart({ points, extraInset = 0 }) {
       height: CHART_HEIGHT,
     });
 
-    const scores = points.map((point) => point.speechScore);
-    const dataMin = Math.min(...scores);
-    const dataMax = Math.max(...scores);
+    const speechScores = points.map((point) => point.speechScore ?? null);
+    const stabilityScores = points.map((point) => point.stabilityScore ?? null);
+    const known = [...speechScores, ...stabilityScores].filter((score) => score != null);
+    const dataMin = known.length ? Math.min(...known) : 0;
+    const dataMax = known.length ? Math.max(...known) : 100;
     const pad = Math.max(5, Math.round((dataMax - dataMin) * 0.3));
     const axisMin = Math.max(0, Math.floor((dataMin - pad) / 5) * 5);
     const axisMax = Math.min(100, Math.ceil((dataMax + pad) / 5) * 5);
+
+    function line(data, color) {
+      return {
+        data,
+        type: 'line',
+        symbol: 'circle',
+        symbolSize: 6,
+        connectNulls: false,
+        lineStyle: { color, width: 3 },
+        itemStyle: { color },
+        endLabel: {
+          show: true,
+          formatter: '{c}',
+          color: theme.colors.text,
+          fontWeight: '700',
+          fontSize: 13,
+          distance: 8,
+        },
+      };
+    }
 
     chart.setOption({
       grid: { left: 28, right: 32, top: 16, bottom: 28 },
@@ -52,22 +74,10 @@ export function SpeechTrendChart({ points, extraInset = 0 }) {
         axisLabel: { color: theme.colors.textSecondary, fontSize: 10 },
       },
       series: [
-        {
-          data: scores,
-          type: 'line',
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: { color: theme.colors.speech, width: 3 },
-          itemStyle: { color: theme.colors.speech },
-          endLabel: {
-            show: true,
-            formatter: '{c}',
-            color: theme.colors.text,
-            fontWeight: '700',
-            fontSize: 13,
-            distance: 8,
-          },
-        },
+        line(speechScores, theme.colors.speech),
+        ...(known.length && stabilityScores.some((score) => score != null)
+          ? [line(stabilityScores, theme.colors.stability)]
+          : []),
       ],
     });
     return () => chart.dispose();

@@ -31,6 +31,10 @@ function formatDurationLabel(durationMinutes) {
   return durationMinutes != null ? `${durationMinutes} min` : null;
 }
 
+function emptyLive(talkNumber) {
+  return { talkNumber, elapsedMs: 0, swayX: 0, swayY: 0, swayHistory: [] };
+}
+
 export function useTrain() {
   const [phase, setPhase] = useState('waiting');
   const [invite, setInvite] = useState(null);
@@ -125,7 +129,9 @@ export function useTrain() {
           durationLabel: formatDurationLabel(talk.durationMinutes),
           speech: talk.speechScore,
           stability: talk.stabilityScore,
-        })),
+        }))
+        // Newest first, under the talk that just finished.
+        .reverse(),
     );
     lastStabilityMeasuresRef.current = null;
     setPhase('between');
@@ -151,7 +157,7 @@ export function useTrain() {
       case 'talk': {
         currentTalkRef.current = message.talk;
         if (message.event === 'started') {
-          setLive({ talkNumber: message.talk.number, elapsedMs: 0 });
+          setLive(emptyLive(message.talk.number));
           startTalkTicking();
           setPhase('live');
         } else if (message.event === 'ended') {
@@ -167,7 +173,7 @@ export function useTrain() {
       case 'stability': {
         lastStabilityMeasuresRef.current = message.measures;
         setLive((prev) => ({
-          ...(prev ?? { talkNumber: currentTalkRef.current?.number, elapsedMs: 0 }),
+          ...(prev ?? emptyLive(currentTalkRef.current?.number)),
           stabilityNow: Math.round(message.stability_score),
           swaySpeedMms: message.measures?.sway_speed?.value ?? null,
           timeCentredPct: message.measures?.time_at_centre?.value ?? null,
@@ -202,6 +208,7 @@ export function useTrain() {
   async function connect(sessionId) {
     endedCleanlyRef.current = false;
     sessionIdRef.current = sessionId;
+
     const offer = await joinSession(sessionId);
 
     const peerConnection = new RTCPeerConnection({
