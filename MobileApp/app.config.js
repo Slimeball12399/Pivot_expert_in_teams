@@ -4,8 +4,8 @@ module.exports = {
       'ios',
       'android',
     ],
-    name: 'MobileApp',
-    slug: 'MobileApp',
+    name: 'Pivot',
+    slug: 'pivot',
     version: '1.0.0',
     orientation: 'portrait',
     icon: './assets/images/icon.png',
@@ -39,6 +39,6 @@ module.exports = {
         ? [['expo-build-properties', { android: { cmakeVersion: '4.1.2' } }]]
         : ['expo-build-properties']),
     ],
-    scheme: 'mobileapp',
+    scheme: 'pivot',
   },
 };

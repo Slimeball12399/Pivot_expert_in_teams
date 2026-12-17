@@ -13,8 +13,9 @@ function statusColor(status, theme) {
 
 export function BoardRow({ board, onPress }) {
   const { theme } = useTheme();
-  let subtitle = `Wi-Fi: ${board.wifiName}`;
-  if (board.status === 'offline') subtitle = `Last seen ${board.lastSeen}`;
+  let subtitle = board.wifiName ? `Wi-Fi: ${board.wifiName}` : 'Wi-Fi not set up here';
+  // A board that was added but has never connected has no last-seen time.
+  if (board.status === 'offline') subtitle = board.lastSeen ? `Last seen ${board.lastSeen}` : 'Not connected yet';
   else if (board.liveSessionTrainer) subtitle = `In a session with ${board.liveSessionTrainer}`;
 
   return (

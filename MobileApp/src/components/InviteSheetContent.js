@@ -23,8 +23,11 @@ export function InviteSheetContent({ invite, onAccept, onDecline }) {
       </View>
 
       <View style={[styles.inviteDetails, { backgroundColor: theme.colors.background }]}>
-        <InviteDetailRow label="Board" value={`${invite.boardName} · ${invite.boardLocation}`} />
-        <InviteDetailRow label="On your phone" value="Live balance and transcript" />
+        <InviteDetailRow
+          label="Board"
+          value={[invite.boardName, invite.boardLocation].filter(Boolean).join(' · ') || 'Not set'}
+        />
+        <InviteDetailRow label="On your phone" value="Live balance" />
         <InviteDetailRow label="Recorded" value="Voice and board movement" />
       </View>
 

@@ -26,7 +26,8 @@ export function TrainLiveView({ live, invite }) {
         Recording · Talk {live.talkNumber} · {formatElapsed(live.elapsedMs)}
       </Text>
       <Text style={[styles.body, { color: theme.colors.textSecondary, marginBottom: 16 }]}>
-        Coached by {invite?.trainerName} · {invite?.boardName}
+        {['Coached by', invite?.trainerName].filter(Boolean).join(' ')}
+        {invite?.boardName ? ` · ${invite.boardName}` : ''}
       </Text>
 
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
