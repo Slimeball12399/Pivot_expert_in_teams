@@ -27,7 +27,6 @@ const PERIOD_RANGE_LABELS = {
 export function ProgressScreen() {
   const { theme } = useTheme();
   const { progress, loading, loadError, period, setPeriod } = useProgress();
-  const recentCount = progress ? Math.min(progress.countedCount, 3) : 0;
   const trend = progress?.trend ?? [];
   const delta = (field) => {
     const scored = trend.filter((point) => point[field] != null);
@@ -74,7 +73,6 @@ export function ProgressScreen() {
         <>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
             {PERIOD_RANGE_LABELS[period]} · {progress.countedCount} session{progress.countedCount === 1 ? '' : 's'} counted
-            {progress.notCountedCount > 0 ? ` · ${progress.notCountedCount} not counted` : ''}
           </Text>
 
           <View style={styles.cardRow}>
@@ -96,7 +94,7 @@ export function ProgressScreen() {
           </View>
 
           <Text style={[styles.cardsCaption, { color: theme.colors.textSecondary }]}>
-            Current estimate from your last {recentCount} counted session{recentCount === 1 ? '' : 's'}.
+            From your latest counted session.
           </Text>
 
           {trend.length > 0 && (
@@ -127,7 +125,7 @@ export function ProgressScreen() {
               Voice analysis
             </Text>
             <Text style={[styles.sectionCaption, { color: theme.colors.textSecondary }]}>
-              Your earliest counted session in this range compared with your last {recentCount}.
+              Your earliest counted session in this range compared with your latest.
             </Text>
 
             {progress.voiceAnalysis.length === 0 ? (
