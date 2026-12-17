@@ -25,6 +25,8 @@ function mapBoard(board) {
     lastSeen: board.status === 'offline' ? relativeTime(board.last_online_at) : null,
     firmwareVersion: board.firmware_version,
     calibratedAt: board.calibrated_at,
+    // Who the board is in a session with, when it is in one.
+    liveSessionTrainer: board.live_session?.trainer || null,
   };
 }
 

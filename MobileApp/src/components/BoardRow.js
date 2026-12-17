@@ -13,7 +13,9 @@ function statusColor(status, theme) {
 
 export function BoardRow({ board, onPress }) {
   const { theme } = useTheme();
-  const subtitle = board.status === 'offline' ? `Last seen ${board.lastSeen}` : `Wi-Fi: ${board.wifiName}`;
+  let subtitle = `Wi-Fi: ${board.wifiName}`;
+  if (board.status === 'offline') subtitle = `Last seen ${board.lastSeen}`;
+  else if (board.liveSessionTrainer) subtitle = `In a session with ${board.liveSessionTrainer}`;
 
   return (
     <Pressable

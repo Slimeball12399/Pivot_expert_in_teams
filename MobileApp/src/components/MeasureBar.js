@@ -48,7 +48,8 @@ export function MeasureBar({ measure }) {
   const { theme } = useTheme();
   const fillRatio = ratio(measure.domain, measure.now);
   const startRatio = ratio(measure.domain, measure.started);
-  const { text, tone } = trend(measure);
+  // `note` is for measures whose wording the server decides (stability).
+  const { text, tone } = measure.note ?? trend(measure);
   const toneColor = {
     good: theme.colors.success,
     warn: theme.colors.danger,

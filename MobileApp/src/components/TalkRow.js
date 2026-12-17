@@ -36,8 +36,10 @@ export function TalkRow({ talk, index }) {
               <Text style={[styles.score, { color: theme.colors.text }]}>
                 Speech {talk.speechScore != null ? talk.speechScore : '--'}
               </Text>
-              <View style={[styles.dot, styles.dotGap, { backgroundColor: theme.colors.border }]} />
-              <Text style={[styles.score, { color: theme.colors.textSecondary }]}>Stability -</Text>
+              <View style={[styles.dot, styles.dotGap, { backgroundColor: theme.colors.stability }]} />
+              <Text style={[styles.score, { color: theme.colors.text }]}>
+                Stability {talk.stabilityScore != null ? talk.stabilityScore : '--'}
+              </Text>
             </View>
             {measureLine && (
               <Text style={[styles.measures, { color: theme.colors.textSecondary }]}>{measureLine}</Text>

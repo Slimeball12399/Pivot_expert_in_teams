@@ -46,8 +46,10 @@ export function SessionDetailScreen({ sessionId }) {
                   <Text style={[styles.score, { color: theme.colors.text }]}>
                     Speech {session.speechScore != null ? session.speechScore : '--'}
                   </Text>
-                  <View style={[styles.dot, styles.dotGap, { backgroundColor: theme.colors.border }]} />
-                  <Text style={[styles.score, { color: theme.colors.textSecondary }]}>Stability -</Text>
+                  <View style={[styles.dot, styles.dotGap, { backgroundColor: theme.colors.stability }]} />
+                  <Text style={[styles.score, { color: theme.colors.text }]}>
+                    Stability {session.stabilityScore != null ? session.stabilityScore : '--'}
+                  </Text>
                 </View>
               ) : (
                 <Text style={[styles.notCounted, { color: theme.colors.textSecondary }]}>

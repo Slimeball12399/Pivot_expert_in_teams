@@ -112,8 +112,9 @@ export function ProgressScreen() {
               <View style={[styles.infoBox, { backgroundColor: `${theme.colors.accent}33` }]}>
                 <Text style={[styles.infoTitle, { color: theme.colors.text }]}>What this means</Text>
                 <Text style={[styles.infoBody, { color: theme.colors.text }]}>
-                  Each point is one counted session, on a 0 to 100 scale where higher is better. Calibration and
-                  talks you excluded are left out.
+                  Each point is one counted session, on a 0 to 100 scale where higher is better. Both lines
+                  climbing means your voice and your balance are improving together. Calibration and talks you
+                  excluded are left out.
                 </Text>
               </View>
             </View>
@@ -136,6 +137,19 @@ export function ProgressScreen() {
               progress.voiceAnalysis.map((measure) => <MeasureBar key={measure.key} measure={measure} />)
             )}
           </View>
+
+          {progress.stabilityAnalysis.length > 0 && (
+            <View style={[styles.sectionCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+              <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>
+                <Text style={{ color: theme.colors.stability }}>● </Text>
+                Stability breakdown
+              </Text>
+              <Text style={[styles.sectionCaption, { color: theme.colors.textSecondary }]}>
+                Your earliest counted session in this range compared with your latest.
+              </Text>
+              {progress.stabilityAnalysis.map((measure) => <MeasureBar key={measure.key} measure={measure} />)}
+            </View>
+          )}
 
         </>
       )}
