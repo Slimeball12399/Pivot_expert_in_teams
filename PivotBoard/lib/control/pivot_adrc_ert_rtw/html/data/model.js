@@ -1,0 +1,1 @@
+var modelInfo = {model:"pivot_adrc"};var modelHierarchy=[{model:"pivot_adrc",relativePath:"_internal.html",parent:"null"},];var AddCode = true;var ProtectedModel = false;

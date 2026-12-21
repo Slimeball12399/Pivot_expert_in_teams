@@ -1,0 +1,16 @@
+{
+  "name": "pivot_control",
+  "version": "1.1.0",
+  "description": "Embedded Coder output for the PIVOT board: pivot_ahrs (Kalman AHRS, 200 Hz) and pivot_adrc (1st-order ADRC). Generated code is used unmodified; main_loop_example.c and the HTML reports are excluded from the build.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": ".",
+    "includeDir": ".",
+    "srcFilter": [
+      "-<*>",
+      "+<pivot_adrc_ert_rtw/pivot_adrc.c>",
+      "+<pivot_ahrs_ert_rtw/pivot_ahrs.c>"
+    ]
+  }
+}

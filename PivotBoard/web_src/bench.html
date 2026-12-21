@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIVOT</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --fg: #1b1f24; --mut: #667085; --line: #e3e6ea;
+    --acc: #2563eb; --ok: #15803d; --bad: #c62828; --warn: #b45309;
+    --c1: #2563eb; --c2: #e11d48; --c3: #059669; --c4: #d97706; --c5: #7c3aed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --fg: #e6e8eb; --mut: #98a2b3; --line: #2b313a;
+      --c1: #60a5fa; --c2: #fb7185; --c3: #34d399; --c4: #fbbf24; --c5: #a78bfa; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  #conn { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--line); }
+  #conn.on { background: #dcfce7; color: #14532d; } #conn.off { background: #fee2e2; color: #7f1d1d; }
+  #msg { color: var(--mut); flex: 1; min-width: 200px; }
+  main { display: grid; align-items: start; gap: 14px; padding: 14px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); max-width: 1500px; margin: 0 auto; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+  h2 small { font-weight: 400; color: var(--mut); font-size: 12px; }
+  button { font: inherit; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; touch-action: none; user-select: none; }
+  button:hover { border-color: var(--acc); }
+  button.big { font-size: 22px; min-width: 64px; padding: 10px 0; }
+  button.held { background: var(--acc); color: #fff; }
+  button.stop { background: var(--bad); color: #fff; border-color: var(--bad); font-weight: 600; }
+  input[type=number] { width: 80px; font: inherit; padding: 5px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  td, th { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--mut); font-weight: 500; font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .act { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .act h3 { margin: 0 0 6px; font-size: 14px; }
+  .num { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 600; }
+  .mut { color: var(--mut); font-size: 12px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  pre { background: var(--bg); padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+  .plat { position: relative; margin-top: 18px; width: 170px; height: 170px; border: 2px solid var(--line); border-radius: 8px; flex: none; }
+  .plat .cell { position: absolute; font-size: 11px; text-align: center; width: 64px; }
+  .plat .dot { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--c2); }
+  .plat .front { position: absolute; top: -18px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--mut); }
+  canvas { width: 100%; height: 170px; display: block; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--mut); }
+  .legend i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }
+  .charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  .tilt { display: flex; gap: 24px; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--line); font-weight: 600; }
+  .badge.fault { background: #fee2e2; color: #7f1d1d; } .badge.run { background: #dbeafe; color: #1e3a8a; }
+  .badge.cal { background: #fef3c7; color: #78350f; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .kv b { font-weight: 500; color: var(--mut); }
+  button.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+  button.lv { min-width: 36px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PIVOT</h1>
+  <span id="conn">connecting…</span>
+  <span id="opbadge" class="badge">–</span>
+  <span id="msg"></span>
+  <button class="stop" id="stopall" title="Esc">STOP</button>
+</header>
+<main>
+
+<section class="wide" id="sesscard">
+  <h2>Session <small>op state, safety and the game server (wire v2)</small></h2>
+  <div class="acts">
+    <div class="act">
+      <h3>Board</h3>
+      <div class="kv">
+        <b>op state</b><span id="s_op">–</span>
+        <b>fault</b><span id="s_fault">–</span>
+        <b>drive</b><span id="s_why">–</span>
+        <b>target</b><span id="s_t">–</span>
+        <b>wire tilt</b><span id="s_w">–</span>
+        <b>disturbance</b><span id="s_dist">–</span>
+        <b>samples</b><span id="s_seq">–</span>
+      </div>
+      <div class="row">
+        <b>Mode</b>
+        <button class="sm" data-m="server" title="follow the game server's STATE">Server</button>
+        <button class="sm" data-m="off" title="no session drive (STOP sets this)">Off</button>
+        <button class="sm" data-m="passive" title="follow the person's CoP">Passive</button>
+        <button class="sm" data-m="active" title="disturbances at the level below">Active</button>
+      </div>
+      <div class="row">
+        <b>Level</b>
+        <button class="lv" data-l="1">1</button><button class="lv" data-l="2">2</button><button class="lv" data-l="3">3</button><button class="lv" data-l="4">4</button><button class="lv" data-l="5">5</button>
+        <span class="mut" id="s_lvlinfo"></span>
+      </div>
+      <div class="row"><button id="s_clear">Clear fault</button>
+        <span class="mut">Server = the game server's STATE decides. Passive / Active run here without it. Needs homed. Jog, Follow and Home always take priority; STOP sets Off.</span></div>
+    </div>
+    <div class="act" id="netcard">
+      <h3>Game server <small class="mut" id="n_host"></small></h3>
+      <div class="kv">
+        <b>link</b><span id="n_conn">–</span>
+        <b>security</b><span id="n_sec">–</span>
+        <b>STATE</b><span id="n_state">–</span>
+        <b>clock</b><span id="n_clock">–</span>
+        <b>buffer</b><span id="n_buf">–</span>
+        <b>traffic</b><span id="n_traffic">–</span>
+        <b>Wi-Fi</b><span id="n_wifi">–</span>
+        <b>last error</b><span id="n_err">–</span>
+      </div>
+      <div class="row"><button id="n_tls">Use TLS</button><button id="n_plain">Use plain TCP</button>
+        <span class="mut">TLS: certificate checked for pivot.donatotvos.com, LIVE AES-GCM. Plain: bench server, LIVE HMAC.</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Actuators <small id="drv"></small></h2>
+  <div class="row">Voltage <input type="range" id="spd" min="5" max="100" value="60" style="flex:1"> <b id="spdv">60%</b></div>
+  <div class="acts">
+    <div class="act" id="a0"><h3>Actuator 1 <span class="mut">(M1)</span></h3>
+      <div class="row"><button class="big" data-jog="0" data-dir="-1">−</button><button class="big" data-jog="0" data-dir="1">+</button></div>
+      <div class="num" id="c0">–</div><div class="mut" id="d0"></div></div>
+    <div class="act" id="a1"><h3>Actuator 2 <span class="mut">(M2)</span></h3>
+      <div class="row"><button class="big" data-jog="1" data-dir="-1">−</button><button class="big" data-jog="1" data-dir="1">+</button></div>
+      <div class="num" id="c1">–</div><div class="mut" id="d1"></div></div>
+  </div>
+  <div class="row">
+    <button id="homec" title="actuator 1 + to 4°, actuator 1 − to 2°, centre, actuator 2 − to 4°, actuator 2 + to 3.5°, centre">Home (4 / 2 / 4 / 3.5°)</button>
+    <button id="home">Home ± max tilt</button>
+    <input type="number" id="hmax" min="0.5" max="10" step="0.5" value="3" style="width:64px"> °
+    <button id="clear">Clear fault</button>
+    <span id="hstat" class="mut"></span>
+  </div>
+  <div class="row">
+    <button id="follow">Follow load: off</button>
+    Gain <input type="number" id="fgain" min="0" max="0.2" step="0.005" value="0.02" style="width:72px"> °/mm
+    <span id="fstat" class="mut"></span>
+  </div>
+  <div class="row mut" id="loopst"></div>
+  <div class="row"><label><input type="checkbox" id="stall" checked> Stall detection</label>
+    <span class="mut">(off = test without working encoders; nothing then stops an actuator at its end stop)</span></div>
+  <div class="row mut" id="encpins"></div>
+  <div class="mut">Hold a button to move; release to stop. Keys: 1/Q actuator 1 +/−, 2/W actuator 2 +/−, Esc stops.
+    <b>Homing:</b> level the platform with the actuator 1/2 buttons, press Home (4 / 2 / 4 / 3.5°) and keep clear.
+    It zeroes the load cells and the encoders (the IMU level stays as saved), then actuator 1 + until the IMU reads 4°,
+    actuator 1 − to 2°, back to the centre, actuator 2 − to 4°, actuator 2 + to 3.5°, back to the centre, at the speed above.
+    The encoder counts at those tilts become the limits; Follow load and the sessions stay inside those tilts on each side.
+    The server's CALIBRATE runs the same sequence. Home ± max tilt: the old sequence, every side to the max tilt next to it.
+    Needs the IMU. Until homed only the actuator 1/2 buttons move; once homed nothing moves past the limits.
+    STOP aborts it (not homed).
+    <b>Follow load:</b> (needs homed) the platform tilts toward the side with the most load, like the release passive mode
+    without disturbances: tilt = gain × centre of pressure, at most the homed max tilt, level under 4 kg, held by the release
+    ADRC on the release AHRS tilt; the speed slider caps the ADRC output.
+    It stays on until you press it again, STOP, Esc or switch away from this tab.</div>
+</section>
+
+<section>
+  <h2>Identify actuators <small>which actuator tilts which axis</small></h2>
+  <div class="mut">Start near level, platform empty. Each test drives “+” for 1 s, measures, then drives back.
+    Do the IMU check first (IMU card): a wrong IMU axis gives a wrong mapping.</div>
+  <div class="row"><button id="id0">Test actuator 1</button><button id="id1">Test actuator 2</button></div>
+  <div id="idr0" class="mut"></div><div id="idr1" class="mut"></div>
+  <div id="cfgbox" hidden>
+    <div id="cfgnote"></div>
+    <pre id="cfgtext"></pre>
+    <button id="cfgcopy">Copy</button>
+  </div>
+  <h2 style="margin-top:14px">Tilt by axis <small>checks the mapping in this firmware · needs homed</small></h2>
+  <div class="row">
+    Roll <button data-jog="2" data-dir="-1">− up</button><button data-jog="2" data-dir="1">+ down</button>
+  </div>
+  <div class="row">
+    Pitch <button data-jog="3" data-dir="-1">− right</button><button data-jog="3" data-dir="1">+ left</button>
+  </div>
+</section>
+
+<section>
+  <h2>IMU <small id="imuname"></small></h2>
+  <div class="tilt">
+    <div><div class="mut">Roll (+ down, − up) · AHRS</div><div class="num" id="roll">–</div><div class="mut" id="racc"></div></div>
+    <div><div class="mut">Pitch (+ left, − right) · AHRS</div><div class="num" id="pitch">–</div><div class="mut" id="pacc"></div></div>
+  </div>
+  <table style="margin-top:8px">
+    <tr><th></th><th>x (front)</th><th>y (right)</th><th>z (down)</th></tr>
+    <tr><td>gravity m/s²</td><td id="ax"></td><td id="ay"></td><td id="az"></td></tr>
+    <tr><td>gyro °/s</td><td id="gx"></td><td id="gy"></td><td id="gz"></td></tr>
+    <tr id="magrow"><td>mag µT <span class="mut">(chip axes, raw)</span></td><td id="mx"></td><td id="my"></td><td id="mz"></td></tr>
+  </table>
+  <div class="row"><button id="level">Set level here</button><span class="mut" id="imuinfo"></span></div>
+  <div class="mut">Axis check (platform level, z ≈ +9.8): tilt it <b>down</b> → roll goes <b>+</b>, <b>up</b> → roll <b>−</b>;
+    tilt it <b>left</b> → pitch goes <b>+</b>, <b>right</b> → pitch <b>−</b>. If not, change <code>IMU_BODY_FROM_CHIP</code> in build_config.h.
+    Gyro check: tilting down gives a <b>+</b> x rate, tilting left a <b>+</b> y rate.
+    Tilt = gyro short term + gravity long term (<code>IMU_TILT_TAU_S</code>).</div>
+</section>
+
+<section>
+  <h2>Load cells <small id="lcinfo"></small></h2>
+  <div class="row" style="align-items:flex-start;gap:16px">
+    <div class="plat" id="plat"><div class="front">front</div>
+      <div class="cell" style="left:4px;top:6px" id="pc0"></div><div class="cell" style="right:4px;top:6px" id="pc1"></div>
+      <div class="cell" style="left:4px;bottom:6px" id="pc2"></div><div class="cell" style="right:4px;bottom:6px" id="pc3"></div>
+      <div class="dot" id="cop" hidden></div></div>
+    <div><div class="mut">Total</div><div class="num" id="lctot">–</div><div class="mut" id="copt"></div></div>
+  </div>
+  <table>
+    <tr><th>Cell</th><th>raw</th><th>filtered</th><th>tare</th><th>counts/kg</th><th>kg</th><th>reads/s</th></tr>
+    <tbody id="lct"></tbody>
+  </table>
+  <div class="row"><button id="tare">Tare (empty)</button>
+    Known weight <input type="number" id="kg" value="10" step="0.1"> kg
+    <button id="sct">on platform → scale all</button></div>
+  <div class="row">… or on one cell: <button data-cell="0">FL</button><button data-cell="1">FR</button><button data-cell="2">BL</button><button data-cell="3">BR</button></div>
+  <div class="row"><button id="save">Save to board</button><span class="mut">stores tare and scale in NVS (the IMU level is saved by its own button)</span></div>
+</section>
+
+<section class="wide">
+  <h2>Graphs <small>last 10 s, 50 Hz</small> <button id="pause" style="margin-left:auto">Pause</button></h2>
+  <div class="charts">
+    <div><div class="legend" id="lg0"></div><canvas id="g0"></canvas></div>
+    <div><div class="legend" id="lg1"></div><canvas id="g1"></canvas></div>
+    <div><div class="legend" id="lg2"></div><canvas id="g2"></canvas></div>
+    <div><div class="legend" id="lg3"></div><canvas id="g3"></canvas></div>
+  </div>
+</section>
+
+<section class="wide">
+  <h2>I2C bus</h2>
+  <div class="row"><button id="scan">Scan</button><button id="reinit">Re-initialise sensors</button>
+    <span class="mut">Expected: 70 (mux) on the bus; 2A (NAU7802) on channels 0–3; 4A (BNO08x IMU, 4B if ADR high) on the IMU channel (channel 4).</span></div>
+  <div class="row" style="font-size:16px">Live line levels: <span id="i2clive">–</span></div>
+  <div class="mut">An idle bus reads SDA 1, SCL 1. Watch these while unplugging: the line turns 1 as soon as the part pulling it low is disconnected.</div>
+  <pre id="scanout">–</pre>
+</section>
+
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const sgn = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
+const CELLS = ['FL', 'FR', 'BL', 'BR'];
+const FAULTS = ['', 'actuator 1 stalled', 'actuator 2 stalled', 'homing timed out', 'no reverse pin (homing impossible)',
+  'homing: actuator 1 encoder not counting / counting the wrong way', 'homing: actuator 2 encoder not counting / counting the wrong way'];
+let last = null, seq = 0, fails = 0, paused = false;
+
+function post(url, data) {
+  return fetch(url, { method: 'POST', body: new URLSearchParams(data) }).catch(() => {});
+}
+const cmd = (c, extra) => post('/api/cmd', Object.assign({ c: c }, extra || {}));
+
+// ---------------------------------------------------------------- charts
+const WIN_MS = 10000;
+class Chart {
+  constructor(id, lg, title, unit, series, minSpan) {
+    this.cv = $(id); this.ctx = this.cv.getContext('2d'); this.series = series; this.unit = unit;
+    this.minSpan = minSpan; this.data = series.map(() => []); this.t = [];
+    $(lg).innerHTML = '<b style="color:var(--fg)">' + title + '</b>' +
+      series.map((s) => '<span><i style="background:' + css(s.c) + '"></i>' + s.n + '</span>').join('');
+  }
+  push(t, vals) { this.t.push(t); vals.forEach((v, i) => this.data[i].push(v)); }
+  trim(now) { while (this.t.length && this.t[0] < now - WIN_MS) { this.t.shift(); this.data.forEach((d) => d.shift()); } }
+  draw(now) {
+    const cv = this.cv, dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    const c = this.ctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    let lo = Infinity, hi = -Infinity;
+    this.data.forEach((d) => d.forEach((v) => { if (v < lo) lo = v; if (v > hi) hi = v; }));
+    if (!isFinite(lo)) { lo = -1; hi = 1; }
+    if (hi - lo < this.minSpan) { const m = (hi + lo) / 2; lo = m - this.minSpan / 2; hi = m + this.minSpan / 2; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const L = 52, R = 6, T = 6, B = 18, pw = w - L - R, ph = h - T - B;
+    const X = (t) => L + pw * (1 - (now - t) / WIN_MS), Y = (v) => T + ph * (1 - (v - lo) / (hi - lo));
+    c.strokeStyle = css('--line'); c.fillStyle = css('--mut'); c.font = '11px system-ui'; c.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const v = lo + (hi - lo) * i / 4, y = Y(v);
+      c.beginPath(); c.moveTo(L, y); c.lineTo(w - R, y); c.stroke();
+      c.fillText(Math.abs(hi - lo) < 10 ? v.toFixed(2) : v.toFixed(0), 2, y + 4);
+    }
+    for (let s = 0; s <= 10; s += 2) { c.fillText('-' + s + 's', X(now - s * 1000) - 12, h - 4); }
+    c.fillText(this.unit, L + 4, T + 12);
+    this.series.forEach((s, i) => {
+      const d = this.data[i]; if (!d.length) return;
+      c.strokeStyle = css(s.c); c.lineWidth = 1.6; c.beginPath();
+      d.forEach((v, k) => { const x = X(this.t[k]), y = Y(v); k ? c.lineTo(x, y) : c.moveTo(x, y); });
+      c.stroke();
+    });
+  }
+}
+const charts = [
+  new Chart('g0', 'lg0', 'Tilt', '°', [{ n: 'roll', c: '--c1' }, { n: 'pitch', c: '--c2' }], 1),
+  new Chart('g1', 'lg1', 'Load cells', 'kg', [{ n: 'FL', c: '--c1' }, { n: 'FR', c: '--c2' }, { n: 'BL', c: '--c3' }, { n: 'BR', c: '--c4' }, { n: 'total', c: '--c5' }], 1),
+  new Chart('g2', 'lg2', 'Actuator position', 'counts', [{ n: 'actuator 1', c: '--c1' }, { n: 'actuator 2', c: '--c2' }], 50),
+  new Chart('g3', 'lg3', 'Actuator voltage', 'V', [{ n: 'actuator 1', c: '--c1' }, { n: 'actuator 2', c: '--c2' }], 2),
+];
+function addSamples(list) {
+  for (const s of list) {
+    // [seq, t, roll, pitch, ax, ay, az, kg0..3, c0, c1, v0, v1]
+    const t = s[1];
+    charts[0].push(t, [s[2], s[3]]);
+    charts[1].push(t, [s[7], s[8], s[9], s[10], s[7] + s[8] + s[9] + s[10]]);
+    charts[2].push(t, [s[11], s[12]]);
+    charts[3].push(t, [s[13], s[14]]);
+  }
+}
+function drawCharts() {
+  if (!paused && last) {
+    const now = last.t + (performance.now() - last.rx);
+    charts.forEach((c) => { c.trim(now); c.draw(now); });
+  }
+  requestAnimationFrame(drawCharts);
+}
+requestAnimationFrame(drawCharts);
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
+
+// ---------------------------------------------------------------- polling
+async function poll() {
+  try {
+    const r = await fetch('/api/b?s=' + seq, { cache: 'no-store' });
+    const d = await r.json();
+    d.rx = performance.now();
+    if (seq && d.seq < seq) { charts.forEach((c) => { c.t = []; c.data = c.data.map(() => []); }); }   // board rebooted
+    addSamples(d.s);
+    seq = d.seq;
+    last = d; fails = 0;
+    render(d);
+    $('conn').textContent = 'connected'; $('conn').className = 'on';
+  } catch (e) {
+    if (++fails > 2) { $('conn').textContent = 'no connection'; $('conn').className = 'off'; }
+  }
+  setTimeout(poll, 200);
+}
+poll();
+
+function f(v, n) { return (v === undefined || v === null) ? '–' : Number(v).toFixed(n); }
+
+function renderSession(d) {
+  const s = d.sess, n = d.net;
+  if (!s) { $('sesscard').style.display = 'none'; return; }
+  const ob = $('opbadge');
+  ob.textContent = s.op;
+  ob.className = 'badge' + (s.op === 'FAULT' ? ' fault' : (s.op === 'ACTIVE' || s.op === 'PASSIVE') ? ' run' : s.op === 'CALIBRATING' ? ' cal' : '');
+  $('s_op').textContent = s.op + (s.stream ? ' · stream on, ' + (s.mode === 1 ? 'active' : 'passive') + (s.diff ? ', difficulty ' + s.diff : '') : ' · stream off');
+  $('s_fault').innerHTML = s.fault ? '<span class="bad">' + s.fname + '</span>' + (s.fnow !== 'none' ? ' (now: ' + s.fnow + ')' : ' (cleared condition, press Clear)')
+    : (s.fnow !== 'none' ? '<span class="warn">' + s.fnow + '</span>' : '<span class="ok">none</span>');
+  $('s_clear').disabled = !s.fault;
+  const ctlName = ['server', 'off', 'passive', 'active'][s.ctl];
+  document.querySelectorAll('button[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === ctlName));
+  document.querySelectorAll('button.lv').forEach((b) => b.classList.toggle('on', Number(b.dataset.l) === s.lvl));
+  const maxbw = [0, 8, 16, 24, 32, 40][s.lvl] || 0;
+  const umax = [60, 60, 70, 80, 90, 100][s.lvl] || 60;
+  $('s_lvlinfo').textContent = 'level ' + s.lvl + ': offsets up to ±' + maxbw + ' % body weight per cell, speed up to ' + umax + ' %' +
+    (s.ctl === 0 ? ' (used when you pick Active; in Server mode the server sets the difficulty)' : '') + (s.held ? ' · holding (on target)' : '');
+  $('s_why').innerHTML = (s.drive ? '<span class="ok">' : '<span class="mut">') + s.why + '</span>';
+  $('s_t').textContent = 'right down ' + f(s.t[0], 2) + '°, back down ' + f(s.t[1], 2) + '°';
+  $('s_w').textContent = 'roll ' + f(s.wr, 2) + '° (right down +), pitch ' + f(s.wp, 2) + '° (front down +)';
+  $('s_dist').textContent = 'x ' + f(s.dist[0], 1) + ' mm, y ' + f(s.dist[1], 1) + ' mm · FL/FR/BL/BR ' + s.off.map(v => f(v, 1)).join(' / ') + ' %BW';
+  $('s_seq').textContent = 'seq ' + s.seq + ', queue drops ' + s.drops + ', loop overruns ' + s.ovr + (s.sync ? ', clock synced' : ', clock NOT synced');
+  if (!n || !n.on) { $('netcard').style.display = 'none'; return; }
+  $('netcard').style.display = '';
+  $('n_host').textContent = n.host || '(no server set)';
+  $('n_conn').innerHTML = (n.reg ? '<span class="ok">registered</span>' : '<span class="warn">' + n.conn + '</span>') + ' · reconnects ' + n.rc;
+  $('n_sec').textContent = n.secure ? 'TLS + AES-GCM LIVE' + (n.key ? ' (key set)' : '') : 'plain TCP + HMAC LIVE (bench)';
+  $('n_tls').disabled = !!n.secure; $('n_plain').disabled = !n.secure;
+  $('n_state').textContent = n.reg ? ('stream ' + (n.stream ? 'on' : 'off') + ', ' + (n.mode === 1 ? 'active' : 'passive') + ', difficulty ' + n.diff + ', batch ' + n.batch + ' ms') : '–';
+  $('n_clock').textContent = (n.sync ? 'synced to the server' : 'not synced (no PING yet)') + ' · wall clock ' + (n.time ? 'set (SNTP)' : 'not set');
+  $('n_buf').textContent = n.unacked + ' / ' + n.cap + ' unacked · last ACK ' + n.ack;
+  $('n_traffic').textContent = n.pps + ' LIVE pkt/s · ' + n.batches + ' batches · ' + n.pings + ' pings · ' + n.cmds + ' cmds · ' + n.status + ' status polls';
+  $('n_wifi').textContent = (n.wifi ? 'up, ' + n.rssi + ' dBm' : 'down') + (n.creds ? '' : ' · no credentials') + ' · heap ' + Math.round(n.heap / 1024) + ' KB';
+  $('n_err').textContent = n.err || '–';
+}
+
+function render(d) {
+  $('msg').textContent = d.msg || '';
+  renderSession(d);
+  $('scanout').textContent = d.scan || '–';
+  const il = (b, n) => (d.i2c & b ? '<b class="ok">' + n + ' 1</b>' : '<b class="bad">' + n + ' 0 (LOW)</b>');
+  $('i2clive').innerHTML = il(1, 'SDA (GPIO21)') + ' &nbsp; ' + il(2, 'SCL (GPIO22)');
+  // actuators
+  const a = d.act, cfg = a.cfg;
+  $('drv').textContent = cfg.drv + ', cap ' + cfg.cap + ' V, roll = actuator ' + cfg.rc;
+  for (let ch = 0; ch < 2; ch++) {
+    $('c' + ch).textContent = a.c[ch] + ' counts';
+    $('d' + ch).textContent = (a.c[ch] * cfg.mmpc).toFixed(1) + ' mm from centre · ' + a.v[ch].toFixed(1) + ' V' +
+      (cfg.rev[ch] ? '' : ' · no reverse pin');
+  }
+  let hs = a.ha ? '<span class="warn">homing: ' + a.hs + '…</span>'
+    : (a.hd ? '<span class="ok">homed</span> · limits roll ' + a.hl[0][0] + '…' + a.hl[0][1] + ', pitch ' + a.hl[1][0] + '…' + a.hl[1][1] +
+      ' counts (' + (a.hc ? 'roll −' + a.hcap[0][0] + '/+' + a.hcap[0][1] + '°, pitch −' + a.hcap[1][0] + '/+' + a.hcap[1][1] + '°'
+        : '±' + a.hmax + '°') + ')'
+      : '<span class="warn">not homed</span>: level it with actuator 1/2, then Home (4 / 2 / 4 / 3.5°)');
+  $('home').disabled = !!a.ha;
+  $('homec').disabled = !!a.ha;
+  document.querySelectorAll('[data-jog="2"],[data-jog="3"]').forEach((b) => { b.disabled = !a.hd || !!a.ha; });
+  document.querySelectorAll('[data-jog="0"],[data-jog="1"]').forEach((b) => { b.disabled = !!a.ha; });
+  // control loop timing (target 100 Hz = 10000 µs per tick)
+  if (d.loop) {
+    const L = d.loop;
+    $('loopst').innerHTML = 'Control loop: <b class="' + (L.hz >= 99 ? 'ok' : 'bad') + '">' + L.hz + ' Hz</b> (target 100), work ' +
+      L.work + ' µs, longest ' + L.max + ' µs (budget 10000) · AHRS ' + (L.ahrs ? '<b class="ok">on</b>' : '<b class="bad">waiting for IMU</b>') +
+      ' · I2C task ' + L.shz + ' passes/s: IMU ' + L.imu + ' µs, 2 load cells ' + L.lc + ' µs · IMU ' + d.imu.hz + ' samples/s' +
+      (L.gaps !== undefined ? ' · IMU gaps since boot <b class="' + (L.gaps ? 'bad' : 'ok') + '">' + L.gaps + '</b> (longest last 1 s: ' + L.gapmax +
+        ' ms), BNO08x self-resets <b class="' + (L.rst ? 'bad' : 'ok') + '">' + L.rst + '</b>, reports ' + L.rep + '/s, ' + L.ppp +
+        ' packets per read' : '');
+  }
+  // follow load
+  const fl = a.fl, folOn = !!followTimer;
+  $('follow').disabled = (!a.hd || !!a.ha) && !folOn;
+  if (folOn && (!a.hd || a.ha)) followOff();
+  if (document.activeElement !== $('fgain') && !$('fgain').dataset.init) { $('fgain').value = fl.g; $('fgain').dataset.init = 1; }
+  const side = (v, p, n) => Math.abs(v).toFixed(0) + ' mm ' + (v >= 0 ? p : n);
+  $('fstat').textContent = (fl.kg < fl.min ? 'load ' + fl.kg.toFixed(1) + ' kg (under ' + fl.min + ' kg: level)'
+    : 'load ' + fl.kg.toFixed(1) + ' kg · CoP ' + side(fl.x, 'right', 'left') + ', ' + side(fl.y, 'front', 'back')) +
+    ' → ' + (fl.t[0] >= 0 ? 'right' : 'left') + ' down ' + Math.abs(fl.t[0]).toFixed(2) + '°, ' +
+    (fl.t[1] >= 0 ? 'back' : 'front') + ' down ' + Math.abs(fl.t[1]).toFixed(2) + '°' +
+    (folOn ? ' · ADRC roll ' + fl.sp[0].toFixed(2) + '° u ' + fl.u[0].toFixed(2) + ', pitch ' + fl.sp[1].toFixed(2) + '° u ' + fl.u[1].toFixed(2) : ' (off)');
+  const deadCells = CELLS.filter((n, i) => !(d.lc.mask & (1 << i)) || !d.lc.cells[i].sps);
+  if (!d.lc.fresh || deadCells.length) {
+    $('fstat').innerHTML = '<span class="bad">holding still: load cell ' + (deadCells.join(', ') || '?') +
+      ' not reading (re-initialising automatically)</span>';
+  } else if (!a.hd) {
+    $('fstat').textContent = 'needs homed';
+  }
+  if (a.f) hs += ' · <span class="bad">' + (FAULTS[a.f] || ('fault ' + a.f)) + '</span>';
+  $('hstat').innerHTML = hs;
+  if (document.activeElement !== $('stall')) $('stall').checked = !!a.sc;
+  const lv = (b) => (a.enc & b ? '<b class="ok">1</b>' : '<b class="bad">0</b>');
+  $('encpins').innerHTML = 'Encoder pins now: actuator 1 A ' + lv(1) + ' B ' + lv(2) + ' · actuator 2 A ' + lv(4) + ' B ' + lv(8) +
+    ' — both stuck at 0 = no pull-up / not powered; they should change while the actuator moves';
+  showSpeed();
+  // IMU
+  const m = d.imu;
+  $('imuname').textContent = m.name + ' @0x' + m.addr.toString(16).toUpperCase() + (m.mux >= 0 ? ', mux ch ' + m.mux : ', on the bus');
+  $('roll').textContent = m.ok ? f(m.roll, 2) + '°' : '–';
+  $('pitch').textContent = m.ok ? f(m.pitch, 2) + '°' : '–';
+  if (d.loop) {   // accelerometer-only angle: should match the AHRS when still (sign check)
+    $('racc').textContent = 'accel only ' + f(d.loop.racc, 2) + '°';
+    $('pacc').textContent = 'accel only ' + f(d.loop.pacc, 2) + '°';
+  }
+  $('ax').textContent = f(m.a[0], 2); $('ay').textContent = f(m.a[1], 2); $('az').textContent = f(m.a[2], 2);
+  $('gx').textContent = f(m.g[0], 1); $('gy').textContent = f(m.g[1], 1); $('gz').textContent = f(m.g[2], 1);
+  $('magrow').hidden = !m.mok;
+  if (m.mok) { $('mx').textContent = f(m.m[0], 1); $('my').textContent = f(m.m[1], 1); $('mz').textContent = f(m.m[2], 1); }
+  $('imuinfo').innerHTML = (m.ok ? '<span class="ok">' + f(m.hz, 0) + ' Hz</span>' : '<span class="bad">not responding</span>') +
+    ' · level offset ' + f(m.off[0], 2) + '° / ' + f(m.off[1], 2) + '° · mount {' + m.mount.join(',') + '}';
+  // load cells
+  const l = d.lc;
+  $('lcinfo').innerHTML = (l.mask === 15 ? '<span class="ok">4/4 up</span>' : '<span class="bad">up: ' +
+    CELLS.filter((_, i) => l.mask & (1 << i)).join(' ') + '</span>') + (l.sat ? ' · <span class="bad">saturated</span>' : '') +
+    ' · mux ch ' + l.mux.join('/');
+  $('lct').innerHTML = l.cells.map((c, i) => '<tr><td>' + CELLS[i] + (l.mask & (1 << i) ? '' : ' <span class="bad">✕</span>') +
+    '</td><td>' + c.raw + '</td><td>' + c.f + '</td><td>' + c.tare + '</td><td>' + f(c.scale, 1) + '</td><td><b>' +
+    f(c.kg, 2) + '</b></td><td>' + c.sps + '</td></tr>').join('');
+  l.cells.forEach((c, i) => { $('pc' + i).innerHTML = CELLS[i] + '<br><b>' + f(c.kg, 1) + '</b>'; });
+  $('lctot').textContent = f(l.total, 2) + ' kg';
+  const k = l.cells.map((c) => c.kg), tot = k[0] + k[1] + k[2] + k[3];
+  if (tot > 2) {
+    const x = ((k[1] + k[3]) - (k[0] + k[2])) / tot, y = ((k[0] + k[1]) - (k[2] + k[3])) / tot;
+    const dot = $('cop'); dot.hidden = false;
+    dot.style.left = (50 + 45 * Math.max(-1, Math.min(1, x))) + '%';
+    dot.style.top = (50 - 45 * Math.max(-1, Math.min(1, y))) + '%';
+    $('copt').textContent = 'centre of pressure: ' + (x * 100).toFixed(0) + '% right, ' + (y * 100).toFixed(0) + '% front';
+  } else { $('cop').hidden = true; $('copt').textContent = 'centre of pressure: (under 2 kg)'; }
+}
+
+// ---------------------------------------------------------------- jog
+const speed = () => Number($('spd').value) / 100;
+function showSpeed() {
+  const cap = last ? last.act.cfg.cap : 24;
+  $('spdv').textContent = $('spd').value + '% = ' + (cap * speed()).toFixed(1) + ' V';
+}
+$('spd').oninput = showSpeed;
+let jogTimer = null, jogBtn = null, jogPress = 0;
+function jogStart(t, dir, btn) {
+  followOff();
+  jogStop();
+  jogBtn = btn || null; if (jogBtn) jogBtn.classList.add('held');
+  jogPress = 1 + Math.floor(Math.random() * 4e9);   // id of this press
+  const p = jogPress;
+  const send = () => post('/api/jog', { t: t, v: (dir * speed()).toFixed(3), p: p });
+  send(); jogTimer = setInterval(send, 100);
+}
+function jogStop() {
+  if (jogTimer) { clearInterval(jogTimer); jogTimer = null; post('/api/jog', { t: 0, v: 0, p: jogPress }); }
+  if (jogBtn) { jogBtn.classList.remove('held'); jogBtn = null; }
+}
+document.querySelectorAll('[data-jog]').forEach((b) => {
+  const t = Number(b.dataset.jog), dir = Number(b.dataset.dir);
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); jogStart(t, dir, b); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => b.addEventListener(ev, jogStop));
+});
+const KEYS = { '1': [0, 1], 'q': [0, -1], '2': [1, 1], 'w': [1, -1] };
+let keyHeld = null;
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') { stopAll(); return; }
+  const k = KEYS[e.key.toLowerCase()];
+  if (k && keyHeld !== e.key) { keyHeld = e.key; jogStart(k[0], k[1]); }
+});
+document.addEventListener('keyup', (e) => { if (e.key === keyHeld) { keyHeld = null; jogStop(); } });
+window.addEventListener('blur', jogStop);
+document.addEventListener('visibilitychange', jogStop);
+// Follow load: a toggle, kept alive like a jog (the firmware stops it if the page goes quiet).
+let followTimer = null, followPress = 0;
+const fgain = () => Math.min(0.2, Math.max(0, Number($('fgain').value) || 0));
+function followOn() {
+  jogStop();
+  followPress = 1 + Math.floor(Math.random() * 4e9);
+  const p = followPress;
+  const send = () => post('/api/jog', { t: 4, v: speed().toFixed(3), p: p, g: fgain().toFixed(4) });
+  send(); followTimer = setInterval(send, 100);
+  $('follow').textContent = 'Follow load: ON'; $('follow').classList.add('held');
+}
+function followOff() {
+  if (followTimer) { clearInterval(followTimer); followTimer = null; post('/api/jog', { t: 4, v: 0, p: followPress }); }
+  $('follow').textContent = 'Follow load: off'; $('follow').classList.remove('held');
+}
+$('follow').onclick = () => { if (followTimer) followOff(); else followOn(); };
+$('fgain').onchange = () => post('/api/jog', { g: fgain().toFixed(4) });
+document.addEventListener('visibilitychange', () => { if (document.hidden) followOff(); });
+$('s_clear').onclick = () => cmd('clear');
+document.querySelectorAll('button[data-m]').forEach((b) => { b.onclick = () => cmd('session', { m: b.dataset.m }); });
+document.querySelectorAll('button.lv').forEach((b) => {
+  b.onclick = () => {
+    const cur = last && last.sess ? ['server', 'off', 'passive', 'active'][last.sess.ctl] : 'server';
+    cmd('session', { m: cur, l: b.dataset.l });
+  };
+});
+$('n_tls').onclick = () => cmd('secure', { on: 1 });
+$('n_plain').onclick = () => cmd('secure', { on: 0 });
+
+function stopAll() { idRun = null; followOff(); jogStop(); cmd('stop'); }
+$('stopall').onclick = stopAll;
+$('home').onclick = () => cmd('home', { cell: Math.round(speed() * 1000), kg: $('hmax').value });
+$('homec').onclick = () => cmd('home_custom', { cell: Math.round(speed() * 1000) });
+$('clear').onclick = () => cmd('clear');
+
+// ---------------------------------------------------------------- identification
+const idRes = [null, null];
+let idRun = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function identify(ch) {
+  if (idRun || !last) return;
+  const run = idRun = {};
+  const out = $('idr' + ch);
+  out.textContent = 'settling…';
+  await sleep(800);
+  if (idRun !== run) return;
+  const start = { c: last.act.c[ch], roll: last.imu.roll, pitch: last.imu.pitch };
+  out.textContent = 'moving “+”…';
+  jogStart(ch, 1); await sleep(1000); jogStop();
+  if (idRun !== run) return;
+  out.textContent = 'measuring…';
+  await sleep(900);
+  if (idRun !== run) return;
+  evaluate(ch, start);
+  out.innerHTML += ' <span class="mut">(driving back)</span>';
+  jogStart(ch, -1); await sleep(1000); jogStop();
+  if (idRun === run) idRun = null;
+  out.innerHTML = out.innerHTML.replace(' <span class="mut">(driving back)</span>', '');
+}
+function evaluate(ch, s) {
+  const cfg = last.act.cfg, out = $('idr' + ch);
+  const dc = last.act.c[ch] - s.c, dr = last.imu.roll - s.roll, dp = last.imu.pitch - s.pitch;
+  const big = Math.max(Math.abs(dr), Math.abs(dp)), small = Math.min(Math.abs(dr), Math.abs(dp));
+  let txt = 'Actuator ' + (ch + 1) + ': ';
+  idRes[ch] = null;
+  if (Math.abs(dc) < 20 && big < 0.2) {
+    txt += '<span class="bad">nothing moved</span> (' + dc + ' counts, ' + big.toFixed(2) + '°): check power, wiring, or raise the speed';
+  } else if (Math.abs(dc) < 20) {
+    txt += '<span class="bad">tilted ' + big.toFixed(2) + '° but the encoder did not count</span>: check the encoder wiring / pull-ups';
+  } else if (big < 0.2) {
+    txt += '<span class="bad">encoder counted ' + dc + ' but the IMU saw no tilt</span>: raise the speed, or check the IMU';
+  } else {
+    const axis = Math.abs(dr) >= Math.abs(dp) ? 'roll' : 'pitch', da = axis === 'roll' ? dr : dp;
+    const r = { axis: axis, dir: sgn(da), enc: cfg.es[ch] * sgn(dc), cpd: Math.abs(dc / da) };
+    idRes[ch] = r;
+    const what = axis === 'roll' ? (r.dir > 0 ? 'down' : 'up') : (r.dir > 0 ? 'left' : 'right');
+    txt += '<b>' + axis.toUpperCase() + '</b>, “+” tilts ' + what + ', ' + Math.round(r.cpd) + ' counts/° <span class="mut">(' +
+      dc + ' counts, roll ' + dr.toFixed(2) + '°, pitch ' + dp.toFixed(2) + '°)</span>';
+    if (small > 0.4 * big) txt += ' <span class="warn">both axes moved: is the IMU square to the platform?</span>';
+  }
+  out.innerHTML = txt;
+  renderCfg();
+}
+function renderCfg() {
+  const a = idRes[0], b = idRes[1];
+  $('cfgbox').hidden = !(a || b);
+  if (!a || !b) { $('cfgnote').textContent = 'Test the other actuator too.'; $('cfgtext').textContent = ''; return; }
+  if (a.axis === b.axis) {
+    $('cfgnote').innerHTML = '<span class="bad">Both actuators seem to tilt ' + a.axis + '.</span> Repeat with a higher speed; if it persists, check the IMU axes.';
+    $('cfgtext').textContent = ''; return;
+  }
+  const rollCh = a.axis === 'roll' ? 1 : 2, R = rollCh === 1 ? a : b, P = rollCh === 1 ? b : a;
+  const cfg = last.act.cfg, pm = (v) => (v > 0 ? '+1' : '-1');
+  const same = cfg.rc === rollCh && cfg.rd === R.dir && cfg.pd === P.dir && cfg.es[0] === a.enc && cfg.es[1] === b.enc;
+  $('cfgnote').innerHTML = same ? '<span class="ok">Matches this firmware.</span> Copy the counts per degree if they differ.'
+    : '<span class="warn">Differs from this firmware.</span> Paste into include/build_config.h (Axis mapping), rebuild, upload:';
+  $('cfgtext').textContent =
+    'constexpr uint8_t  ACT_ROLL_CHANNEL       = ' + rollCh + 'U;\n' +
+    'constexpr int8_t   ACT_ROLL_DIR           = ' + pm(R.dir) + ';\n' +
+    'constexpr int8_t   ACT_PITCH_DIR          = ' + pm(P.dir) + ';\n' +
+    'constexpr int8_t   ACT_ENC_SIGN[2]        = {' + pm(a.enc) + ', ' + pm(b.enc) + '};\n' +
+    'constexpr float    ACT_ROLL_COUNTS_PER_DEG  = ' + R.cpd.toFixed(1) + 'F;\n' +
+    'constexpr float    ACT_PITCH_COUNTS_PER_DEG = ' + P.cpd.toFixed(1) + 'F;';
+}
+$('id0').onclick = () => identify(0);
+$('id1').onclick = () => identify(1);
+$('cfgcopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText($('cfgtext').textContent); };
+
+// ---------------------------------------------------------------- load cells, IMU, bus
+$('tare').onclick = () => cmd('tare');
+$('sct').onclick = () => cmd('scale_total', { kg: $('kg').value });
+document.querySelectorAll('[data-cell]').forEach((b) => { b.onclick = () => cmd('scale_cell', { cell: b.dataset.cell, kg: $('kg').value }); });
+$('save').onclick = () => cmd('save');
+$('level').onclick = () => cmd('level');
+$('scan').onclick = () => cmd('scan');
+$('reinit').onclick = () => cmd('reinit');
+$('stall').onchange = () => cmd('stall', { cell: $('stall').checked ? 1 : 0 });
+</script>
+</body>
+</html>
