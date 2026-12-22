@@ -16,7 +16,7 @@
             "request": "launch",
             "python": "${workspaceFolder}/.venv/Scripts/python.exe",
             "program": "${workspaceFolder}/manage.py",
-            "args": ["runserver", "0.0.0.0:8000", "--noreload"],
+            "args": ["runserver", "0.0.0.0:8000"],
             "cwd": "${workspaceFolder}",
             "django": true,
             "justMyCode": true

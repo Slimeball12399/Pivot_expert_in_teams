@@ -14,8 +14,7 @@ flowing (and its buffers small) when someone takes the frames. While no talk
 records, or it is paused, the frames are dropped.
 
 The talk commands (CommandsService) start, pause, resume and finish the
-recordings. After each frame written, on_written (FeedbackService.audio_written,
-set in live/runtime.py) gets the recording and the frame's time: the talk's
+recordings. After each frame written, on_written gets the recording and the frame's time: the talk's
 clock for the live voice windows.
 """
 
@@ -49,7 +48,7 @@ class AudioService:
         # (settings.FILES_DIR, the folder the web and live processes share).
         self.recordings_dir = files_dir / "recordings"
         # How long a live voice window is: the analysed chunks kept per
-        # recording (Recording.add_chunk, FeedbackService).
+        # recording.
         self.window = timedelta(seconds=window_seconds)
         # The most audio a recording keeps that wasn't analysed yet (the next
         # chunk). Normally about 5 s; this much only when marks are skipped.
@@ -58,8 +57,8 @@ class AudioService:
         self.sync_interval = timedelta(seconds=sync_seconds)
         # The current recordings (one per talk), by the session the talk is in.
         self.recordings: dict[uuid.UUID, Recording] = {}
-        # Called after each frame written: on_written(session_id, recording, now)
-        # (FeedbackService.audio_written, live/runtime.py). None: nothing.
+        # Called after each frame written: on_written(session_id, recording, now),
+        # for the live voice windows. None: nothing.
         self.on_written = None
 
     def start_recording(self, session_id: uuid.UUID, talk_id: uuid.UUID) -> Recording:

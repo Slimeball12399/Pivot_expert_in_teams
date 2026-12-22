@@ -79,3 +79,97 @@ class FullVoiceResult(VoiceMeasures):
 
     def __str__(self):
         return f"Full voice {self.talk_id}"
+
+
+class StabilityMeasures(UUIDModel):
+    """The board measures that are scored, live and on the full talk (see
+    core/Stability measures.md for how each one is calculated and why). Null
+    when a value could not be produced."""
+
+    # % of the time (0 to 100) the board was near level: tilt below a third of
+    # the board's maximum tilt. From the IMU.
+    time_at_centre = models.FloatField(null=True, blank=True)  # %
+    # Mean distance of the centre of pressure from the board centre. From the
+    # load cells.
+    sway_deviation = models.FloatField(null=True, blank=True)  # mm
+    # Distance the centre of pressure travelled, divided by the time. From the
+    # load cells.
+    sway_speed = models.FloatField(null=True, blank=True)  # mm/s
+    # The furthest the centre of pressure got from the board centre. Shown,
+    # not scored (one moment decides it): it has no bands in the ranges file.
+    max_deviation = models.FloatField(null=True, blank=True)  # mm
+
+    # Calculated from the scored measures above; null until scored.
+    stability_score = models.FloatField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+
+
+class PartialStabilityResult(StabilityMeasures):
+    """Measures for one window of a talk (e.g. the last 5 s), for the live
+    screen and lining stability up against voice."""
+
+    talk = models.ForeignKey(
+        Talk, on_delete=models.CASCADE, related_name="partial_stability_results")
+    # Absolute UTC time the window starts, same time base as the voice windows.
+    start_at = models.DateTimeField()
+    window_length = models.DurationField()
+
+    class Meta:
+        ordering = ["start_at"]
+        constraints = [
+            # Reprocessing a talk can't create the same window twice.
+            models.UniqueConstraint(
+                fields=["talk", "start_at", "window_length"],
+                name="unique_partial_stability_window",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Partial stability {self.talk_id} @ {self.start_at}"
+
+
+class FullStabilityResult(StabilityMeasures):
+    """Measures for a whole talk. Adds the breakdown that is only shown on the
+    full talk, not scored (yet)."""
+
+    talk = models.OneToOneField(
+        Talk, on_delete=models.CASCADE, related_name="full_stability_result")
+
+    # Tilt of the board from level in any direction (IMU): how far from
+    # level, no direction. No min or max: min is always about 0 (the board
+    # keeps passing level) and max is a single moment.
+    tilt_sd = models.FloatField(null=True, blank=True)  # deg
+    tilt_q25 = models.FloatField(null=True, blank=True)  # deg
+    tilt_q75 = models.FloatField(null=True, blank=True)  # deg
+    # Per axis, signed, so min and max have a direction: roll is side to side
+    # (min furthest left, max furthest right), pitch is front to back (min
+    # furthest back, max furthest front); the mean is the side leaned to on
+    # average. Min and max are single moments: shown, not scored.
+    roll_min = models.FloatField(null=True, blank=True)  # deg
+    roll_max = models.FloatField(null=True, blank=True)  # deg
+    roll_mean = models.FloatField(null=True, blank=True)  # deg
+    roll_sd = models.FloatField(null=True, blank=True)  # deg
+    roll_q25 = models.FloatField(null=True, blank=True)  # deg
+    roll_q75 = models.FloatField(null=True, blank=True)  # deg
+    pitch_min = models.FloatField(null=True, blank=True)  # deg
+    pitch_max = models.FloatField(null=True, blank=True)  # deg
+    pitch_mean = models.FloatField(null=True, blank=True)  # deg
+    pitch_sd = models.FloatField(null=True, blank=True)  # deg
+    pitch_q25 = models.FloatField(null=True, blank=True)  # deg
+    pitch_q75 = models.FloatField(null=True, blank=True)  # deg
+
+    # % of the time (0 to 100) the weight was on the side the board was already
+    # tipping to (load cells + IMU). Pivot's own measure, not validated yet.
+    wrong_way_pressure = models.FloatField(null=True, blank=True)  # %
+    # Median time from the board starting to tip until the weight is on the
+    # other side, over all wobbles, and how many wobbles there were. Pivot's
+    # own measure, not validated yet.
+    reaction_time = models.FloatField(null=True, blank=True)  # s
+    wobble_count = models.PositiveIntegerField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Full stability {self.talk_id}"

@@ -21,8 +21,6 @@ stability. Dates and times are UTC.
             <span class="session-user-time">{{ row.date|date:"H:i" }}</span>
         </span>
     </div>
-    {# No boards yet. #}
-    <div class="session-table-board" role="cell">&ndash;</div>
     <div class="session-table-length" role="cell">
         {% if row.minutes is None %}&ndash;{% else %}{{ row.minutes }} min{% endif %}
     </div>
@@ -48,7 +46,7 @@ stability. Dates and times are UTC.
         {% include "web/components/badge.html" with text=row.get_status_display %}
         {% endif %}
     </div>
-    {# Actions by status. Edit and delete open their dialogs, the eye opens the session (web:session), play starts it (POST web:session_live) and opens its live screen. #}
+    {# Actions by status. Edit and delete open their dialogs, the eye opens the session (web:session), play opens the session dialog as Start session (a board is required), which starts it and opens its live screen. #}
     {% with name=row.speaker.user.get_full_name %}
     <div class="session-table-actions" role="cell">
         {% if row.status == "NOT_STARTED" %}
@@ -57,15 +55,19 @@ stability. Dates and times are UTC.
             data-edit-session="{% url 'web:session' row.id %}"
             data-first-name="{{ row.speaker.user.first_name }}" data-last-name="{{ row.speaker.user.last_name }}"
             data-email="{{ row.speaker.user.email }}" data-display="{{ row.display }}"
-            data-scheduled-at="{% if row.scheduled_at %}{{ row.scheduled_at|date:'c' }}{% endif %}">
+            data-scheduled-at="{% if row.scheduled_at %}{{ row.scheduled_at|date:'c' }}{% endif %}"
+            data-live-url="{% url 'web:session_live' row.id %}">
             {% heroicon_outline "pencil-square" size=20 aria_hidden="true" %}
         </button>
-        <form method="post" action="{% url 'web:session_live' row.id %}">
-            {% csrf_token %}
-            <button type="submit" class="icon-button" aria-label="Start session with {{ name }}">
-                {% heroicon_outline "play" size=20 aria_hidden="true" %}
-            </button>
-        </form>
+        {# The same dialog as Start session: Now chosen, the board required. #}
+        <button type="button" class="icon-button" aria-label="Start session with {{ name }}"
+            data-edit-session="{% url 'web:session' row.id %}" data-start
+            data-first-name="{{ row.speaker.user.first_name }}" data-last-name="{{ row.speaker.user.last_name }}"
+            data-email="{{ row.speaker.user.email }}" data-display="{{ row.display }}"
+            data-scheduled-at="{% if row.scheduled_at %}{{ row.scheduled_at|date:'c' }}{% endif %}"
+            data-live-url="{% url 'web:session_live' row.id %}">
+            {% heroicon_outline "play" size=20 aria_hidden="true" %}
+        </button>
         {% elif row.status == "FINISHED" %}
         {# Asks first (confirm_dialog.html), then DELETE web:session: it and its talks move to Discarded. #}
         <button type="button" class="icon-button" aria-label="Delete session with {{ name }}"

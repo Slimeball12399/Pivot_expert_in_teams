@@ -25,6 +25,7 @@ the methods check after awaiting that theirs is still the current one.
 """
 
 import asyncio
+import json
 import logging
 import uuid
 
@@ -82,9 +83,12 @@ class ConnectionService:
         self.connections: dict[tuple[uuid.UUID, Connection.Kind], Connection] = {}
         # The running reconnect timers (time_out), by the dropped connection's key.
         self.timeouts: dict[tuple[uuid.UUID, Connection.Kind], asyncio.Task] = {}
-        # Awaited when a session is closed: on_session_closed(session_id)
-        # (FeedbackService.close_session, live/runtime.py). None: nothing.
+        # Awaited when a session is closed: on_session_closed(session_id).
+        # None: nothing.
         self.on_session_closed = None
+        # Whether a session's board is connected now: board_state(session_id) ->
+        # True, False, or None without a board. Told to the trainer's screen when its channel opens.
+        self.board_state = None
 
     async def create_offer(self, session_id: uuid.UUID, user_id: uuid.UUID,
                            kind: Connection.Kind) -> str:
@@ -94,7 +98,8 @@ class ConnectionService:
         `user_id` may connect to `session_id` as `kind`.
 
         The offer has a "control" data channel and, for TRAINER_AUDIO, an
-        audio track the server only receives. It holds every ICE candidate
+        audio track the server only receives and a "board" data channel
+        (unordered, no retransmits) for the board's live samples. It holds every ICE candidate
         (aiortc gathers them all before setLocalDescription returns), so no
         trickle ICE. Not connected within offer_timeout seconds: closed and removed.
         """
@@ -114,6 +119,8 @@ class ConnectionService:
         connection = Connection(
             session_id=session_id, user_id=user_id, kind=kind, peer=peer,
             channel=peer.createDataChannel("control"), now=timezone.now())
+        if kind == Connection.Kind.TRAINER_AUDIO:
+            connection.board_channel = peer.createDataChannel("board", ordered=False, maxRetransmits=0)
 
         # In first, so a request arriving during the awaits below replaces this one.
         old = self.connections.get(connection.key)
@@ -143,6 +150,14 @@ class ConnectionService:
             if (track.kind == "audio" and connection.kind == Connection.Kind.TRAINER_AUDIO
                     and self.connections.get(connection.key) is connection):
                 connection.audio_task = asyncio.create_task(self.audio.read(connection, track))
+
+        @connection.channel.on("open")
+        def on_open():
+            # The board's state from the start, so a screen (re)loaded while the
+            # board is away shows it too.
+            state = self.board_state(session_id) if self.board_state is not None else None
+            if state is not None and connection.kind == Connection.Kind.TRAINER_AUDIO:
+                self.send_board_status(connection, state)
 
         @connection.channel.on("message")
         async def on_message(message):
@@ -242,6 +257,59 @@ class ConnectionService:
             return
         logger.info("Session %s finished: the trainer didn't reconnect within %s s",
                     session_id, self.reconnect_timeout)
+
+    async def board_changed(self, session_id: uuid.UUID, connected: bool):
+        """The session's board dropped (connected False: its TCP connection
+        closed or went silent) or is back (True), from the board gateway.
+        Dropped: the open talk is paused with the pause_talk command, as when
+        the trainer's own connection drops, so no stretch is recorded without
+        stability data; resuming is the trainer's (Resume), and it is refused
+        until the board is back (CommandsService). Either way the trainer's
+        screen is told (send_board_status). No trainer's connection: nothing
+        to pause (a talk only records while it is there)."""
+        connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
+        if connection is None:
+            return
+        if not connected:
+            try:
+                await self.commands.run_command(connection, Command.PAUSE_TALK)
+            except ValidationError:
+                # no_open_talk, or invalid_transition for a talk already paused.
+                pass
+            except Exception:
+                logger.exception("Pausing the talk of %s after its board dropped failed", connection)
+        self.send_board_status(connection, connected)
+
+    def send_board_status(self, connection: Connection, connected: bool):
+        """{"type": "board_status", "state": "online" or "offline"} on the
+        connection's control channel, if it is open: the live screen shows a
+        bar while the board is away."""
+        if connection.channel.readyState == "open":
+            connection.channel.send(json.dumps({"type": "board_status",
+                                                "state": "online" if connected else "offline"}))
+
+    def send_board_sample(self, session_id: uuid.UUID, sample) -> bool:
+        """The board's newest live sample (anything with roll, pitch, cop_x,
+        cop_y and t_us, as live.board_comms.protocol.Sample) to the session's
+        trainer, on the "board" channel:
+
+          {"t": board time in ms since the epoch (UTC), "roll", "pitch" (deg),
+           "cop_x", "cop_y" (mm from the board centre)}
+
+        False, and nothing sent, while the trainer's channel isn't open (no
+        connection, not connected yet, or dropped): a live sample is only worth
+        anything now. Called by the board gateway for every LIVE packet."""
+        connection = self.connections.get((session_id, Connection.Kind.TRAINER_AUDIO))
+        if connection is None or connection.board_channel is None or connection.board_channel.readyState != "open":
+            return False
+        connection.board_channel.send(json.dumps({
+            "t": sample.t_us // 1000,
+            "roll": round(sample.roll, 2),
+            "pitch": round(sample.pitch, 2),
+            "cop_x": round(sample.cop_x, 1),
+            "cop_y": round(sample.cop_y, 1),
+        }))
+        return True
 
     async def close_session(self, session_id: uuid.UUID) -> bool:
         """Closes and removes every connection of the session (ending or

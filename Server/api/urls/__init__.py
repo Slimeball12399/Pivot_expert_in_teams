@@ -16,6 +16,7 @@ urlpatterns = [
     path("invites/", include("api.urls.invites")),
     path("sessions/", include("api.urls.sessions")),
     path("talks/", include("api.urls.talks")),
+    path("boards/", include("api.urls.boards")),
 
     # API docs: raw OpenAPI schema and Swagger UI
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
