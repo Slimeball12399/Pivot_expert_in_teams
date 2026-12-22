@@ -92,10 +92,18 @@ export function validateWifiCredentials(ssid, password, open) {
   return null;
 }
 
+// The board frees its Bluetooth memory as soon as it has stored the credentials, so the
+// link usually drops before it can confirm. That is the firmware working as designed
+export function isExpectedBleTeardown(error) {
+  const message = String(error?.message ?? error).toLowerCase();
+  return /disconnect|not connected|gatt|peripheral|timed out/.test(message);
+}
+
 export async function sendWifi(device, ssid, password) {
   const result = await device.provision(ssid, password);
   const status = String(result?.status ?? '').toLowerCase();
-  if (/fail|error|disconnect|auth|not found/.test(status)) throw new Error(status);
+  // 'disconnect' is deliberately not treated as a failure here; see isExpectedBleTeardown.
+  if (/fail|error|auth|not found/.test(status)) throw new Error(status);
 }
 
 export function disconnectBoard(device) {

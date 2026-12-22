@@ -6,10 +6,11 @@ import { fetchBoard, resetBoardToken, updateBoardWifi } from '../api/boards';
 import { API_HOST } from '../api/client';
 import {
   connectBoard, describeConfigError, describeProvisioningError, disconnectBoard,
-  findBoards, requestBlePermissions, scanWifi, sendServerConfig, sendWifi, signalStrength, stopSearch,
+  findBoards, isExpectedBleTeardown, requestBlePermissions, scanWifi, sendServerConfig, sendWifi,
+  signalStrength, stopSearch,
 } from '../utils/boardProvisioning';
 
-const HEALTH_CHECK_ATTEMPTS = 8;
+const HEALTH_CHECK_ATTEMPTS = 15;
 const HEALTH_CHECK_INTERVAL_MS = 2000;
 
 function mapNetwork(network) {
@@ -148,7 +149,13 @@ export function useChangeBoardWifi(boardId) {
     const device = deviceRef.current;
     setSending(true);
     try {
-      await sendWifi(device, ssid, password);
+      try {
+        await sendWifi(device, ssid, password);
+      } catch (error) {
+        // The board drops the Bluetooth link once it has the credentials, so only a real
+        // rejection should stop us here. The server health check below is the real proof.
+        if (!isExpectedBleTeardown(error)) throw error;
+      }
       try {
         await updateBoardWifi(board.id, ssid);
       } catch {}

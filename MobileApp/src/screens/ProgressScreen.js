@@ -113,8 +113,8 @@ export function ProgressScreen() {
                 <Text style={[styles.infoTitle, { color: theme.colors.text }]}>What this means</Text>
                 <Text style={[styles.infoBody, { color: theme.colors.text }]}>
                   Each point is one counted session, on a 0 to 100 scale where higher is better. Both lines
-                  climbing means your voice and your balance are improving together. Calibration and talks you
-                  excluded are left out.
+                  climbing means your voice and your balance are improving together. Cancelled sessions and
+                  sessions that ended early are left out.
                 </Text>
               </View>
             </View>

@@ -41,7 +41,6 @@ export function AddBoardScreen() {
     handleRegisterAndConfigure,
     handleSendToBoard,
     handleSkip,
-    handleCalibrate,
   } = useAddBoard();
 
   return (
@@ -181,14 +180,25 @@ export function AddBoardScreen() {
 
       {step === 4 && (
         <>
-          <ScreenHeader kicker="Step 4 of 4 · Check" title={checking ? 'Checking the board…' : 'The board is set up'} />
+          <ScreenHeader
+            kicker="Step 4 of 4 · Check"
+            title={checking
+              ? 'Checking the board…'
+              : (health?.serverReachable ? 'The board is set up' : 'The board has not reached the server')}
+          />
 
           <View style={styles.checkIconWrap}>
             {checking ? (
               <ActivityIndicator color={theme.colors.primary} size="large" />
             ) : (
-              <View style={[styles.checkCircle, { backgroundColor: theme.colors.success + '33' }]}>
-                <Feather name="check" size={32} color={theme.colors.success} />
+              <View style={[styles.checkCircle, {
+                backgroundColor: (health?.serverReachable ? theme.colors.success : theme.colors.danger) + '33',
+              }]}>
+                <Feather
+                  name={health?.serverReachable ? 'check' : 'alert-triangle'}
+                  size={32}
+                  color={health?.serverReachable ? theme.colors.success : theme.colors.danger}
+                />
               </View>
             )}
           </View>
@@ -202,17 +212,16 @@ export function AddBoardScreen() {
             </View>
           )}
 
+          {!checking && health && !health.serverReachable && (
+            <Text style={[theme.styles.text.body, styles.checkHint]}>
+              The settings were sent over Bluetooth, but the board has not connected to the
+              server yet. Check the Wi-Fi password, or give it a moment and open the board
+              again from the list.
+            </Text>
+          )}
+
           {!checking && (
-            <>
-              <Button
-                title="Calibrate the board"
-                onPress={handleCalibrate}
-                style={styles.primaryAction}
-              />
-              <Pressable onPress={handleSkip} style={styles.skipLink}>
-                <Text style={[styles.manualLinkText, { color: theme.colors.text }]}>Skip for now</Text>
-              </Pressable>
-            </>
+            <Button title="Done" onPress={handleSkip} style={styles.primaryAction} />
           )}
         </>
       )}
@@ -319,14 +328,15 @@ const styles = StyleSheet.create({
   primaryAction: {
     marginTop: 4,
   },
-  skipLink: {
-    alignItems: 'center',
-    marginTop: 16,
-  },
 
   checkIconWrap: {
     alignItems: 'center',
     marginVertical: 24,
+  },
+  checkHint: {
+    textAlign: 'center',
+    marginTop: 12,
+    opacity: 0.8,
   },
   checkCircle: {
     width: 80,
