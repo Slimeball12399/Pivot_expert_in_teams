@@ -11,7 +11,7 @@ from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
 
 
 class TalkEndpointTests(APITestCase):
-    """The HTTP layer. The rules are tested in core/tests/test_talk_crud.py."""
+    """The HTTP layer. The rules are tested with the talks service."""
 
     def setUp(self):
         self.trainer = make_trainer("anne@example.com")

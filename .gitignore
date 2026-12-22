@@ -1,2 +1,5 @@
 # Local-only reference material — must never reach the remote
 /VoiceMock/__pycache__
+
+# Board simulator settings (a token)
+/pivot-board-sim/.env

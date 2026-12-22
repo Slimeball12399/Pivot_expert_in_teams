@@ -1,9 +1,9 @@
 {% comment %}
 Score ring: a progress ring with the score in the middle and a label under it.
-Drawn by web/js/score-ring.js (ECharts); size in web/css/score-ring.css. The
-page loads ECharts, score-ring.css and score-ring.js once (see session.html).
+Drawn with ECharts. The page loads ECharts and the ring's styles and script
+once.
 
-  {% include "web/components/score_ring.html" with id="stability-score" measure="stability" value=stability_score label="Stability" %}
+  {% include "web/graphs/score_ring.html" with id="stability-score" measure="stability" value=stability_score label="Stability" %}
 
   id       unique id on the page (required)
   measure  "speech" or "stability" (sets the ring colour)

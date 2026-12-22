@@ -1,5 +1,5 @@
 """Registering, logging in and out, email verification and the password
-reset, under auth/ (api/urls/__init__.py)."""
+reset, under auth/."""
 
 from django.urls import path
 

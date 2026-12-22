@@ -1,5 +1,5 @@
 from .dbviews import TrainerUser
-# Registers the read-only view models with Django (they live in dbviews.py).
+# Registers the read-only view models with Django (they live in their own module).
 
 from functools import partial
 

@@ -2,8 +2,7 @@
 Voice measure: one live voice score as a small card. The name with a line
 swatch (the same line as on the voice graph), the score from -10 to +10 with
 the raw value next to it, a bar with the optimal band (-5 to +5) and a dot at
-the score, and a status at the bottom. Styled by web/css/voice-measure.css;
-the page loads it once (see talk.html). No JS: CSS places the dot from --score.
+the score, and a status at the bottom. The page loads its styles once. No JS: CSS places the dot from --score.
 
   {% include "web/components/voice_measure.html" with id="pace" name="Pace" line="solid" score=1.6 raw="4.8 syl/s" status="On pace" level="good" %}
 
@@ -21,10 +20,10 @@ Other code updates it without a redraw:
 {% endcomment %}
 {% load l10n %}
 {# unlocalize: CSS needs 1.6, never a localized 1,6 #}
-<div class="voice-measure {{ line }}" id="{{ id }}" style="--score: {{ score|unlocalize }}">
-    <span class="voice-measure-name">{{ name }}</span>
+<div class="card voice-measure {{ line }}" id="{{ id }}" style="--score: {{ score|unlocalize }}">
+    <span class="text-label-small voice-measure-name">{{ name }}</span>
     <span class="voice-measure-value">
-        <span class="voice-measure-score">{% if score > 0 %}+{% endif %}{{ score }}</span>
+        <span class="number-l voice-measure-score">{% if score > 0 %}+{% endif %}{{ score }}</span>
         <span class="voice-measure-raw">{{ raw }}</span>
     </span>
     <span class="voice-measure-bar" aria-hidden="true"></span>

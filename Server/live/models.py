@@ -1,7 +1,7 @@
-"""The live process's objects. Not database models: a WebRTC connection and
-a talk's recording only exist in the live process's memory (ConnectionService
-and AudioService own them, see Services/), so they are plain classes, and
-there is nothing to migrate."""
+"""The live process's objects. Not database models: a WebRTC connection, a
+board's connection and a talk's recording only exist in the live process's
+memory (ConnectionService, BoardService and AudioService own them, see
+Services/), so they are plain classes, and there is nothing to migrate."""
 
 import asyncio
 import os
@@ -12,6 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from aiortc import RTCDataChannel, RTCPeerConnection
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
 class Connection:
@@ -38,6 +39,10 @@ class Connection:
         self.peer = peer
         # "control": talk commands in, feedback out.
         self.channel = channel
+        # "board" (the trainer's connection only): the board's live samples
+        # out, unordered and never resent, so a lost one is simply replaced
+        # by the next and never holds the others (or "control") up.
+        self.board_channel: RTCDataChannel | None = None
         self.state = Connection.State.WAITING_FOR_ANSWER
         self.created_at = now
         # The first time it connected, and the last time it dropped.
@@ -88,7 +93,7 @@ class Recording:
     """One talk's audio as the live process receives it: raw PCM appended to
     a file and, for the live voice windows, the audio not analysed yet (the
     next chunk) in memory, with the results of the chunks analysed so far
-    (FeedbackService). Its methods only change the recording itself;
+    Its methods only change the recording itself;
     AudioService decides when (which talk, when to start, pause and finish).
 
     The file is raw PCM, 16-bit little-endian, mono, at the AudioService's
@@ -107,7 +112,7 @@ class Recording:
         self.file = path.open("ab")
         self.state = Recording.State.RECORDING
         # When it started or last resumed (UTC): the clock the live voice
-        # windows go by (FeedbackService.audio_written), and how many of its
+        # windows go by, and how many of its
         # 5 s marks have passed since then.
         self.resumed_at = now
         self.marks_taken = 0
@@ -189,3 +194,57 @@ class Recording:
 
     def __str__(self):
         return f"Recording of talk {self.talk_id} {self.state}"
+
+
+class BoardConnection:
+    """One board's connection to the gateway: its TCP connection, open for as
+    long as the board is on, and what the UDP side needs to accept its LIVE
+    packets. Made after a valid HELLO; its methods only change the connection
+    itself, BoardService decides when. See the board comms design document."""
+
+    def __init__(self, board_id: int, token: str, boot_id: int, firmware: int,
+                 writer: asyncio.StreamWriter, live_key: bytes, now: datetime):
+        # The board's number (Board.id, device_id on the wire).
+        self.board_id = board_id
+        # The board's token, decrypted once at HELLO, for the signed packets.
+        self.token = token
+        # Changes on every reboot of the board; every packet must carry it.
+        self.boot_id = boot_id
+        self.firmware = firmware
+        self.writer = writer
+        # Sent in STATE; LIVE packets are encrypted with it (secure mode).
+        # Zeros and unused in bench mode (BOARD_ALLOW_INSECURE).
+        self.live_key = live_key
+        self.aesgcm = AESGCM(live_key)
+        # Whether the last STATE turned streaming on: only then does the
+        # board send BATCH and LIVE, and only then are LIVE packets accepted.
+        self.streaming = False
+        # The live session the board streams for (Session.id), while there is one.
+        self.session_id: uuid.UUID | None = None
+        self.connected_at = now
+        # The last sample number ACKed, and the newest LIVE packet accepted
+        # (its counter in secure mode, its last sample number in bench mode),
+        # so an old packet sent again is dropped.
+        self.last_acked_seq = -1
+        self.last_live = -1
+        # LIVE packets since the last line in the log, and when that was (monotonic).
+        self.live_packets = 0
+        # Of those, how many reached the session's screen (the "board" channel open).
+        self.live_sent = 0
+        self.live_logged_at = 0.0
+        # Sends PING and STATUS_REQ while the connection is open.
+        self.keep_alive: asyncio.Task | None = None
+
+    def send(self, frame: bytes):
+        """Queues a whole frame (protocol.encode_frame) on the TCP connection."""
+        if not self.writer.is_closing():
+            self.writer.write(frame)
+
+    def close(self):
+        """Stops the keep-alive and closes the TCP connection."""
+        if self.keep_alive is not None:
+            self.keep_alive.cancel()
+        self.writer.close()
+
+    def __str__(self):
+        return f"Board {self.board_id} (boot {self.boot_id:#010x})"

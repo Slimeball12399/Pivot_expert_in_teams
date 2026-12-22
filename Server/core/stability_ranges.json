@@ -1,0 +1,122 @@
+{
+  "_about": "Bands for each stability measure the scores are calculated from: good, medium and bad, the same format as voice_ranges.json (a null limit means no limit on that side; medium always contains good; 'partial' bands are for the live 5 s windows). Reasoned starting values, not measured on Pivot users: replace them if pilot data shows otherwise. One entry per measure, keyed like the fields of core/models/results.py (StabilityMeasures). How each measure is calculated: core/Stability measures.md.",
+  "_score_levels": {
+    "_about": "The overall stability score's level (0 to 100), on its own, not from the measures' levels: good from 'good' up, medium from 'medium' up, bad below. A measure scores 100 anywhere in its good band and 50 at the edge of medium (core/services/ScoresService.py score_level).",
+    "good": 75,
+    "medium": 50
+  },
+  "_analysis": {
+    "_about": "How the measures are calculated from the board's samples (core/services/StabilityAnalysis.py): the md's starting values, not validated, tune on pilot data. Change them only together with the bands below: scores from before and after can't be compared. sample_rate_hz: the board's rate, the filter is made for it. cutoff_hz: the low-pass filter. gap_seconds: samples further apart are a gap, nothing is calculated across it. tilt_dead_zone_deg and cop_dead_zone_mm: below them the board counts as level and the weight as centred (wrong-way pressure, reaction time). shortest_wobble_seconds: shorter wobbles are noise. max_tilt_deg: the board's maximum tilt each way (to confirm). centre_zone_deg: time at centre counts a tilt below this (a third of the maximum tilt). min_samples: fewer than this (half a second) say nothing about a window or a talk.",
+    "sample_rate_hz": 100,
+    "cutoff_hz": 10,
+    "gap_seconds": 0.02,
+    "tilt_dead_zone_deg": 0.2,
+    "cop_dead_zone_mm": 5,
+    "shortest_wobble_seconds": 0.05,
+    "max_tilt_deg": 4,
+    "centre_zone_deg": 1.333,
+    "min_samples": 50
+  },
+  "time_at_centre": {
+    "label": "Time at centre",
+    "unit": "%",
+    "both": {
+      "good": {
+        "low": 70,
+        "high": null
+      },
+      "medium": {
+        "low": 40,
+        "high": null
+      }
+    },
+    "partial": {
+      "both": {
+        "good": {
+          "low": 60,
+          "high": null
+        },
+        "medium": {
+          "low": 30,
+          "high": null
+        }
+      }
+    },
+    "basis": "Centre = tilt below a third of the 4 deg maximum (the inner third, as SMARTwobble uses). Good: near level most of the talk (70%+). Medium edge: near level less than half the time is no longer steady. A 5 s window jumps between near 0 and 100%, so the live bands are 10 points lower."
+  },
+  "sway_deviation": {
+    "label": "Sway deviation",
+    "unit": "mm",
+    "both": {
+      "good": {
+        "low": null,
+        "high": 20
+      },
+      "medium": {
+        "low": null,
+        "high": 40
+      }
+    },
+    "basis": "From the board's geometry, assuming about 0.04 deg of tilt per mm of centre of pressure (the simulator's ratio, to confirm on the real board): the centre zone (1.3 deg) is about 33 mm. Good: the weight stays well inside it on average (20 mm). Medium edge: on average just outside it (40 mm)."
+  },
+  "sway_speed": {
+    "label": "Sway speed",
+    "unit": "mm/s",
+    "both": {
+      "good": {
+        "low": null,
+        "high": 30
+      },
+      "medium": {
+        "low": null,
+        "high": 60
+      }
+    },
+    "basis": "Standing still on firm ground, healthy adults' centre of pressure moves at roughly 10 mm/s. An unstable board and speaking both raise it, so good is up to about 3 times that (30 mm/s) and the medium edge 6 times (60 mm/s). Depends on the 10 Hz filter: change the filter and these change too."
+  },
+  "tilt_sd": {
+    "label": "Tilt SD",
+    "unit": "deg",
+    "both": {
+      "good": {
+        "low": null,
+        "high": 0.5
+      },
+      "medium": {
+        "low": null,
+        "high": 1.0
+      }
+    },
+    "basis": "Full talk only. An eighth (good) and a quarter (medium edge) of the 4 deg maximum tilt."
+  },
+  "wrong_way_pressure": {
+    "label": "Wrong-way pressure",
+    "unit": "%",
+    "both": {
+      "good": {
+        "low": null,
+        "high": 35
+      },
+      "medium": {
+        "low": null,
+        "high": 50
+      }
+    },
+    "basis": "Full talk only. Pivot's own measure, a rough guess. At 50% the weight opposes the tilt no better than chance (medium edge); 0% is not possible, every wobble starts with some wrong-way time."
+  },
+  "reaction_time": {
+    "label": "Reaction time",
+    "unit": "s",
+    "both": {
+      "good": {
+        "low": null,
+        "high": 0.4
+      },
+      "medium": {
+        "low": null,
+        "high": 0.8
+      }
+    },
+    "basis": "Full talk only. Pivot's own measure, a rough guess. Automatic balance reactions start about 0.1 to 0.2 s after a disturbance; getting the weight fully to the other side takes longer."
+  }
+}

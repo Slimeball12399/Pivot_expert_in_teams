@@ -1,0 +1,11 @@
+# Board simulator: docker compose up --build (from this folder), then
+# http://127.0.0.1:8088 for its UI. Settings come from .env (see .env.example).
+# Several boards (comma-separated SIM_DEVICE_ID and SIM_TOKEN): one simulator
+# each, the UIs on 8088, 8089, 8090, ...
+services:
+  board-sim:
+    build: .
+    env_file: .env
+    ports:
+      # Up to 10 boards; a port with no board behind it does nothing. More boards: widen both ends.
+      - "8088-8097:8088-8097"

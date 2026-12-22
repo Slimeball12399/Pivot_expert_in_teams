@@ -1,7 +1,6 @@
 {% comment %}
 Filter menu: a Filters button that opens a panel of tag groups, with the
-selected tags shown next to the button. Styles in web/css/filter-menu.css,
-behaviour in web/js/filter-menu.js.
+selected tags shown next to the button.
 
   {% include "web/components/filter_menu.html" with id="user-filters" groups=filter_groups %}
 
@@ -19,7 +18,7 @@ as query parameters named after the groups (?status=active).
         {% heroicon_outline "adjustments-horizontal" size=16 aria_hidden="true" %}
         Filters
     </button>
-    {# The selected tags; filter-menu.js redraws them when the panel closes. #}
+    {# The selected tags; the script redraws them when the panel closes. #}
     <ul class="filter-chips" data-filter-chips aria-label="Selected filters">
         {% for group in groups %}
         {% for option in group.options %}
@@ -37,7 +36,7 @@ as query parameters named after the groups (?status=active).
         {% for group in groups %}
         <div class="filter-group" role="group" aria-labelledby="{{ id }}-{{ group.name }}"
             data-filter-group="{{ group.name }}" data-multiple="{{ group.multiple|yesno:'true,false' }}">
-            <p class="filter-group-label" id="{{ id }}-{{ group.name }}">{{ group.label }}</p>
+            <p class="text-label filter-group-label" id="{{ id }}-{{ group.name }}">{{ group.label }}</p>
             <div class="filter-group-tags">
                 {% for option in group.options %}
                 <button type="button" class="filter-tag" data-value="{{ option.value }}"

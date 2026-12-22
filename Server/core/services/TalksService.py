@@ -1,5 +1,5 @@
-"""Talks inside a live session, as in the talk state machine in
-core/LogicGraphs.md: start, pause, resume, finish and discard.
+"""Talks inside a live session, as in the talk state machine of the logic
+graphs document: start, pause, resume, finish and discard.
 
 Only the session's trainer controls talks. Whether the devices are connected
 (needed before starting or resuming) is checked by the caller, which knows the
@@ -8,6 +8,7 @@ WebRTC state; these functions only look at the database.
 get_talk reads one talk with all its results, for the session's trainer and
 its speaker. A session's talks come with get_session.
 """
+from datetime import timedelta
 from functools import partial
 import uuid
 from pathlib import Path
@@ -20,16 +21,20 @@ from django.db.models import DateTimeField, ExpressionWrapper, F, Prefetch
 from django.utils import timezone
 
 from accounts.models import User
-from core.models import File, PartialVoiceResult, Session, Talk
+from core.models import File, PartialStabilityResult, PartialVoiceResult, Session, Talk
 from core.services.FilesService import ALLOWED_TYPES, EMPTY_FILE, UNSUPPORTED_TYPE, FilesService
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, get_session
-from core.tasks import analyse_talk
+from core.tasks import analyse_talk, analyse_talk_stability
 
 # Error codes (ValidationError.code) the web views and the API react to.
 # NOT_ADMIN and INVALID_TRANSITION are the same codes as for sessions.
 SESSION_NOT_LIVE = "session_not_live"
 TALK_ALREADY_OPEN = "talk_already_open"
 TALK_NOT_YOURS = "talk_not_yours"
+
+# The stability job runs this long after End talk (held in the task queue):
+# the board sends its samples in BATCHes every 2 s, after measuring them.
+STABILITY_DELAY_SECONDS = 5
 
 
 @transaction.atomic
@@ -95,7 +100,7 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
     """Finishes a recording or paused talk (-> PROCESSING) and sets its
     duration: the time recorded, without the pauses. Its recordings stay on
     disk, in the folder the web, live and worker processes share
-    (FILES_DIR/recordings), for the job (core/tasks.py): it chooses one,
+    (FILES_DIR/recordings), for the job: it chooses one,
     stores it in the file storage and analyses it, with retries. So End talk
     never waits on the file storage, and a storage that is down doesn't
     stop it. Two recordings can come with it:
@@ -110,7 +115,9 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
 
     With neither, there is nothing to analyse: the talk is FAILED at once.
     Otherwise the job is queued after the commit, so the worker never looks
-    for a talk that isn't saved yet.
+    for a talk that isn't saved yet. The stability job
+    (analyse_talk_stability) is queued next to it, with or without a
+    recording, to run STABILITY_DELAY_SECONDS later.
 
     The caller checks the browser's file type (FilesService.ALLOWED_TYPES)
     before anything changes; a file that doesn't fit raises unsupported_type
@@ -146,13 +153,20 @@ def finish_talk(trainer: User, talk_id: uuid.UUID, audio: UploadedFile | None = 
             for chunk in audio.chunks():
                 kept.write(chunk)
 
+    # The stability job, next to the voice one: the board's samples, so with
+    # or without a recording; 5 s later (held in the queue), when the board's
+    # last BATCH is in.
+    transaction.on_commit(partial(
+        analyse_talk_stability.using(run_after=timezone.now() + timedelta(seconds=STABILITY_DELAY_SECONDS)).enqueue,
+        str(talk.id)))
+
     if audio is None and pcm is None:
         # No recording at all: nothing to analyse, so it fails now instead of
         # waiting in PROCESSING forever.
         talk.status = Talk.Status.FAILED
         talk.save(update_fields=["status"])
         return talk
-    # The job: store a recording, then analyse it (core/tasks.py). The PCM
+    # The job: store a recording, then analyse it. The PCM
     # only if the live process confirmed it closed it.
     transaction.on_commit(partial(analyse_talk.enqueue, str(talk.id), pcm is not None))
     return talk
@@ -198,10 +212,11 @@ def discard_talk(trainer: User, talk_id: uuid.UUID) -> Talk:
 # --- Read ---
 
 def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
-    """The talk with its full voice result and all its partial voice results
-    (talk.partial_voice_results.all(), in the order they end: start_at plus
-    window_length, so the first windows of a talk, which share their start
-    and grow from 10 to 30 s, come in order too), if `user` may see it:
+    """The talk with its full voice and stability results and all its partial
+    voice and stability results (talk.partial_voice_results.all() and
+    talk.partial_stability_results.all(), in the order they end: start_at plus
+    window_length, so the first voice windows of a talk, which share their
+    start and grow from 10 to 30 s, come in order too), if `user` may see it:
     - admin: talks in the sessions they are the trainer of
     - speaker: talks in their own sessions
     Anything else, or a talk that doesn't exist, gives talk_not_yours (the
@@ -209,11 +224,12 @@ def get_talk(user: User, talk_id: uuid.UUID) -> Talk:
     Discarded talks are returned too; callers check the status they need.
     """
     talks = (Talk.objects
-             .select_related("full_voice_result", "session__speaker")
-             .prefetch_related(Prefetch(
-                 "partial_voice_results",
-                 queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
-                     F("start_at") + F("window_length"), output_field=DateTimeField())))))
+             .select_related("full_voice_result", "full_stability_result", "session__speaker")
+             .prefetch_related(
+                 Prefetch("partial_voice_results", queryset=PartialVoiceResult.objects.order_by(ExpressionWrapper(
+                     F("start_at") + F("window_length"), output_field=DateTimeField()))),
+                 Prefetch("partial_stability_results", queryset=PartialStabilityResult.objects.order_by(
+                     ExpressionWrapper(F("start_at") + F("window_length"), output_field=DateTimeField())))))
     if user.role == User.Role.ADMIN:
         talk = talks.filter(pk=talk_id, session__trainer__user=user).first()
     elif user.role == User.Role.SPEAKER:

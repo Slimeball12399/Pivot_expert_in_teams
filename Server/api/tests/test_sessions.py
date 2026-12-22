@@ -13,7 +13,7 @@ LIST_URL = reverse("api:sessions")
 
 
 class SessionEndpointTests(APITestCase):
-    """The HTTP layer. The rules are tested in core/tests/test_session_crud.py."""
+    """The HTTP layer. The rules are tested with the sessions service."""
 
     def setUp(self):
         self.trainer = make_trainer("anne@example.com")

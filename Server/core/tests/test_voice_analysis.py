@@ -220,7 +220,7 @@ class VoiceAnalysisTests(SimpleTestCase):
 
     @skipUnless(MOCK_TOOL.is_file(), "the mock voice analysis tool isn't there")
     def test_the_mock_tool(self):
-        """The mock (VoiceMock/FeatureExtractor.py) end to end, run like the real
+        """The mock end to end, run like the real
         extractor. Not the tool from settings: the real one may reject this
         synthetic tone, which says nothing about the server."""
         result = VoiceAnalysis(script=MOCK_TOOL, python=sys.executable).get_long_analysis(self.audio, self.talk)

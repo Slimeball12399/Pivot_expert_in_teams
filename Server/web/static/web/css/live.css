@@ -1,6 +1,6 @@
-/* Live screen (web/live.html): the loading screen while it connects, the
+/* Live screen: the loading screen while it connects, the
    status bar when the connection drops later, and the message line. The
-   session content brings its own styles (session.css). */
+   session content brings its own styles. */
 
 .live-loading {
     display: flex;
@@ -23,7 +23,7 @@
 .live-screen[data-has-content] .live-loading {
     flex-direction: row;
     min-height: 0;
-    gap: 8px;
+    gap: 0.5rem;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--line);
     background: var(--background-raised);

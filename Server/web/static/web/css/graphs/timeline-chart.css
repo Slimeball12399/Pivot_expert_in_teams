@@ -1,4 +1,4 @@
-/* Timeline chart (web/components/timeline_chart.html). Fills whatever it is
+/* Timeline chart. Fills whatever it is
    placed in: give the parent a width and height to size it. The min-height
    only keeps it visible when the parent has no height of its own. */
 .timeline-chart {

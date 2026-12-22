@@ -1,5 +1,5 @@
 {% comment %}
-Input: a labelled text input. Styles in web/css/input.css.
+Input: a labelled text input.
 
   {% include "web/components/input.html" with id="email" label="Email" type="email" autocomplete="email" required=True %}
 
@@ -10,7 +10,7 @@ Input: a labelled text input. Styles in web/css/input.css.
   hint          help text under the field
   error         error text under the field; also marks the field invalid
   action_text, action_url   a text button on the right of the label row (e.g. "Forgot password?")
-  reveal        adds a show/hide button for passwords (needs web/js/password-toggle.js)
+  reveal        adds a show/hide button for passwords (needs the password toggle script)
 {% endcomment %}
 <div class="input-field{% if error %} input-field-error{% endif %}">
     <div class="input-label-row">

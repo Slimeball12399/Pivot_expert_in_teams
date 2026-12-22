@@ -1,44 +1,42 @@
-"""Fill a development database with a trainer, a speaker, an open invite, and
-sessions with talks and voice results.
+"""Fill a development database with a trainer and a male and a female speaker
+under them, each with 20 finished sessions over the last 8 weeks whose scores
+follow a trend, to try the speaker page's progress, cards and tables.
 
     python manage.py seed
 
 Reads from .env (see .env.example):
-    SEED_ADMIN_EMAIL     the trainer (an admin), e.g. you
-    SEED_SPEAKER_EMAIL   a speaker linked to that trainer
-    SEED_INVITE_EMAIL    an email the trainer has invited, not a Pivot user yet
-                         (one that already has an account is skipped)
-    SEED_PASSWORD        the password of the trainer and the speaker
-    SEED_SECOND_ADMIN_EMAIL  optional: a second trainer ("Second Trainer")
-                         who invites the speaker, to try switching trainers
+    SEED_ADMIN_EMAIL            the trainer (an admin), e.g. you
+    SEED_MALE_SPEAKER_EMAIL     a male speaker ("Male Speaker"), linked to the trainer
+    SEED_FEMALE_SPEAKER_EMAIL   a female speaker ("Female Speaker"), linked to the trainer
+    SEED_PASSWORD               the password of all three
 
-The trainer and the speaker are marked verified, so they can log in straight
-away and no verification codes are emailed. The invite goes through
-create_invite(), so its email is printed (SEND_EMAILS=False) or really sent
-(SEND_EMAILS=True).
+All three are marked verified, so they can log in straight away and no
+verification codes are emailed. One speaker of each sex, so both voice
+scoring bands can be tried.
 
-The speaker gets sessions with the trainer, to try the session and talk
-screens: one finished last week, one cancelled, one finished yesterday and
-one scheduled for tomorrow.
+Each speaker gets SESSIONS finished sessions on different days over the last
+WEEKS weeks, with 2 to 4 completed talks each. Every talk has a full voice
+and a full stability result, and voice windows (30 s, every 5 s) and
+stability windows (5 s) for the session page's graphs. The trends (TRENDS):
 
-Six demo speakers (DEMO_SPEAKERS, @example.com, so nothing is ever mailed to
-them; same password) are linked to the trainer too, so the Sessions page has
-plenty in every tab. Each gets generated sessions: 3 to 6 finished ones over
-the last 3 months with 1 to 5 talks (some paused, discarded or failed), 2 or
-3 upcoming ones between later today and 2 weeks ahead, and for some of
-them one not scheduled, a cancelled one and an aborted one. Completed talks have a full voice result (score
-0 to 100) and partial results: 30 s windows every 5 s that never span a
-pause, scored -10 to +10. The values are made up but the same on every run.
-No session is left live, so one can be started by hand.
+    male     speech improves, stability goes up and down in cycles
+    female   speech declines, stability goes up and down in cycles
+
+A talk's measures are placed by a quality level from the trend at the
+session's date, give or take a little per talk and per measure: each measure
+gets a value that scores about 100 times that level. The scores are then
+worked out from those measures by the scoring service, so graph, cards and
+tables agree. The values are made up but the
+same on every run.
 
 Running it again changes nothing that is already there: existing accounts
-keep their password, an invite that is still open isn't sent again, and a
-speaker who already has sessions gets no new ones.
-A speaker who accepted the second trainer's invite is moved back to the
-first trainer and invited again, so the switch can be tried again.
-Only runs with DJANGO_DEBUG=True, unless --force is given.
+keep their password, and a speaker who already has sessions gets no new ones
+(empty the database first for fresh data). A speaker linked to another
+trainer is linked back to this one. Only runs with DJANGO_DEBUG=True, unless
+--force is given.
 """
 
+import math
 import os
 import random
 from datetime import timedelta
@@ -50,22 +48,19 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import Consent, User, UserInvite
+from accounts.models import Consent, User
 from accounts.services.accounts import register_speaker
-from accounts.services.invites import create_invite
-from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
+from core.models import (
+    FullStabilityResult,
+    FullVoiceResult,
+    PartialStabilityResult,
+    PartialVoiceResult,
+    Session,
+    Talk,
+)
+from core.services.ScoresService import RANGES, RANGES_GROUP, SPREAD, score_result, signed_score
 
-ENV_VARS = ["SEED_ADMIN_EMAIL", "SEED_SPEAKER_EMAIL", "SEED_INVITE_EMAIL", "SEED_PASSWORD"]
-
-# Demo speakers for the Sessions page: (first name, last name, email).
-DEMO_SPEAKERS = [
-    ("Maja", "Holm", "maja.holm@example.com"),
-    ("Rasmus", "Mørk", "rasmus.mork@example.com"),
-    ("Sofie", "Lund", "sofie.lund@example.com"),
-    ("Tobias", "Bach", "tobias.bach@example.com"),
-    ("Emma", "Jensen", "emma.jensen@example.com"),
-    ("Ahmed", "Karimi", "ahmed.karimi@example.com"),
-]
+ENV_VARS = ["SEED_ADMIN_EMAIL", "SEED_MALE_SPEAKER_EMAIL", "SEED_FEMALE_SPEAKER_EMAIL", "SEED_PASSWORD"]
 
 # Placeholders for the fields a speaker must have; change them in the app.
 SPEAKER_DETAILS = {
@@ -77,14 +72,30 @@ SPEAKER_DETAILS = {
     "sex": "male",
 }
 
-# The live analysis windows (Design decisions, 4B): 30 s long, one every 5 s.
+# Finished sessions per speaker, on different days over the last WEEKS weeks.
+SESSIONS = 20
+WEEKS = 8
+# Each speaker's trend, by sex: (speech, stability).
+TRENDS = {"male": ("improving", "cycle"), "female": ("declining", "cycle")}
+# How many full ups and downs a "cycle" trend has over the WEEKS weeks.
+CYCLES = 2
+
+# The live analysis windows (Design decisions, 4B): voice 30 s long, one
+# every 5 s; stability one every 5 s.
 WINDOW_SECONDS = 30
 STEP_SECONDS = 5
+STABILITY_WINDOW_SECONDS = 5
+
+# The scored measures each kind of result has.
+FULL_VOICE = [key for key in RANGES if hasattr(FullVoiceResult, key)]
+PARTIAL_VOICE = [key for key in RANGES if hasattr(PartialVoiceResult, key)]
+FULL_STABILITY = [key for key in RANGES if hasattr(FullStabilityResult, key)]
+PARTIAL_STABILITY = [key for key in RANGES if hasattr(PartialStabilityResult, key)]
 
 
 class Command(BaseCommand):
-    help = ("Create a trainer, a speaker under them, an open invite and sessions "
-            "with talks and voice results, from SEED_* in .env.")
+    help = ("Create a trainer and a male and a female speaker under them, each with "
+            "20 finished sessions with trending scores, from SEED_* in .env.")
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -100,35 +111,18 @@ class Command(BaseCommand):
         missing = [name for name, value in values.items() if not value]
         if missing:
             raise CommandError(f"Set {', '.join(missing)} in .env (see .env.example).")
-        second_admin_email = os.environ.get("SEED_SECOND_ADMIN_EMAIL", "").strip()
 
         try:
             # No verification codes: the seeded accounts are verified below.
             with transaction.atomic(), mock.patch(
                     "accounts.services.accounts.send_verification_code"):
                 trainer = self.trainer(values["SEED_ADMIN_EMAIL"], values["SEED_PASSWORD"], "Test")
-                speaker = self.speaker(
-                    values["SEED_SPEAKER_EMAIL"], values["SEED_PASSWORD"], trainer)
-                self.sessions(speaker)
-                for index, (first_name, last_name, email) in enumerate(DEMO_SPEAKERS):
-                    demo = self.speaker(email, values["SEED_PASSWORD"], trainer, first_name, last_name)
-                    self.demo_sessions(demo, index)
-                second_trainer = None
-                if second_admin_email:
-                    second_trainer = self.trainer(
-                        second_admin_email, values["SEED_PASSWORD"], "Second")
-            if User.objects.filter(email__iexact=values["SEED_INVITE_EMAIL"]).exists():
-                # Already in Pivot (e.g. the invite was accepted): nothing to invite.
-                self.stdout.write(
-                    f"Invite to {values['SEED_INVITE_EMAIL']}: skipped, already has a Pivot account")
-            else:
-                # Outside the patch: the invite emails are sent as usual.
-                with transaction.atomic():
-                    self.invite(trainer, values["SEED_INVITE_EMAIL"])
-            # Accepting this one in the app replaces the first trainer.
-            if second_trainer is not None:
-                with transaction.atomic():
-                    self.invite(second_trainer, values["SEED_SPEAKER_EMAIL"])
+                for email, first_name, sex in [
+                        (values["SEED_MALE_SPEAKER_EMAIL"], "Male", "male"),
+                        (values["SEED_FEMALE_SPEAKER_EMAIL"], "Female", "female")]:
+                    speaker = self.speaker(
+                        email, values["SEED_PASSWORD"], trainer, first_name, "Speaker", sex)
+                    self.sessions(speaker, *TRENDS[sex])
         except ValidationError as error:
             raise CommandError(f"Seeding failed: {error}") from error
 
@@ -147,14 +141,17 @@ class Command(BaseCommand):
         self.verify(user)
         return user.admin_profile
 
-    def speaker(self, email, password, trainer, first_name=None, last_name=None):
+    def speaker(self, email, password, trainer, first_name=None, last_name=None, sex=None):
         """The speaker with `email`, created if needed (with SPEAKER_DETAILS,
-        and the names if given), verified and linked to `trainer`."""
+        and the names and sex if given), verified and linked to `trainer`.
+        The sex of an existing speaker is left as it is."""
         user = User.objects.filter(email__iexact=email).first()
         if user is None:
             details = dict(SPEAKER_DETAILS)
             if first_name:
                 details.update(first_name=first_name, last_name=last_name)
+            if sex:
+                details["sex"] = sex
             user = register_speaker(
                 email=email, password=password, consents=Consent.Purpose.values,
                 **details)
@@ -171,177 +168,98 @@ class Command(BaseCommand):
             self.stdout.write(f"Speaker {email}: linked to {trainer.user.email}")
         return profile
 
-    def sessions(self, speaker):
-        """Sessions of the speaker with their trainer, with talks, pauses and
-        voice results. Skipped when the speaker already has sessions."""
-        email = speaker.user.email
-        if speaker.sessions.exists():
-            self.stdout.write(f"Sessions of {email}: already there")
-            return
-        rng = random.Random(42)  # the same values on every run
-        now = timezone.now()
-        trainer = speaker.admin
-        between_talks = timedelta(minutes=3)
-
-        # Created oldest first, so list_sessions (newest first) shows them in order.
-        last_week = Session.objects.create(
-            trainer=trainer, speaker=speaker, status=Session.Status.FINISHED,
-            display=Session.Display.WEB, started_at=now - timedelta(days=7))
-        ended = self.talk(rng, last_week, last_week.started_at + timedelta(minutes=2), 300)
-        ended = self.talk(rng, last_week, ended + between_talks, 120, Talk.Status.FAILED)
-        last_week.ended_at = ended + timedelta(minutes=2)
-        last_week.save(update_fields=["ended_at"])
-
-        Session.objects.create(
-            trainer=trainer, speaker=speaker, status=Session.Status.CANCELLED,
-            scheduled_at=now - timedelta(days=3))
-
-        yesterday = Session.objects.create(
-            trainer=trainer, speaker=speaker, status=Session.Status.FINISHED,
-            display=Session.Display.BOTH, started_at=now - timedelta(days=1))
-        ended = self.talk(rng, yesterday, yesterday.started_at + timedelta(minutes=2), 240)
-        ended = self.talk(rng, yesterday, ended + between_talks, 90, Talk.Status.DISCARDED)
-        # Paused after 90 recorded seconds, for 45 seconds.
-        ended = self.talk(rng, yesterday, ended + between_talks, 180, pause=(90, 45))
-        yesterday.ended_at = ended + timedelta(minutes=2)
-        yesterday.save(update_fields=["ended_at"])
-
-        Session.objects.create(
-            trainer=trainer, speaker=speaker, status=Session.Status.NOT_STARTED,
-            scheduled_at=now + timedelta(days=1))
-        self.stdout.write(f"Sessions of {email}: 4 created, with talks and voice results")
-
-    def demo_sessions(self, speaker, index):
-        """Generated sessions of a demo speaker with their trainer, in every
-        status but live (see the module docstring). Skipped when the speaker
-        already has sessions. `index` (the place in DEMO_SPEAKERS) decides
-        who also gets an unscheduled, a cancelled and an aborted one, so
-        every kind is always there. created_at is set a day before each
-        session's date, so the newest-first list reads in date order."""
+    def sessions(self, speaker, speech_trend, stability_trend):
+        """SESSIONS finished sessions of the speaker with their trainer, on
+        different days over the last WEEKS weeks, oldest first, each with 2 to
+        4 completed talks whose quality follows the trends at its date.
+        created_at is set a day before each session, so the newest-first lists
+        read in date order. Skipped when the speaker already has sessions."""
         email = speaker.user.email
         if speaker.sessions.exists():
             self.stdout.write(f"Sessions of {email}: already there")
             return
         rng = random.Random(email)  # the same values on every run, different per speaker
         now = timezone.now()
-        trainer = speaker.admin
-        between_talks = timedelta(minutes=3)
-        dated = []  # (session, its date), for created_at
-
-        # Finished, over the last 3 months, at a quarter hour during the day.
-        for days_ago in sorted(rng.sample(range(1, 91), rng.randint(3, 6)), reverse=True):
+        days = WEEKS * 7
+        for days_ago in sorted(rng.sample(range(1, days + 1), SESSIONS), reverse=True):
             started_at = (now - timedelta(days=days_ago)).replace(
-                hour=rng.randint(7, 16), minute=rng.choice([0, 15, 30, 45]), second=0, microsecond=0)
+                hour=rng.randint(8, 16), minute=rng.choice([0, 15, 30, 45]), second=0, microsecond=0)
+            # How far through the WEEKS weeks the session is, 0 to 1.
+            place = 1 - days_ago / days
             session = Session.objects.create(
-                trainer=trainer, speaker=speaker, status=Session.Status.FINISHED,
+                trainer=speaker.admin, speaker=speaker, status=Session.Status.FINISHED,
                 display=rng.choice([Session.Display.WEB, Session.Display.BOTH]),
                 started_at=started_at)
             start = started_at + timedelta(minutes=2)
-            for _ in range(rng.randint(1, 5)):
-                status = rng.choices(
-                    [Talk.Status.COMPLETED, Talk.Status.DISCARDED, Talk.Status.FAILED],
-                    weights=[8, 1, 1])[0]
-                seconds = rng.randint(60, 420)
-                # Some completed talks pause halfway, for 20 to 90 seconds.
-                pause = ((seconds // 2, rng.randint(20, 90))
-                         if status == Talk.Status.COMPLETED and rng.random() < 0.25 else None)
-                ended = self.talk(rng, session, start, seconds, status, pause)
-                start = ended + between_talks
+            for _ in range(rng.randint(2, 4)):
+                ended = self.talk(rng, session, start, rng.randint(120, 360), speaker.sex,
+                                  quality(speech_trend, place), quality(stability_trend, place))
+                start = ended + timedelta(minutes=3)
             session.ended_at = ended + timedelta(minutes=2)
             session.save(update_fields=["ended_at"])
-            dated.append((session, started_at))
+            Session.objects.filter(pk=session.pk).update(created_at=started_at - timedelta(days=1))
+        self.stdout.write(
+            f"Sessions of {email}: {SESSIONS} created (speech {speech_trend}, stability {stability_trend})")
 
-        # Upcoming: 2 or 3 of later today, about tomorrow and within 2 weeks.
-        moments = [now + timedelta(hours=rng.randint(1, 8)),
-                   now + timedelta(days=1, hours=rng.randint(-3, 3)),
-                   now + timedelta(days=rng.randint(3, 14), hours=rng.randint(-4, 4))]
-        for moment in sorted(rng.sample(moments, rng.randint(2, 3))):
-            # On a quarter hour; at least 1 hour ahead, so still in the future after rounding.
-            scheduled_at = moment.replace(minute=rng.choice([0, 15, 30, 45]), second=0, microsecond=0)
-            session = Session.objects.create(
-                trainer=trainer, speaker=speaker, status=Session.Status.NOT_STARTED,
-                display=rng.choice([Session.Display.WEB, Session.Display.BOTH]),
-                scheduled_at=scheduled_at)
-            dated.append((session, scheduled_at))
-        # Every third speaker: one to start on the spot, without a time (created now).
-        if index % 3 == 1:
-            Session.objects.create(trainer=trainer, speaker=speaker, status=Session.Status.NOT_STARTED)
-
-        # Every second speaker a cancelled one (no data), every third an
-        # aborted one (a failed open talk).
-        if index % 2 == 0:
-            scheduled_at = (now - timedelta(days=rng.randint(2, 60))).replace(
-                minute=0, second=0, microsecond=0)
-            dated.append((Session.objects.create(
-                trainer=trainer, speaker=speaker, status=Session.Status.CANCELLED,
-                scheduled_at=scheduled_at), scheduled_at))
-        if index % 3 == 0:
-            started_at = (now - timedelta(days=rng.randint(2, 60))).replace(
-                minute=30, second=0, microsecond=0)
-            session = Session.objects.create(
-                trainer=trainer, speaker=speaker, status=Session.Status.ABORTED,
-                display=Session.Display.WEB, started_at=started_at)
-            ended = self.talk(rng, session, started_at + timedelta(minutes=2), rng.randint(60, 240))
-            ended = self.talk(rng, session, ended + between_talks, rng.randint(30, 120),
-                              Talk.Status.FAILED)
-            session.ended_at = ended
-            session.save(update_fields=["ended_at"])
-            dated.append((session, started_at))
-
-        for session, date in dated:
-            Session.objects.filter(pk=session.pk).update(created_at=min(date - timedelta(days=1), now))
-        self.stdout.write(f"Sessions of {email}: {speaker.sessions.count()} created, with talks and voice results")
-
-    def talk(self, rng, session, started_at, seconds, status=Talk.Status.COMPLETED, pause=None):
-        """A talk with `seconds` recorded seconds, starting at `started_at`;
-        returns when it ended. `pause` is (after how many recorded seconds,
-        for how many seconds) and becomes a TalkPause. A completed talk gets a
-        full voice result and partial results; the windows stay inside the
-        recorded stretches, as the live analysis clears its buffer on pause."""
+    def talk(self, rng, session, started_at, seconds, sex, speech_quality, stability_quality):
+        """A completed talk with `seconds` recorded seconds, starting at
+        `started_at`, with its voice and stability windows and full results;
+        returns when it ended. The talk's quality is the trend's, give or take
+        a little, and each measure varies a little around it."""
         talk = Talk.objects.create(
-            session=session, status=status, started_at=started_at,
-            duration=timedelta(seconds=seconds),
-            analysis_attempts=3 if status == Talk.Status.FAILED else 0)
-        # Recorded stretches: (first recorded second, end, real time it starts).
-        stretches = [(0, seconds, started_at)]
-        ended_at = started_at + timedelta(seconds=seconds)
-        if pause is not None:
-            after, length = pause
-            paused_at = started_at + timedelta(seconds=after)
-            resumed_at = paused_at + timedelta(seconds=length)
-            talk.pauses.create(paused_at=paused_at, resumed_at=resumed_at)
-            stretches = [(0, after, started_at), (after, seconds, resumed_at)]
-            ended_at += timedelta(seconds=length)
-        if status != Talk.Status.COMPLETED:
-            return ended_at
+            session=session, status=Talk.Status.COMPLETED, started_at=started_at,
+            duration=timedelta(seconds=seconds))
+        speech_quality += rng.gauss(0, 0.06)
+        stability_quality += rng.gauss(0, 0.06)
 
         windows = []
-        score = rng.uniform(-3, 3)
-        for first, end, real_start in stretches:
-            for second in range(first, end - WINDOW_SECONDS + 1, STEP_SECONDS):
-                # Drifts from window to window, like a real talk.
-                score = min(10.0, max(-10.0, score + rng.uniform(-1.5, 1.5)))
-                windows.append(PartialVoiceResult(
-                    talk=talk, start_at=real_start + timedelta(seconds=second - first),
-                    window_length=timedelta(seconds=WINDOW_SECONDS),
-                    voiced_seconds=round(rng.uniform(18, 27), 1),
-                    voice_score=round(score, 1), **voice_measures(rng)))
+        for second in range(0, seconds - WINDOW_SECONDS + 1, STEP_SECONDS):
+            window = PartialVoiceResult(
+                talk=talk, start_at=started_at + timedelta(seconds=second),
+                window_length=timedelta(seconds=WINDOW_SECONDS),
+                voiced_seconds=round(rng.uniform(18, 27), 1),
+                **{key: round(measure_value(key, speech_quality + rng.gauss(0, 0.1), sex), 2)
+                   for key in PARTIAL_VOICE})
+            score = score_result(window, sex)["score"]
+            window.voice_score = round(score, 1) if score is not None else None
+            window.pace_score = signed_score("mean_speaking_rate", window.mean_speaking_rate, sex, partial=True)
+            window.pitch_variation_score = signed_score(
+                "f0_range_q90_q10", window.f0_range_q90_q10, sex, partial=True)
+            windows.append(window)
         PartialVoiceResult.objects.bulk_create(windows)
-        FullVoiceResult.objects.create(
-            talk=talk, voice_score=round(rng.uniform(55, 90), 1),
-            mean_pause_duration=round(rng.uniform(0.4, 0.9), 2),
-            pause_frequency=round(rng.uniform(6, 14), 1),
-            spl_dbfs=round(rng.uniform(-30, -20), 1),
-            **voice_measures(rng))
-        return ended_at
 
-    def invite(self, trainer, email):
-        if UserInvite.objects.pending().filter(invited_by=trainer, email__iexact=email).exists():
-            self.stdout.write(f"Invite to {email}: already open")
-            return
-        # Confirmed: the second trainer's invite is meant to replace the first.
-        create_invite(trainer, email, True)
-        self.stdout.write(f"Invite to {email}: sent")
+        windows = []
+        for second in range(STABILITY_WINDOW_SECONDS, seconds + 1, STABILITY_WINDOW_SECONDS):
+            window = PartialStabilityResult(
+                talk=talk, start_at=started_at + timedelta(seconds=second - STABILITY_WINDOW_SECONDS),
+                window_length=timedelta(seconds=STABILITY_WINDOW_SECONDS),
+                **{key: round(measure_value(key, stability_quality + rng.gauss(0, 0.1), sex), 2)
+                   for key in PARTIAL_STABILITY})
+            window.max_deviation = round(window.sway_deviation * rng.uniform(2, 3), 1)
+            score = score_result(window, sex)["score"]
+            window.stability_score = round(score, 1) if score is not None else None
+            windows.append(window)
+        PartialStabilityResult.objects.bulk_create(windows)
+
+        voice = FullVoiceResult(
+            talk=talk, **{key: round(measure_value(key, speech_quality + rng.gauss(0, 0.05), sex), 2)
+                          for key in FULL_VOICE})
+        score = score_result(voice, sex)["score"]
+        voice.voice_score = round(score, 1) if score is not None else None
+        voice.save()
+
+        stability = FullStabilityResult(
+            talk=talk, **{key: round(measure_value(key, stability_quality + rng.gauss(0, 0.05), sex), 2)
+                          for key in FULL_STABILITY})
+        # The breakdown that isn't scored, made to fit the scored measures.
+        stability.max_deviation = round(stability.sway_deviation * rng.uniform(2, 3), 1)
+        stability.tilt_q25 = round(-stability.tilt_sd * 0.67, 2)
+        stability.tilt_q75 = round(stability.tilt_sd * 0.67, 2)
+        stability.wobble_count = max(0, round((1 - stability_quality) * 8 + rng.gauss(0, 1)))
+        score = score_result(stability, sex)["score"]
+        stability.stability_score = round(score, 1) if score is not None else None
+        stability.save()
+        return started_at + timedelta(seconds=seconds)
 
     def verify(self, user):
         if user.email_verified_at is None:
@@ -349,15 +267,33 @@ class Command(BaseCommand):
             user.save(update_fields=["email_verified_at"])
 
 
-def voice_measures(rng):
-    """Plausible made-up values for the measures on every voice result."""
-    return {
-        "mean_f0": round(rng.gauss(125, 15), 1),
-        "f0_range_q90_q10": round(rng.gauss(45, 10), 1),
-        "mean_f1": round(rng.gauss(520, 40), 1),
-        "mean_f2": round(rng.gauss(1500, 120), 1),
-        "mean_f3": round(rng.gauss(2500, 150), 1),
-        "h1_h2_corrected": round(rng.gauss(4, 1.5), 2),
-        "h1_a3_corrected": round(rng.gauss(20, 4), 2),
-        "mean_speaking_rate": round(rng.gauss(4.5, 0.5), 2),
-    }
+def quality(trend, place):
+    """The quality, 0 to 1, of a trend `place` of the way (0 to 1) through the
+    weeks: "improving" from low to high, "declining" from high to low,
+    "cycle" up and down CYCLES times around the middle."""
+    if trend == "improving":
+        return 0.3 + 0.65 * place
+    if trend == "declining":
+        return 0.95 - 0.65 * place
+    return 0.65 + 0.25 * math.sin(2 * math.pi * CYCLES * place)
+
+
+def measure_value(key, level, sex):
+    """A value of the measure that scores about 100 * `level` (kept to 0.05
+    to 1), from its bands (the speaker's sex where they differ): the scoring
+    curve run backwards from the edge of the good band, on the side it goes
+    bad on (the low side where the bands have one, else the high side). A
+    level of 1 sits a little inside the good band. A measure that is never
+    below 0 (a positive good band) stops at 0."""
+    level = min(1.0, max(0.05, level))
+    bands = RANGES[key]
+    band = bands.get("both") or bands[RANGES_GROUP[sex]]
+    good, medium = band["good"], band["medium"]
+    if good["low"] is not None and medium["low"] is not None:
+        edge, width, outwards = good["low"], good["low"] - medium["low"], -1
+    else:
+        edge, width, outwards = good["high"], medium["high"] - good["high"], 1
+    if level >= 1:
+        return edge - outwards * width * 0.2
+    value = edge + outwards * width / SPREAD * math.sqrt(-2 * math.log(level))
+    return max(value, 0.0) if edge > 0 else value

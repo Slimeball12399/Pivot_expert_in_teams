@@ -6,8 +6,8 @@ changes or drops these. The view's SQL lives in its migration; changing it
 means a new migration with CREATE OR REPLACE VIEW (which can only add columns
 at the end), or DROP VIEW and CREATE VIEW to change existing ones.
 
-models.py imports this module, because Django only knows about models that
-are imported when the app loads.
+The app's models module imports this module, because Django only knows about
+models that are imported when the app loads.
 """
 
 from django.db import models

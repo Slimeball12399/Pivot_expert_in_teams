@@ -6,26 +6,26 @@
 {% block head %}
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 {# Both views' styles: the session content (as on the session page) and the talk content. #}
-<link rel="stylesheet" href="{% static 'web/css/timeline-chart.css' %}">
-<link rel="stylesheet" href="{% static 'web/css/score-ring.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/graphs/timeline-chart.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/graphs/score-ring.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/score-card.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">{# the icon buttons #}
 <link rel="stylesheet" href="{% static 'web/css/session.css' %}">
-<link rel="stylesheet" href="{% static 'web/css/polar-chart.css' %}">
+<link rel="stylesheet" href="{% static 'web/css/graphs/polar-chart.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/voice-measure.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/talk.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/dialog.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/live.css' %}">
 {% endblock %}
 
-{# Two app bars, one shown (live.js): the session's, and the talk's while a talk goes on. #}
+{# Two app bars, one shown: the session's, and the talk's while a talk goes on. #}
 {% block header %}
-{% include "web/components/session_header.html" with session=session %}
+{% include "web/components/session_header.html" with session=session practice=True %}
 {% include "web/components/talk_header.html" with session=session %}
 {% endblock %}
 
 {% block content %}
-{# The live session's screen. live.js connects to the live process by itself (web:session_connect: the offer, then the answer). Until the first connection is up the loading screen shows; then the content, fetched fresh (the session's JSON, web:session): the session view, or the talk view while a talk goes on. The status shows as a bar above it when the connection drops. #}
+{# The live session's screen. Its script connects to the live process by itself (web:session_connect: the offer, then the answer). Until the first connection is up the loading screen shows; then the content, fetched fresh (the session's JSON, web:session): the session view, or the talk view while a talk goes on. The status shows as a bar above it when the connection drops. #}
 <div class="live-screen" data-live-screen data-session-id="{{ session.id }}"
     data-connect-url="{% url 'web:session_connect' session.id %}" data-csrf-token="{{ csrf_token }}">
     <div class="live-loading" data-live-loading>
@@ -47,13 +47,29 @@
 
 {# Finish session, from either header. #}
 {% include "web/components/confirm_dialog.html" %}
+
+{# Practice balance (the session header's button, between talks): the board live, bigger, so the speaker can try keeping the dot in the green. The page's script opens it and feeds it, like the talk view's. #}
+<dialog class="dialog practice-dialog" id="practice-dialog" aria-labelledby="practice-dialog-title">
+    <div class="dialog-panel">
+        <button type="button" class="dialog-close" data-dialog-close aria-label="Close">
+            {% heroicon_outline "x-mark" size=20 aria_hidden="true" %}
+        </button>
+        <div class="dialog-head">
+            <div class="dialog-head-text">
+                <h2 class="dialog-title" id="practice-dialog-title">Practice balance</h2>
+                <p class="dialog-body">Keep the dot inside the green circle: the board level.</p>
+            </div>
+        </div>
+        {# The board's tilt, roll left to right and pitch back to front: ±5 degrees at the edge, the green circle at 1, as on the talk view. #}
+        {% include "web/graphs/polar_chart.html" with id="practice-polar" max=5 target=1 trail=40 %}
+    </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
-{# session_content.html and talk_content.html bring session.js and talk.js. #}
-<script src="{% static 'web/js/timeline-chart.js' %}"></script>
-<script src="{% static 'web/js/score-ring.js' %}"></script>
-<script src="{% static 'web/js/polar-chart.js' %}"></script>
+<script src="{% static 'web/js/graphs/timeline-chart.js' %}"></script>
+<script src="{% static 'web/js/graphs/score-ring.js' %}"></script>
+<script src="{% static 'web/js/graphs/polar-chart.js' %}"></script>
 <script src="{% static 'web/js/session-header.js' %}"></script>
 <script src="{% static 'web/js/confirm-dialog.js' %}"></script>
 <script src="{% static 'web/js/live.js' %}"></script>

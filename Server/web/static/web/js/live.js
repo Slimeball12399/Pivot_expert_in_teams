@@ -1,4 +1,4 @@
-// Live screen (live.html): the trainer's WebRTC connection to the live
+// Live screen: the trainer's WebRTC connection to the live
 // process, set up by itself when the page opens.
 //
 // 1. The microphone, once, with the browser's voice processing off (echo
@@ -16,21 +16,21 @@
 //
 // The screen: the loading screen ([data-live-loading], its status line saying
 // connecting, reconnecting or a stop) until the connection is up the first
-// time; then the session content ([data-live-content], session.js), fetched
+// time; then the session content ([data-live-content]), fetched
 // fresh with content.session.refresh(), and the loading screen only shows
 // again, as a slim bar above it, while the connection is down.
 //
 // The content has two views, as the session's JSON says: while a talk is
-// recording or paused, the talk view (talk_content.html) under the talk
-// header (talk_header.html: "Talk n", Recording or Paused, its clock); else
-// the session view (session_content.html) under the session header. After
+// recording or paused, the talk view under the talk
+// header ("Talk n", Recording or Paused, its clock); else
+// the session view under the session header. After
 // every change (a talk started, paused, resumed or ended) the JSON is
 // fetched again (refresh), and the screen follows it.
 //
 // The buttons: Start talk (the session header's and the talks card's),
 // Pause / Resume send start_talk, pause_talk, resume_talk on the "control"
 // channel; End talk is POST the talk's finish_url (web:talk_finish). Finish
-// session is the confirm dialog's (confirm-dialog.js). A refusal (a talk is
+// session is the confirm dialog's. A refusal (a talk is
 // already going, the connection isn't up) shows in [data-live-message].
 // Commands go as {"id": n, "type": ...}; the reply has the same id.
 //
@@ -48,11 +48,48 @@
 // The live voice feedback: every few seconds the live process analyses the
 // last window of the talk's audio and sends {"type": "voice", "talk_id",
 // "start_at", "end_at", "t", "voice_score", "pace", "pitch", "speaking_rate",
-// "f0_range"} on the channel (live/Services/FeedbackService.py). Each one
+// "f0_range"} on the channel. Each one
 // adds a point to the talk view's voice graph (pace solid, pitch variation
 // dashed, at t seconds into the talk), updates the two cards and the
 // "Updated ... ago" line, which counts from end_at (when that window was
 // recorded) every second. A new talk starts the graph over.
+//
+// The live stability feedback: every 5 s of a recording talk (0-5, 5-10, ...,
+// each window on its own) the live process measures the board's samples and
+// sends {"type": "stability", "talk_id", "end_at", "stability_score", "level",
+// "measures": {"time_at_centre", "sway_speed", "sway_deviation": each
+// {"value", "level"}}, "session_average", "session_best"}. Each one updates
+// the "Stability now" card: the score, its level in words (STABILITY_WORDS),
+// the session's average and best window, the three tiles (each tinted by its
+// own level, so a tile can be bad while the score is good; time centred and
+// sway deviation are the talk's average so far, sway speed the last window) and its own
+// "Updated ... ago" line, from end_at like the voice one.
+//
+// The board, live: the live process also opens a "board" data channel
+// (unordered, never resent) and sends each board LIVE packet's newest sample
+// on it, about 20 a second: {"t", "roll", "pitch", "cop_x", "cop_y"}
+// Each one moves the
+// board level in both headers ([data-board-level], next to the mic level: a
+// dot for cop_x and one for cop_y, -COP_MAX to +COP_MAX mm; grey when no
+// sample came for a second), so you can see the board answers, and the dart
+// charts (roll left to right, pitch back to front): the talk view's and the
+// practice popup's, which Practice balance in the session header opens
+// between talks. The board level is in the session header only, so it is
+// gone while a talk goes on.
+//
+// The board's connection: when the session's board drops (its TCP connection
+// closes, or it goes silent) the live process pauses the talk and sends
+// {"type": "board_status", "state": "offline"}; the screen reloads the
+// session (the talk shows paused) and a red toast stays at the bottom
+// (showToast, sticky, without a cross) until "online" comes. Then a toast says the
+// board is back, and the trainer resumes with Resume. While it is away Resume
+// and Start talk are disabled (holdButtons; the live process would refuse them). The state also comes when the channel
+// opens, so a reload during a drop shows it.
+//
+// The screen's own connection dropping is shown the same way, with its own
+// words so the two can be told apart: a red toast without a cross while it
+// reconnects ("The connection to the server dropped"), Resume and Start talk
+// disabled, and a green toast once it is back (setState).
 //
 // A talk that was ended gets its final result later (the worker's analysis);
 // when it is there the live process sends {"type": "talk_updated", "talk_id",
@@ -96,6 +133,8 @@ document.addEventListener("DOMContentLoaded", function () {
     var loading = screen.querySelector("[data-live-loading]");
     var content = screen.querySelector("[data-live-content]");
     var message = screen.querySelector("[data-live-message]");
+    var boardToast = null;  // the "board disconnected" toast while the board is away
+    var connectionToast = null;  // the "connection dropped" toast while the screen reconnects
     var status = screen.querySelector("[data-live-connection-status]");
     var statusText = status.querySelector("[data-live-connection-text]");
     var connectUrl = screen.dataset.connectUrl;
@@ -116,6 +155,15 @@ document.addEventListener("DOMContentLoaded", function () {
     var paceCard = document.getElementById("live-pace");
     var pitchCard = document.getElementById("live-pitch");
     var voiceUpdated = document.getElementById("live-voice-updated");
+    var stabilityEndAt = null;  // when the last stability window ended (ms), for its "Updated" line
+    var stabilityUpdated = document.getElementById("live-stability-updated");
+    // The stability card's status for each level: good green, medium a yellow
+    // dot, bad red (.live-status).
+    var STABILITY_WORDS = {good: "In target range", medium: "Nearly there", bad: "Out of range"};
+    // The card's tiles: the measure, its value's element, its decimals.
+    var STABILITY_TILES = [["time_at_centre", "live-time-centred", 0],
+                           ["sway_speed", "live-sway-speed", 1],
+                           ["sway_deviation", "live-sway-deviation", 1]];
     var recorder = null;  // {talkId, media (the MediaRecorder), chunks} while a talk records here
     var kept = null;      // {talkId, blob}: a stopped recording whose request failed, sent again
     var clockTimer = null;
@@ -135,12 +183,51 @@ document.addEventListener("DOMContentLoaded", function () {
     var ending = false;     // End talk clicked, its request still going: the talk clock stays stopped
     var sessionStatus = sessionHeader.querySelector(".session-header-status");
     var sessionActions = sessionHeader.querySelector(".session-header-actions");
+    var boardLevels = document.querySelectorAll("[data-board-level]");
+    var boardQuiet = null;  // greys the board level when no sample came for a second
+    var COP_MAX = 50;  // mm at each end of the board level's tracks
+    // The dart charts the board's tilt goes to: the talk view's and the practice popup's.
+    var tiltCharts = ["live-balance-polar", "practice-polar"]
+        .map(function (id) { return document.getElementById(id); })
+        .filter(Boolean);
+    var practiceDialog = document.getElementById("practice-dialog");
+    var practiceButton = document.getElementById("session-practice");
+
+    // Practice balance: the popup with the board live; closes with Escape,
+    // the cross or a click on the backdrop.
+    if (practiceDialog && practiceButton) {
+        practiceButton.addEventListener("click", function () {
+            practiceDialog.showModal();
+        });
+        practiceDialog.querySelector("[data-dialog-close]").addEventListener("click", function () {
+            practiceDialog.close();
+        });
+        practiceDialog.addEventListener("click", function (event) {
+            if (event.target === practiceDialog) {
+                practiceDialog.close();
+            }
+        });
+    }
 
     function setState(state, text) {
         live.state = state;
         status.dataset.state = state;
         statusText.textContent = text;
         loading.hidden = state === "connected";
+        // The screen's connection dropped: a red toast until it is back, then a
+        // green one. Stopped (no more tries) has its own message instead.
+        if (state === "reconnecting" && !connectionToast) {
+            connectionToast = window.showToast(
+                "The connection to the server dropped, so the talk is paused. Reconnecting\u2026",
+                "error", {sticky: true, dismissible: false});
+        } else if ((state === "connected" || state === "stopped") && connectionToast) {
+            connectionToast.close();
+            connectionToast = null;
+            if (state === "connected") {
+                window.showToast("Connected to the server again. Resume the talk when you're ready.", "success");
+            }
+        }
+        holdButtons();
         // The first time it is up: the session, fresh.
         if (state === "connected" && content.hidden) {
             content.hidden = false;
@@ -149,7 +236,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // The session's JSON again (session.js draws the session view), then
+    // The session's JSON again (the session content draws the session view), then
     // the view and header for it.
     function refresh() {
         return sessionContent.session.refresh().then(show).catch(function (error) {
@@ -166,7 +253,7 @@ document.addEventListener("DOMContentLoaded", function () {
         // "Start talk N": the next talk's number (discarded talks are in data.talks: they keep their numbers).
         var label = "Start talk " + (data.talks.length + 1);
         startButtons.forEach(function (button) {
-            // The text after the icon (button.html); the icon stays.
+            // The text after the icon; the icon stays.
             button.lastChild.textContent = " " + label + " ";
         });
         // Another talk than the voice graph's: it starts empty, not with the last talk's data.
@@ -189,6 +276,7 @@ document.addEventListener("DOMContentLoaded", function () {
         talkStatus.classList.toggle("session-header-status-recording", !paused);
         pauseButton.querySelector("[data-talk-pause-label=pause]").hidden = paused;
         pauseButton.querySelector("[data-talk-pause-label=resume]").hidden = !paused;
+        holdButtons();
         tick();
         if (!paused) {
             clockTimer = setInterval(tick, 1000);
@@ -333,6 +421,19 @@ document.addEventListener("DOMContentLoaded", function () {
                     }
                 });
                 peer.addEventListener("datachannel", function (event) {
+                    if (live.connection === peer && event.channel.label === "board") {
+                        event.channel.addEventListener("message", function (message) {
+                            var data;
+                            try {
+                                data = JSON.parse(message.data);
+                            } catch (error) {
+                                return;
+                            }
+                            if (live.connection === peer) {
+                                showBoard(data);
+                            }
+                        });
+                    }
                     if (live.connection === peer && event.channel.label === "control") {
                         live.channel = event.channel;
                         live.channel.addEventListener("message", function (message) {
@@ -344,6 +445,14 @@ document.addEventListener("DOMContentLoaded", function () {
                             }
                             if (data.type === "voice") {
                                 showVoice(data);
+                                return;
+                            }
+                            if (data.type === "stability") {
+                                showStability(data);
+                                return;
+                            }
+                            if (data.type === "board_status") {
+                                showBoardStatus(data.state);
                                 return;
                             }
                             if (data.type === "talk_updated") {
@@ -407,7 +516,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // follows the new state (or the refusal shows).
     // One live voice window: a point on each line, the cards, the time.
     // The live voice graph, the two cards and the time line back to how they
-    // start (talk_content.html), for the talk `talkId`.
+    // start, for the talk `talkId`.
     function resetVoice(talkId) {
         voice = {talkId: talkId, pace: [], pitch: [], endAt: null};
         if (voiceChart && voiceChart.timeline) {
@@ -444,6 +553,72 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    // The board dropped ("offline": the live process paused the talk) or is
+    // back ("online"). Offline: a red toast, without a cross, until it is back,
+    // and the session fetched again so the talk shows paused. Back: that toast
+    // goes and a short one says so; only after a drop (the state also comes on
+    // every connect).
+    function showBoardStatus(state) {
+        if (state === "offline") {
+            if (!boardToast) {
+                boardToast = window.showToast(
+                    "The board disconnected, so the talk is paused. Waiting for the board\u2026",
+                    "error", {sticky: true, dismissible: false});
+            }
+            holdButtons();
+            if (!finishing) {
+                refresh();
+            }
+            return;
+        }
+        if (!boardToast) {
+            return;
+        }
+        boardToast.close();
+        boardToast = null;
+        holdButtons();
+        window.showToast("The board is connected again. Resume the talk when you're ready.", "success");
+    }
+
+    // While the board is away or the screen reconnects (their toasts are up):
+    // Start talk off, and Resume off (the pause button, while the talk is
+    // paused). Back: on again. Run after anything that turns the buttons on
+    // (show, a command's reply, End talk) and when either state changes.
+    function holdButtons() {
+        var away = Boolean(boardToast || connectionToast);
+        startButtons.forEach(function (button) {
+            button.disabled = away;
+        });
+        if (openTalk && openTalk.status === "PAUSED" && !ending) {
+            pauseButton.disabled = away;
+        }
+    }
+
+    // One board sample (the "board" channel): the header's board level (each
+    // dot 0 to 100% along its track for -COP_MAX to +COP_MAX mm, held at the
+    // ends) and the dart charts.
+    function showBoard(data) {
+        boardLevels.forEach(function (level) {
+            [["x", data.cop_x], ["y", data.cop_y]].forEach(function (axis) {
+                var share = Math.max(-1, Math.min(1, axis[1] / COP_MAX));
+                level.querySelector("[data-cop=" + axis[0] + "]").style.left = (50 + share * 50) + "%";
+            });
+            level.hidden = false;
+            level.dataset.state = "on";
+        });
+        clearTimeout(boardQuiet);
+        boardQuiet = setTimeout(function () {
+            boardLevels.forEach(function (level) {
+                level.dataset.state = "off";
+            });
+        }, 1000);
+        tiltCharts.forEach(function (chart) {
+            if (chart.polarChart) {
+                chart.polarChart.addPoint(data.roll, data.pitch);
+            }
+        });
+    }
+
     function showVoice(data) {
         if (voice.talkId !== data.talk_id) {
             resetVoice(data.talk_id);
@@ -462,10 +637,35 @@ document.addEventListener("DOMContentLoaded", function () {
                    ["Too slow", "On pace", "Too fast"]);
         updateCard(pitchCard, data.pitch, data.f0_range === null ? "\u2013" : Math.round(data.f0_range) + " Hz",
                    ["Flat", "Lively", "Too varied"]);
-        updateVoiceTime();
+        updateTimes();
     }
 
-    // A voice card (voice_measure.html): the score (-10 to +10) places its
+    // One stability window: the "Stability now" card. A value the window
+    // couldn't measure shows as a dash, its tile untinted.
+    function showStability(data) {
+        var score = data.stability_score;
+        document.getElementById("live-stability-score").textContent = score === null ? "\u2013" : Math.round(score);
+        var status = document.getElementById("live-stability-status");
+        status.textContent = STABILITY_WORDS[data.level] || "Waiting";
+        status.classList.toggle("good", data.level === "good");
+        status.classList.toggle("warn", data.level === "medium");
+        status.classList.toggle("bad", data.level === "bad");
+        document.getElementById("live-stability-meta").textContent =
+            "Session average " + (data.session_average === null ? "\u2013" : Math.round(data.session_average)) +
+            " \u00b7 best " + (data.session_best === null ? "\u2013" : Math.round(data.session_best));
+        STABILITY_TILES.forEach(function (tile) {
+            var measure = data.measures[tile[0]];
+            var value = document.getElementById(tile[1]);
+            value.textContent = measure.value === null ? "\u2013" : measure.value.toFixed(tile[2]);
+            ["good", "medium", "bad"].forEach(function (level) {
+                value.parentElement.classList.toggle(level, measure.level === level);
+            });
+        });
+        stabilityEndAt = Date.parse(data.end_at);
+        updateTimes();
+    }
+
+    // A voice card: the score (-10 to +10) places its
     // dot (--score), with the raw value and a word for it: low, fine
     // (-5 to +5), high.
     function updateCard(card, score, raw, words) {
@@ -482,15 +682,18 @@ document.addEventListener("DOMContentLoaded", function () {
         status.classList.toggle("warn", !fine);
     }
 
-    // "Updated 3 s ago", from when the last window was recorded.
-    function updateVoiceTime() {
-        if (!voiceUpdated || voice.endAt === null) {
-            return;
-        }
-        var seconds = Math.max(0, Math.round((Date.now() - voice.endAt) / 1000));
-        voiceUpdated.textContent = "Updated " + seconds + " s ago";
+    // The voice and stability cards' "Updated 3 s ago", each from when its
+    // last window ended; untouched until its first window.
+    function updateTimes() {
+        [[voiceUpdated, voice.endAt], [stabilityUpdated, stabilityEndAt]].forEach(function (line) {
+            if (!line[0] || line[1] === null) {
+                return;
+            }
+            var seconds = Math.max(0, Math.round((Date.now() - line[1]) / 1000));
+            line[0].textContent = "Updated " + seconds + " s ago";
+        });
     }
-    setInterval(updateVoiceTime, 1000);
+    setInterval(updateTimes, 1000);
 
     // The talk's recording starts: a new recorder on the mic.
     function startRecording(talkId) {
@@ -553,6 +756,7 @@ document.addEventListener("DOMContentLoaded", function () {
         button.disabled = true;
         var sent = send(type, function (reply) {
             button.disabled = false;
+            holdButtons();
             if (reply.type !== "ok") {
                 showMessage(reply.detail || failed);
                 return;
@@ -636,6 +840,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 ending = false;
                 endButton.disabled = false;
                 pauseButton.disabled = false;
+                holdButtons();
             });
     });
 
@@ -643,13 +848,13 @@ document.addEventListener("DOMContentLoaded", function () {
     // recording with it, if a talk is going on and recorded here.
     document.querySelectorAll("#session-finish, #talk-finish-session").forEach(function (button) {
         button.confirmBody = recordingBody;
-        // Optimistic (confirm-dialog.js): finished on the screen right away.
+        // Optimistic: finished on the screen right away.
         button.confirmStart = function () {
             finishing = true;
             clearInterval(clockTimer);
             clearTimeout(retryTimer);
             showMessage("");
-            // session-header.js reads data-ended-at every second: the session's clock stops.
+            // The session header reads data-ended-at every second: the session's clock stops.
             var now = new Date().toISOString();
             document.querySelectorAll("[data-session-elapsed]").forEach(function (element) {
                 element.dataset.endedAt = now;

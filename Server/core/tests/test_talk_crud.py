@@ -15,6 +15,7 @@ from core.services.FilesService import EMPTY_FILE, UNSUPPORTED_TYPE, FilesServic
 from core.services.SessionsService import INVALID_TRANSITION, NOT_ADMIN, SESSION_NOT_YOURS
 from core.services.TalksService import (
     SESSION_NOT_LIVE,
+    STABILITY_DELAY_SECONDS,
     TALK_ALREADY_OPEN,
     TALK_NOT_YOURS,
     discard_talk,
@@ -29,7 +30,7 @@ from core.services.TalksService import (
 # finish, discard), that only the session's trainer controls talks, and the
 # pause bookkeeping behind a talk's duration, and reading talks with their
 # voice results.
-# Storing the audio itself is tested in test_files_service.py.
+# Storing the audio itself is tested with the files service.
 
 IN_MEMORY_STORAGES = {
     **settings.STORAGES,
@@ -153,7 +154,7 @@ class PauseAndResumeTalkTests(TalkServiceTestCase):
 
 class FinishTalkTests(TalkServiceTestCase):
     """End talk keeps the recordings on disk (FILES_DIR/recordings) for the
-    job, which stores and analyses them (test_analysis_service.py)."""
+    job, which stores and analyses them."""
 
     def setUp(self):
         super().setUp()
@@ -235,6 +236,16 @@ class FinishTalkTests(TalkServiceTestCase):
         self.finish(talk, audio=SimpleUploadedFile("talk.webm", b"new", content_type="audio/webm"))
         self.assertFalse((self.recordings / f"{talk.id}.browser.ogg").exists())
         self.assertEqual((self.recordings / f"{talk.id}.browser.webm").read_bytes(), b"new")
+
+    def test_the_stability_job_is_queued_5_s_later_with_or_without_a_recording(self):
+        for label, kwargs in [("with a recording", {"audio": self.wav_upload(seconds=3)}), ("without", {})]:
+            with self.subTest(label), mock.patch("core.services.TalksService.analyse_talk_stability") as job:
+                talk = self.talk_of(seconds=3)
+                before = timezone.now()
+                self.finish(talk, **kwargs)
+                run_after = job.using.call_args.kwargs["run_after"]
+                self.assertEqual(round((run_after - before).total_seconds()), STABILITY_DELAY_SECONDS)
+                job.using.return_value.enqueue.assert_called_once_with(str(talk.id))
 
     def test_no_audio_at_all_fails_the_talk(self):
         talk = self.talk_of(seconds=3)

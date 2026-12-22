@@ -1,11 +1,11 @@
 """ASGI entry point of the live process: the live app's internal API with
-pivot/settings_live.py, plus what Django doesn't do for an ASGI app: checking
+the live settings, plus what Django doesn't do for an ASGI app: checking
 the live settings at startup and closing the connections and recordings at
 shutdown (uvicorn's "lifespan" messages).
 
 Run with exactly one worker (the connections live in this process's memory):
 python manage.py run_live does that, and so does the "live" service in
-docker-compose.yml:
+Docker Compose:
 
   python -m uvicorn pivot.live_asgi:application --host 0.0.0.0 --port 8100 --workers 1
 """
@@ -23,7 +23,6 @@ from django.conf import settings  # noqa: E402
 from django.core.exceptions import ImproperlyConfigured  # noqa: E402
 
 from live import runtime  # noqa: E402
-
 
 async def application(scope, receive, send):
     """Django for the requests; startup and shutdown here."""
@@ -44,6 +43,8 @@ async def application(scope, receive, send):
                         " without them nothing could connect.")
                 # The shared working folder (FILES_DIR); the recordings go in it.
                 settings.FILES_DIR.mkdir(parents=True, exist_ok=True)
+                # The board gateway: TCP and UDP listeners.
+                await runtime.BOARDS.start()
             except Exception as error:
                 await send({"type": "lifespan.startup.failed", "message": str(error)})
                 return

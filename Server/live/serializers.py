@@ -1,4 +1,4 @@
-"""The shape of the internal API's request bodies (live/views.py). Like the
+"""The shape of the internal API's request bodies. Like the
 API's serializers, they only check the shape; the rules (whose connection,
 which state) are in the services."""
 

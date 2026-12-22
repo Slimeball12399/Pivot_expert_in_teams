@@ -21,7 +21,7 @@ from accounts.services.invites import (
 
 from .utils import make_invite, make_speaker, make_trainer
 
-# get_users() is tested in test_trainer_user_view.py, together with the view it reads.
+# get_users() is tested together with the trainer user view it reads.
 
 
 class CreateInviteTests(TestCase):

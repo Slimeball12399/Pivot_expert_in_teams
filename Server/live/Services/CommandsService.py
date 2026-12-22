@@ -17,7 +17,9 @@ most one open talk (RECORDING or PAUSED), and the connection knows the session.
 Each command also updates the session's recording (AudioService) once
 TalksService has said yes: start opens it, pause and resume pause and resume
 it. A dropped connection pauses the open talk through the same pause_talk
-command (ConnectionService.connection_dropped), so its recording pauses too.
+command (ConnectionService.connection_dropped), so its recording pauses too;
+so does the session's board dropping (ConnectionService.board_changed), and
+start and resume are refused (board_offline) until it is back.
 """
 
 import asyncio
@@ -36,6 +38,7 @@ from core.models import Talk
 from core.services.TalksService import pause_talk, resume_talk, start_talk
 from live.models import Connection
 from live.Services.AudioService import AudioService
+from live.Services.BoardService import BoardService
 
 logger = logging.getLogger(__name__)
 
@@ -55,15 +58,21 @@ class Command(StrEnum):
 INVALID_COMMAND = "invalid_command"
 NOT_ALLOWED = "not_allowed"
 NO_OPEN_TALK = "no_open_talk"
+# Start or resume while the session's board isn't connected: no talk is
+# recorded without its stability data (BoardService.board_connected).
+BOARD_OFFLINE = "board_offline"
 INTERNAL_ERROR = "internal_error"
 
 
 class CommandsService:
     """Runs the commands of every connection, one at a time per connection."""
 
-    def __init__(self, audio: AudioService):
+    def __init__(self, audio: AudioService, boards: BoardService | None = None):
         # The recordings the commands start, pause and resume.
         self.audio = audio
+        # The board gateway: which samples are stored follows the talk too.
+        # None: no boards (the tests).
+        self.boards = boards
         # One lock per connection, so a quick "pause, resume" runs in the order
         # it was sent: each message is handled in its own task. Weak, so a
         # closed connection's lock goes with it.
@@ -115,8 +124,17 @@ class CommandsService:
         not in apply_command: that runs in a worker thread, and the recordings
         belong to the loop (AudioService.read writes them)."""
         async with self.locks.setdefault(connection, asyncio.Lock()):
+            if (self.boards is not None and command in (Command.START_TALK, Command.RESUME_TALK)
+                    and self.boards.board_connected(connection.session_id) is False):
+                raise ValidationError("The board isn't connected. Wait until it is back, then try again.",
+                                      code=BOARD_OFFLINE)
             talk = await sync_to_async(self.apply_command)(connection, command)
             recording = self.audio.recordings.get(connection.session_id)
+            if self.boards is not None:
+                if command in (Command.START_TALK, Command.RESUME_TALK):
+                    self.boards.start_recording(connection.session_id, uuid.UUID(talk["id"]), timezone.now())
+                elif command == Command.PAUSE_TALK:
+                    self.boards.pause_recording(connection.session_id, timezone.now())
             if command == Command.START_TALK:
                 self.audio.start_recording(connection.session_id, uuid.UUID(talk["id"]))
             elif command == Command.PAUSE_TALK:

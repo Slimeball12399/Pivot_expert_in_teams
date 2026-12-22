@@ -1,8 +1,8 @@
 """Session pages: the Sessions page with creating a session from the new
 session dialog, one session's page (and editing and deleting it), its
-live screen (live.html) and the live screen's WebRTC connection
-(session_connect, through live/client.py; live.js). The new session dialog's user
-search is web:invite_suggestions with own=1 (web/views/users.py)."""
+live screen and the live screen's WebRTC connection
+(session_connect, through the live client). The new session dialog's user
+search is web:invite_suggestions with own=1."""
 
 import json
 import logging
@@ -22,6 +22,9 @@ from core.models import File, Session, Talk
 from core.services.FilesService import ALLOWED_TYPES
 from core.services.GraphsService import get_talk_graphs
 from core.services.SessionsService import (
+    BOARD_NOT_AVAILABLE,
+    BOARD_NOT_FOUND,
+    BOARD_REQUIRED,
     SESSION_FILTERS,
     SESSION_NOT_YOURS,
     SESSION_PERIODS,
@@ -39,10 +42,11 @@ from live.models import Connection
 
 from ..decorators import role_required
 from ..forms import SessionBaseForm, SessionCreateForm
+from ..pagination import paginate
 
 logger = logging.getLogger(__name__)
 
-# The live voice graph on the live screen's talk view (talk_content.html): pace
+# The live voice graph on the live screen's talk view: pace
 # (the solid line) and pitch variation (the dashed one, second_points) as
 # scores from -10 to +10, with the optimal band from -5 to +5. Live: it shows
 # the minute the newest score is in and moves on as the data gets there.
@@ -73,6 +77,9 @@ PERIOD_OPTIONS = [
 ]
 DEFAULT_PERIOD = "all"
 
+# start_session's errors about the board: shown under the dialog's Board dropdown.
+BOARD_ERRORS = {BOARD_REQUIRED, BOARD_NOT_FOUND, BOARD_NOT_AVAILABLE}
+
 @require_http_methods(["GET", "POST"])
 @role_required(User.Role.ADMIN)
 def session_list(request):
@@ -85,7 +92,8 @@ def session_list(request):
     two upcoming ones (Start).
 
     POST: create a session, from the new session dialog
-    (new-session-dialog.js posts the form). 201 {"id": ..., "live_url": ...}:
+    (its script posts the form). 201 {"id": ..., "url": ... (web:session,
+    where the dialog PATCHes it if starting it fails), "live_url": ...}:
     created; the message also waits as a toast for the next page (the live
     screen after Start, the reloaded Sessions page after Save). 400 {"errors": {field:
     [...]}}: shown in the dialog, which stays open. "now" only creates the
@@ -100,24 +108,19 @@ def session_list(request):
             period = DEFAULT_PERIOD
         query = request.GET.get("q", "").strip()
         trainer = request.user.admin_profile
-        rows = list(get_sessions(trainer, status, query, period))
-        # The cards above the table (session_card.html): the live session, to
+        page, querystring = paginate(request, get_sessions(trainer, status, query, period))
+        rows = list(page)
+        # The cards above the table: the live session, to
         # reconnect to; without one the next two upcoming ones, the soonest
         # first, those without a time after them.
         live = (Session.objects.filter(trainer=trainer, status=Session.Status.LIVE)
-                .select_related("speaker__user")
+                .select_related("speaker__user", "board")
                 .annotate(talk_count=Count("talks", filter=~Q(talks__status=Talk.Status.DISCARDED)))
                 .first())
         upcoming = [] if live else list(
             Session.objects.filter(trainer=trainer, status=Session.Status.NOT_STARTED)
             .select_related("speaker__user")
             .order_by(F("scheduled_at").asc(nulls_last=True), "created_at")[:2])
-        for row in rows:
-            # Whole minutes from start to end; None until it has ended.
-            row.minutes = (round((row.ended_at - row.started_at).total_seconds() / 60)
-                           if row.started_at and row.ended_at else None)
-            # Until there are session scores: the score columns stay empty.
-            row.speech = row.stability = None
         return render(request, "web/sessions.html", {
             "live": live,
             "upcoming": upcoming,
@@ -126,7 +129,9 @@ def session_list(request):
             "status": status,
             "period": period,
             "rows": rows,
-            # The filter menu (web/components/filter_menu.html), as on the Users page.
+            "page": page,
+            "querystring": querystring,
+            # The filter menu, as on the Users page.
             "filter_groups": [
                 {"name": "status", "label": "Status", "multiple": False,
                  "options": STATUS_OPTIONS, "selected": [status]},
@@ -162,6 +167,7 @@ def session_list(request):
         request, f"Session with {session.speaker.user.get_full_name()} saved.")
     return JsonResponse({
         "id": session.id,
+        "url": reverse("web:session", args=[session.id]),
         "live_url": reverse("web:session_live", args=[session.id]),
     }, status=201)
 
@@ -170,7 +176,7 @@ def session_list(request):
 @role_required(User.Role.ADMIN)
 @vary_on_headers("Accept")
 def session(request, session_id):
-    """GET: the session as JSON, for the page's script (session.js) to draw:
+    """GET: the session as JSON, for the page's script to draw:
     {"session": {"id", "status", "started_at", "ended_at"}, "talks": [{"id",
     "number", "status", "started_at", "duration" (seconds), "speech",
     "stability", "url" (its graphs, web:talk; DELETE there discards it),
@@ -201,6 +207,7 @@ def session(request, session_id):
         talks, latest = [], None
         for number, row in enumerate(session.talks.all(), start=1):
             result = getattr(row, "full_voice_result", None)
+            stability = getattr(row, "full_stability_result", None)
             if result is not None and row.status != Talk.Status.DISCARDED:
                 latest = row
             # For the talk going on, its pauses (the live screen's talk clock):
@@ -219,7 +226,7 @@ def session(request, session_id):
                 "started_at": row.started_at,
                 "duration": row.duration.total_seconds() if row.duration else None,
                 "speech": result.voice_score if result is not None else None,
-                "stability": None,  # until there is stability data
+                "stability": stability.stability_score if stability is not None else None,
                 "url": reverse("web:talk", args=[row.id]),
                 "finish_url": reverse("web:talk_finish", args=[row.id]),
                 "paused_seconds": paused_seconds,
@@ -289,23 +296,38 @@ def session(request, session_id):
 @role_required(User.Role.ADMIN)
 def session_live(request, session_id):
     """GET: the live screen of a live session: its header and its WebRTC
-    connection, which live.js sets up by itself (web:session_connect). A
+    connection, which the page's script sets up by itself (web:session_connect). A
     session that isn't live: its session page.
 
-    POST: start the session (the play button, Start in the new session
-    dialog and in the session header), then GET here. If it can't start
-    (already live, or the speaker has another live session) the GET decides:
-    the live screen when it is live, else the session page with why.
-    Doesn't exist or isn't yours: 404."""
+    POST: start the session on the board in board_id (the session dialog's
+    Board dropdown, which every Start opens). With Accept: application/json
+    (the dialog): 200 {"live_url"} when it is live (also when it already
+    was: a second click), else 400 {"errors": {"board_id": [...]}} for the
+    board (none chosen, unknown, not free and online any more) or
+    {"errors": {"__all__": [...]}} for anything else (the speaker has another
+    live session, it has ended). Without (a plain form post): then GET here,
+    and if it can't start the GET decides: the live screen when it is live,
+    else the session page with why. Doesn't exist or isn't yours: 404."""
     print(f"[web] session_live {request.method} session={session_id} user={request.user.id}", flush=True)
     if request.method == "POST":
+        wants_json = request.get_preferred_type(["text/html", "application/json"]) == "application/json"
         try:
-            start_session(trainer=request.user, session_id=session_id)
+            board_id = int(request.POST.get("board_id", ""))
+        except ValueError:
+            # Nothing or not a number: as if no board was chosen.
+            board_id = None
+        try:
+            start_session(trainer=request.user, session_id=session_id, board_id=board_id)
         except ValidationError as error:
             if error.code == SESSION_NOT_YOURS:
                 raise Http404
             if not Session.objects.filter(pk=session_id, status=Session.Status.LIVE).exists():
+                if wants_json:
+                    field = "board_id" if error.code in BOARD_ERRORS else "__all__"
+                    return JsonResponse({"errors": {field: error.messages}}, status=400)
                 messages.error(request, error.messages[0])
+        if wants_json:
+            return JsonResponse({"live_url": reverse("web:session_live", args=[session_id])})
         return redirect("web:session_live", session_id=session_id)
 
     try:
@@ -322,7 +344,7 @@ def session_live(request, session_id):
 @role_required(User.Role.ADMIN)
 def session_connect(request, session_id):
     """The trainer's WebRTC connection to the live process, for the live
-    screen (live.js), through the live client (live/client.py). JSON, both
+    screen, through the live client. JSON, both
     ways; the session must be yours (else 404) and live (else 409).
 
     GET: a new connection and its offer (an older one of this session is

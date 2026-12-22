@@ -20,8 +20,8 @@ from core.services.VoiceAnalysis import VoiceAnalysisError
 from core.tasks import analyse_talk as analyse_talk_task
 
 # AnalysisService: the talk's stored audio fetched, converted to the WAV the
-# tool reads, analysed, scored and saved, the talk COMPLETED. The tool itself is mocked here (it is tested in
-# test_voice_analysis.py); the storage is Django's InMemoryStorage.
+# tool reads, analysed, scored and saved, the talk COMPLETED. The tool itself is mocked here (it is tested on
+# its own); the storage is Django's InMemoryStorage.
 
 IN_MEMORY_STORAGES = {
     **settings.STORAGES,
@@ -123,7 +123,7 @@ class AnalyseTalkTests(TestCase):
 
 @override_settings(STORAGES=IN_MEMORY_STORAGES)
 class AnalyseTalkTaskTests(TestCase):
-    """The worker's task (core/tasks.py) around AnalysisService: each run
+    """The worker's task around AnalysisService: each run
     counted, a failure printed and raised (the backend tries again), the talk
     FAILED only on the last attempt. The task's function is called directly
     with a stand-in context (its attempt number); the tool is mocked, and

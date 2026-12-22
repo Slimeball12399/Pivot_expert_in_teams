@@ -1,0 +1,266 @@
+/* A speaker's page: profile, data row, progress and detailed
+   data, one under the other. The cards are the shared .card, as on the home page;
+   this file only lays them out. Full width inside main's padding, like the
+   home page. The min-heights only make the empty cards visible until they
+   have content (the profile card has its content already). */
+
+.user-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+/* 1. Profile: the avatar with the name (the page's h1) and email on the
+   left; on the right the details toggle (an icon button) and Start training,
+   which go under them when they don't fit. The details open under the row. */
+.user-profile-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.user-profile-person {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.user-profile-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.user-profile-name h1 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.user-profile-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* The chevron points up while the details are open. */
+.user-profile-toggle svg {
+    transition: transform 0.2s;
+}
+
+.user-profile-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+/* The details: label over value, as many columns as fit (each at least
+   180px). */
+.user-profile-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem 1.5rem;
+    margin: 1rem 0 0;
+}
+
+/* display: grid above would show it while it has the hidden attribute. */
+.user-profile-details[hidden] {
+    display: none;
+}
+
+.user-profile-details dd {
+    margin: 0.125rem 0 0;
+}
+
+/* The goals take a whole line. */
+.user-profile-goals {
+    grid-column: 1 / -1;
+}
+
+/* 2. Data row: four equal cards that always fit the width; 2 by 2 below
+   700px (the section's own width, a container query). */
+.user-data {
+    container: user-data / inline-size;
+}
+
+.user-data-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5rem;
+}
+
+@container user-data (width < 700px) {
+    .user-data-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.user-data-card {
+    min-height: 100px;
+}
+
+/* A data card: the small label, the value with its change or extra on the
+   right, and a grey line under it. */
+.user-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.user-stat-value {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+/* 3. Progress: the graph card takes the free space and is never narrower
+   than 300px (like the session page's graphs; less only on a tiny screen).
+   The range card is 400px; when the section gets too narrow for both, it
+   first shrinks to 360px (still room for two full dates side by side), then
+   wraps under the graph and, alone on its line, takes the full width. The
+   steps are the section's own width (a container query): 300 + 400 + the gap,
+   then 300 + 360 + the gap. */
+.user-progress {
+    container: user-progress / inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+
+.user-progress-graph {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    flex: 1 1 300px;
+    min-width: min(300px, 100%);
+    min-height: 360px;
+}
+
+/* Over the chart: the title on the left, the legend on the right; the
+   legend goes under the title when they don't fit. */
+.user-progress-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.user-progress-title {
+    margin: 0;
+}
+
+/* The chart fills the rest of the graph card. */
+.user-progress-graph .progress-chart {
+    flex: 1;
+    min-height: 320px;
+}
+
+.user-progress-side {
+    flex: 0 0 400px;
+}
+
+@container user-progress (width < 724px) {
+    .user-progress-side {
+        flex-basis: 360px;
+    }
+}
+
+@container user-progress (width < 684px) {
+    .user-progress-side {
+        flex: 1 1 100%;
+    }
+}
+
+/* The range: Range, From and To, Per, one under the other. */
+.user-progress-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin: 0;
+}
+
+.user-progress-field {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.user-progress-field legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+}
+
+/* "Date range" with its calendar icon in front. */
+.user-progress-legend {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+/* The toggles fill the card, two options a line (the four ranges in 2 by 2). */
+.user-progress-segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.user-progress-segmented .segmented-option span {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
+
+/* From and To side by side, each wide enough for a whole date; under each
+   other when two don't fit. */
+.user-progress-dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.75rem;
+}
+
+/* 4. Detailed data: two tables of equal width, each at least 300px wide
+   (the graph's minimum), with their title over them; under each other when
+   they don't fit. The tables are the sessions table's look, with their own
+   columns: the measure, then start, now (each with its unit) and the change,
+   right-aligned. Side by side, the shorter table reaches down as far as the
+   longer one, with empty space under its rows. */
+.user-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+
+.user-details-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1 1 300px;
+    min-width: min(300px, 100%);
+}
+
+.user-details-title,
+.user-details-card > .text-meta {
+    margin: 0;
+}
+
+.user-measure-table {
+    flex: 1;
+}
+
+.user-measure-table .session-table-row {
+    --session-table-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 64px;
+}
+
+/* A long unit (pauses/min) goes under its number when the column is narrow. */
+.user-measure-number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.user-measure-number [data-field] {
+    white-space: nowrap;
+}

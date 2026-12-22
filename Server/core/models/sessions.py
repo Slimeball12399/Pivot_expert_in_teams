@@ -37,6 +37,15 @@ class Session(UUIDModel):
         on_delete=models.CASCADE,
         related_name="sessions",
     )
+    # The board the session runs on. SET_NULL: deleting a board keeps the
+    # session history; null for sessions without a board.
+    board = models.ForeignKey(
+        "core.Board",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sessions",
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.NOT_STARTED)
     # Where the live feedback is shown to the speaker.
     display = models.CharField(max_length=8, choices=Display.choices, default=Display.WEB)
@@ -56,6 +65,12 @@ class Session(UUIDModel):
                 condition=Q(status="LIVE"),
                 name="one_live_session_per_speaker",
             ),
+            # Only one LIVE session per board at a time (sessions without a board don't count).
+            models.UniqueConstraint(
+                fields=["board"],
+                condition=Q(status="LIVE"),
+                name="one_live_session_per_board",
+            ),
             # Can't end before it started (null passes: unfinished sessions have no end).
             models.CheckConstraint(
                 condition=Q(ended_at__isnull=True) | Q(ended_at__gte=F("started_at")),
@@ -65,6 +80,13 @@ class Session(UUIDModel):
 
     def __str__(self):
         return f"Session {self.id} {self.status}"
+
+    @property
+    def minutes(self):
+        """Whole minutes from start to end; None until it has ended."""
+        if self.started_at and self.ended_at:
+            return round((self.ended_at - self.started_at).total_seconds() / 60)
+        return None
 
 class Talk(UUIDModel):
     class Status(models.TextChoices):
@@ -84,7 +106,7 @@ class Talk(UUIDModel):
     # Null while recording, set when recording stops.
     duration = models.DurationField(null=True, blank=True)
     # How many times the analysis has run for this talk, failed runs included
-    # (core/tasks.py counts each one). Automatic retries come later.
+    # (the worker's task counts each one). Automatic retries come later.
     analysis_attempts = models.PositiveSmallIntegerField(default=0)
     # SET_NULL: the File row goes away only together with its MinIO object.
     audio = models.OneToOneField(

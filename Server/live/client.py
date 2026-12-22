@@ -1,4 +1,4 @@
-"""Django's client for the live process's internal API (live/views.py): what
+"""Django's client for the live process's internal API: what
 the web process calls to set up a trainer's WebRTC connection, close a
 session's connections and stop a talk's recording. Used by the web views;
 the live process itself never imports it.
@@ -12,7 +12,7 @@ the live process itself never imports it.
 The caller has already checked who the user is and that they may do it; the
 live process trusts the token, not the user. The browser's side of the
 connection comes from here too: offer() adds the ICE servers it is to use,
-with a TURN login of its own (live/turn.py), so the views only pass it on. Every failure is a LiveError:
+with a TURN login of its own, so the views only pass it on. Every failure is a LiveError:
 the live process's own {"code", "detail"} with its HTTP status (404 nothing
 found, 409 wrong state, ...), or LIVE_UNAVAILABLE (status None) when it
 can't be reached or answers something that isn't its API.
@@ -35,14 +35,14 @@ from live.turn import BROWSER_TTL_SECONDS, turn_credentials
 
 # The code of a LiveError when there is no answer from the live process's API.
 LIVE_UNAVAILABLE = "live_unavailable"
-# The live process's answer for a talk it isn't recording (live/views.py's
+# The live process's answer for a talk it isn't recording (its
 # NOT_RECORDING; not imported, so Django never loads the live process's services).
 NOT_RECORDING = "not_recording"
 
 
 class LiveError(Exception):
     """A call to the live process that didn't work. code: the live process's
-    error code (live/views.py and its services) or LIVE_UNAVAILABLE; status:
+    error code or LIVE_UNAVAILABLE; status:
     its HTTP status, None when unavailable; detail: a sentence for the log or
     the user."""
 
