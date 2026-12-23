@@ -27,6 +27,15 @@ function waitForIceGatheringComplete(peerConnection) {
   });
 }
 
+// The live measures arrive as raw floats
+function round1(value) {
+  return value == null ? null : Math.round(value * 10) / 10;
+}
+
+function roundInt(value) {
+  return value == null ? null : Math.round(value);
+}
+
 function formatDurationLabel(durationMinutes) {
   return durationMinutes != null ? `${durationMinutes} min` : null;
 }
@@ -175,9 +184,9 @@ export function useTrain() {
         setLive((prev) => ({
           ...(prev ?? emptyLive(currentTalkRef.current?.number)),
           stabilityNow: Math.round(message.stability_score),
-          swaySpeedMms: message.measures?.sway_speed?.value ?? null,
-          timeCentredPct: message.measures?.time_at_centre?.value ?? null,
-          swayDeviationMm: message.measures?.sway_deviation?.value ?? null,
+          swaySpeedMms: round1(message.measures?.sway_speed?.value),
+          timeCentredPct: roundInt(message.measures?.time_at_centre?.value),
+          swayDeviationMm: round1(message.measures?.sway_deviation?.value),
         }));
         break;
       }

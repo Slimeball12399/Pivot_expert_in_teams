@@ -138,18 +138,23 @@ export function ProgressScreen() {
             )}
           </View>
 
-          {progress.stabilityAnalysis.length > 0 && (
-            <View style={[styles.sectionCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-              <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>
-                <Text style={{ color: theme.colors.stability }}>● </Text>
-                Stability breakdown
+          <View style={[styles.sectionCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+            <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>
+              <Text style={{ color: theme.colors.stability }}>● </Text>
+              Stability breakdown
+            </Text>
+            <Text style={[styles.sectionCaption, { color: theme.colors.textSecondary }]}>
+              Your earliest counted session in this range compared with your latest.
+            </Text>
+
+            {progress.stabilityAnalysis.length === 0 ? (
+              <Text style={[styles.body, { color: theme.colors.textSecondary }]}>
+                Not enough analyzed talks yet to show a stability breakdown.
               </Text>
-              <Text style={[styles.sectionCaption, { color: theme.colors.textSecondary }]}>
-                Your earliest counted session in this range compared with your latest.
-              </Text>
-              {progress.stabilityAnalysis.map((measure) => <MeasureBar key={measure.key} measure={measure} />)}
-            </View>
-          )}
+            ) : (
+              progress.stabilityAnalysis.map((measure) => <MeasureBar key={measure.key} measure={measure} />)
+            )}
+          </View>
 
         </>
       )}

@@ -12,12 +12,80 @@ echarts.use([SVGRenderer, LineChart, GridComponent, MarkAreaComponent]);
 const CHART_HEIGHT = 160;
 const SCREEN_PADDING = 48;
 
+// The centre zone the server treats as "centred" 
+const CENTRE_ZONE_MM = 5;
+// The y-axis never shrinks below this
+const MIN_AXIS_MM = 10;
+
+function axisBound(history) {
+  const peak = history.reduce(
+    (most, point) => Math.max(most, Math.abs(point.x ?? 0), Math.abs(point.y ?? 0)), 0);
+  return Math.max(MIN_AXIS_MM, Math.ceil(peak / 10) * 10);
+}
+
+// Everything that only changes with the theme or the size.
+function baseOption(theme) {
+  return {
+    grid: { left: 28, right: 12, top: 16, bottom: 20 },
+    xAxis: {
+      type: 'category',
+      data: [],
+      axisLine: { lineStyle: { color: theme.colors.border } },
+      axisLabel: { color: theme.colors.textSecondary, fontSize: 9 },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      min: -MIN_AXIS_MM,
+      max: MIN_AXIS_MM,
+      axisLine: { show: false },
+      splitLine: { lineStyle: { color: theme.colors.border } },
+      axisLabel: { color: theme.colors.textSecondary, fontSize: 10 },
+    },
+    series: [
+      {
+        name: 'X side to side',
+        data: [],
+        type: 'line',
+        symbol: 'none',
+        lineStyle: { color: theme.colors.stability, width: 2 },
+        markArea: {
+          silent: true,
+          itemStyle: { color: `${theme.colors.border}66` },
+          data: [[{ yAxis: -CENTRE_ZONE_MM }, { yAxis: CENTRE_ZONE_MM }]],
+        },
+      },
+      {
+        name: 'Y front to back',
+        data: [],
+        type: 'line',
+        symbol: 'none',
+        lineStyle: { color: theme.colors.speech, width: 2 },
+      },
+    ],
+  };
+}
+
+// Only the parts that change as samples arrive.
+function dataOption(history) {
+  const bound = axisBound(history);
+  return {
+    xAxis: { data: history.map((point) => `${Math.round(point.t / 1000)}s`) },
+    yAxis: { min: -bound, max: bound },
+    series: [
+      { data: history.map((point) => point.x) },
+      { data: history.map((point) => point.y) },
+    ],
+  };
+}
+
 export function SwayTimelineChart({ history = [], extraInset = 0 }) {
   const { theme } = useTheme();
   const chartRef = useRef(null);
+  const instanceRef = useRef(null);
+  const historyRef = useRef(history);
   const { width } = useWindowDimensions();
   const chartWidth = width - SCREEN_PADDING - extraInset;
-
   useEffect(() => {
     if (!chartRef.current) return undefined;
     const chart = echarts.init(chartRef.current, null, {
@@ -25,48 +93,20 @@ export function SwayTimelineChart({ history = [], extraInset = 0 }) {
       width: chartWidth,
       height: CHART_HEIGHT,
     });
+    instanceRef.current = chart;
+    chart.setOption(baseOption(theme));
+    chart.setOption(dataOption(historyRef.current));
+    return () => {
+      chart.dispose();
+      instanceRef.current = null;
+    };
+  }, [chartWidth, theme]);
 
-    chart.setOption({
-      grid: { left: 28, right: 12, top: 16, bottom: 20 },
-      xAxis: {
-        type: 'category',
-        data: history.map((point) => `${Math.round(point.t / 1000)}s`),
-        axisLine: { lineStyle: { color: theme.colors.border } },
-        axisLabel: { color: theme.colors.textSecondary, fontSize: 9 },
-        axisTick: { show: false },
-      },
-      yAxis: {
-        type: 'value',
-        min: -10,
-        max: 10,
-        axisLine: { show: false },
-        splitLine: { lineStyle: { color: theme.colors.border } },
-        axisLabel: { color: theme.colors.textSecondary, fontSize: 10 },
-      },
-      series: [
-        {
-          name: 'X side to side',
-          data: history.map((point) => point.x),
-          type: 'line',
-          symbol: 'none',
-          lineStyle: { color: theme.colors.stability, width: 2 },
-          markArea: {
-            silent: true,
-            itemStyle: { color: `${theme.colors.border}66` },
-            data: [[{ yAxis: -5 }, { yAxis: 5 }]],
-          },
-        },
-        {
-          name: 'Y front to back',
-          data: history.map((point) => point.y),
-          type: 'line',
-          symbol: 'none',
-          lineStyle: { color: theme.colors.speech, width: 2 },
-        },
-      ],
-    });
-    return () => chart.dispose();
-  }, [history, chartWidth, theme]);
+  // Feed new samples into the chart that already exists.
+  useEffect(() => {
+    historyRef.current = history;
+    if (instanceRef.current) instanceRef.current.setOption(dataOption(history));
+  }, [history]);
 
   return (
     <View style={{ width: chartWidth }}>

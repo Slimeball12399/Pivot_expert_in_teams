@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { LoadErrorState } from '../components/LoadErrorState';
 import { ScreenContainer } from '../components/ScreenContainer';
+import { TalkGraphsModal } from '../components/TalkGraphsModal';
 import { TalkRow } from '../components/TalkRow';
 import { TalkRowSkeleton } from '../components/TalkRowSkeleton';
 import { useSessionDetail } from '../hooks/useSessionDetail';
@@ -14,6 +16,9 @@ export function SessionDetailScreen({ sessionId }) {
   const { theme } = useTheme();
   const { session, loading, loadError } = useSessionDetail(sessionId);
   const { month, day } = dateBadge(session?.date);
+  // The talk whose graphs are open, or null. Only analysed talks can be
+  // opened: the others have nothing to plot yet.
+  const [openTalk, setOpenTalk] = useState(null);
 
   return (
     <ScreenContainer scroll>
@@ -64,10 +69,27 @@ export function SessionDetailScreen({ sessionId }) {
               No talks were recorded in this session.
             </Text>
           ) : (
-            session.talks.map((talk, index) => <TalkRow key={talk.id} talk={talk} index={index} />)
+            session.talks.map((talk, index) => (
+              <TalkRow
+                key={talk.id}
+                talk={talk}
+                index={index}
+                onPress={talk.status === 'COMPLETED'
+                  ? () => setOpenTalk({ ...talk, number: index + 1 })
+                  : undefined}
+              />
+            ))
           )}
         </>
       )}
+
+      <TalkGraphsModal
+        visible={openTalk != null}
+        talkId={openTalk?.id}
+        talkNumber={openTalk?.number}
+        durationLabel={openTalk?.durationMinutes != null ? `${openTalk.durationMinutes} min` : null}
+        onClose={() => setOpenTalk(null)}
+      />
     </ScreenContainer>
   );
 }
