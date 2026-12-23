@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { useTheme } from '../providers/ThemeProvider';
-import { Skeleton } from './Skeleton';
+import { Skeleton } from '../ui/Skeleton';
 
 // Mimics WifiNetworkPicker's row shape while the network scan is in flight.
 export function WifiListSkeleton({ rows = 4 }) {

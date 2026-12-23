@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     'core',
     'web',
     'api',
+    'telemetry',
     # The live process (python manage.py run_live): WebRTC connections. Needs aiortc.
     'live',
     # The background tasks' queue, in the database (python manage.py ox_worker runs them).
@@ -158,8 +159,20 @@ DATABASES = {
         "PASSWORD": os.environ["POSTGRES_PASSWORD"],
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-    }
+    },
+    # The time-series database (TimescaleDB, the "timeseries" container): the
+    # boards' stability samples. Its own server, user and password.
+    "timeseries": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("TS_DB", "telemetry"),
+        "USER": os.environ["TS_USER"],
+        "PASSWORD": os.environ["TS_PASSWORD"],
+        "HOST": os.environ.get("TS_HOST", "localhost"),
+        "PORT": os.environ.get("TS_PORT", "5433"),
+    },
 }
+# The telemetry app's models in "timeseries", the rest in "default".
+DATABASE_ROUTERS = ["pivot.db_routers.TimeseriesRouter"]
 
 
 # Password validation
@@ -286,6 +299,12 @@ ANALYSIS_TIMEOUT_SECONDS = int(os.environ.get("ANALYSIS_TIMEOUT_SECONDS", "").st
 # absolute path. Empty: core/voice_ranges.json. Read once when a process starts.
 VOICE_RANGES_FILE = str(BASE_DIR / (
     os.environ.get("VOICE_RANGES_FILE", "").strip() or "core/voice_ranges.json"))
+# The bands the stability scores are calculated from
+# (core/services/ScoresService.py): a JSON file shaped like
+# core/stability_ranges.json. Relative to Server/, or an absolute path. Empty:
+# core/stability_ranges.json. Read once when a process starts.
+STABILITY_RANGES_FILE = str(BASE_DIR / (
+    os.environ.get("STABILITY_RANGES_FILE", "").strip() or "core/stability_ranges.json"))
 
 
 # Live (WebRTC)
@@ -309,7 +328,7 @@ RTC_RELAY_ONLY = os.environ.get("RTC_RELAY_ONLY", "False").lower() == "true"
 # the same folder. FILES_DIR in .env points somewhere else.
 FILES_DIR = Path(os.environ.get("FILES_DIR", "").strip() or BASE_DIR / "files")
 
-# The live process's internal API (live/views.py, served by pivot/live_asgi.py):
+# The live process's internal API:
 # where run_live listens, where Django reaches it, and the secret every request
 # carries. Localhost by default: both processes on the same machine, nothing
 # outside can reach it. In Docker, server reaches it as http://live:8100
@@ -322,11 +341,24 @@ LIVE_INTERNAL_TOKEN = os.environ.get("LIVE_INTERNAL_TOKEN", "").strip()
 # Seconds a trainer whose connection dropped has to reconnect before the live
 # process finishes the session (and its open talk fails). Default 10 minutes.
 LIVE_RECONNECT_SECONDS = int(os.environ.get("LIVE_RECONNECT_SECONDS", "").strip() or 600)
-# The live voice windows (live/Services/FeedbackService.py): one every this
+# The live voice windows: one every this
 # many seconds of a talk's clock (from its start or last resume), from the
 # minimum on: 10, 15, 20 s ... The ended talks' results are checked as often.
 LIVE_FEEDBACK_SECONDS = float(os.environ.get("LIVE_FEEDBACK_SECONDS", "").strip() or 5)
 LIVE_FEEDBACK_MIN_SECONDS = float(os.environ.get("LIVE_FEEDBACK_MIN_SECONDS", "").strip() or 10)
+
+# Boards: bench mode (plain TCP, HMAC on UDP) for every board instead of
+# TLS + AES-GCM. One switch for the whole server, for the simulator and
+# boards on the bench. Never on the VPS.
+BOARD_ALLOW_INSECURE = os.environ.get("BOARD_ALLOW_INSECURE", "False").strip().lower() == "true"
+# Fernet key the board tokens are stored encrypted with (BoardsService).
+# Required. Never change it once boards exist: their tokens could not be
+# read any more and every board would have to be set up again.
+BOARD_TOKEN_KEY = os.environ["BOARD_TOKEN_KEY"]
+# The board gateway in the live process: the
+# ports it listens on. Plain TCP; TLS is done by NGINX in front of it.
+BOARD_TCP_PORT = int(os.environ.get("BOARD_TCP_PORT", "").strip() or 9001)
+BOARD_UDP_PORT = int(os.environ.get("BOARD_UDP_PORT", "").strip() or 9000)
 
 
 # Email

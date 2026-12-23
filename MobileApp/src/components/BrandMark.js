@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '../providers/ThemeProvider';
+import { PivotIcon } from './PivotIcon';
 
-// The seesaw icon + "pivot" wordmark .
 export function BrandMark({ badge, subtitle }) {
   const { theme } = useTheme();
   const { colors } = theme;
@@ -10,9 +10,7 @@ export function BrandMark({ badge, subtitle }) {
   return (
     <View style={styles.wrapper}>
       <View style={styles.icon}>
-        <View style={[styles.fulcrum, { borderBottomColor: colors.text }]} />
-        <View style={[styles.beam, { backgroundColor: colors.text }]} />
-        <View style={[styles.ball, { backgroundColor: colors.accent }]} />
+        <PivotIcon size={110} />
       </View>
 
       <View style={styles.wordmarkRow}>
@@ -35,38 +33,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   icon: {
-    width: 110,
-    height: 60,
     marginBottom: 8,
-  },
-  fulcrum: {
-    position: 'absolute',
-    bottom: 4,
-    left: 42,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 13,
-    borderRightWidth: 13,
-    borderBottomWidth: 22,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  beam: {
-    position: 'absolute',
-    top: 26,
-    left: 5,
-    width: 100,
-    height: 7,
-    borderRadius: 4,
-    transform: [{ rotate: '-16deg' }],
-  },
-  ball: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
   },
   wordmarkRow: {
     flexDirection: 'row',

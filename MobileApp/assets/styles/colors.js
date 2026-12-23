@@ -27,6 +27,8 @@ export const dark = {
   danger: feedback.error,
   success: feedback.success,
   accent: rose,
+  speech: '#ca6789',
+  stability: '#1d97a3',
 };
 
 export const light = {
@@ -41,4 +43,6 @@ export const light = {
   danger: feedback.error,
   success: feedback.success,
   accent: rose,
+  speech: '#85356e',
+  stability: '#2695ac',
 };

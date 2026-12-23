@@ -1,10 +1,10 @@
 import { StyleSheet } from 'react-native';
 
 import { BrandMark } from '../components/BrandMark';
-import { FormError } from '../components/FormError';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { useNewPassword } from '../hooks/useNewPassword';
 import { Button } from '../ui/Button';
+import { FormError } from '../ui/FormError';
 import { TextInput } from '../ui/TextInput';
 
 // set a new password with the code already confirmed.

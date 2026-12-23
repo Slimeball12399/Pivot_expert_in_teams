@@ -18,6 +18,16 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     box-shadow: var(--shadow-menu);
+    /* About four two-line options; more scroll inside the list, not the page or dialog. */
+    max-height: 240px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Opened upwards, when there isn't room under the field (combobox-list-up, set by the script). */
+.combobox-list-up {
+    top: auto;
+    bottom: calc(100% + 4px);
 }
 
 .combobox-list[hidden] {

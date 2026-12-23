@@ -1,26 +1,31 @@
-import { StyleSheet, Text } from 'react-native';
-
+import { BottomSheet } from '../components/BottomSheet';
+import { InviteSheetContent } from '../components/InviteSheetContent';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { useTheme } from '../providers/ThemeProvider';
+import { TrainBetweenTalksView } from '../components/TrainBetweenTalksView';
+import { TrainLiveView } from '../components/TrainLiveView';
+import { TrainWaitingView } from '../components/TrainWaitingView';
+import { useTrain } from '../hooks/useTrain';
 
-// Placeholder
 export function TrainScreen() {
-  const { theme } = useTheme();
+  const { phase, invite, live, lastResult, talks, sessionElapsedMs, handleAccept, handleDecline } = useTrain();
 
   return (
-    <ScreenContainer>
-      <Text style={theme.styles.text.title}>Training</Text>
-      <Text style={[styles.body, { color: theme.colors.textSecondary }]}>
-        You&apos;ll be able to join a live session with your trainer from here.
-      </Text>
+    <ScreenContainer scroll edges={['top', 'left', 'right']}>
+      {(phase === 'waiting' || phase === 'invited') && <TrainWaitingView />}
+      {phase === 'live' && <TrainLiveView live={live} invite={invite} />}
+      {(phase === 'analysing' || phase === 'between') && (
+        <TrainBetweenTalksView
+          analysing={phase === 'analysing'}
+          invite={invite}
+          lastResult={lastResult}
+          talks={talks}
+          sessionElapsedMs={sessionElapsedMs}
+        />
+      )}
+
+      <BottomSheet visible={phase === 'invited'} onClose={handleDecline}>
+        {invite && <InviteSheetContent invite={invite} onAccept={handleAccept} onDecline={handleDecline} />}
+      </BottomSheet>
     </ScreenContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  body: {
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-});

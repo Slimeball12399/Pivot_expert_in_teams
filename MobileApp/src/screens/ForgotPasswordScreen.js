@@ -2,11 +2,11 @@ import { Link } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import { BrandMark } from '../components/BrandMark';
-import { FormError } from '../components/FormError';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { useForgotPasswordForm } from '../hooks/useForgotPasswordForm';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
+import { FormError } from '../ui/FormError';
 import { TextInput } from '../ui/TextInput';
 
 export function ForgotPasswordScreen() {

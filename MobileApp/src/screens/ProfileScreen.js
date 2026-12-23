@@ -4,20 +4,17 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DataActionRow } from '../components/DataActionRow';
-import { FormError } from '../components/FormError';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { usePendingInvites } from '../hooks/usePendingInvites';
 import { useProfileForm } from '../hooks/useProfileForm';
 import { useAuth } from '../providers/AuthProvider';
 import { useTheme } from '../providers/ThemeProvider';
 import { Button } from '../ui/Button';
+import { FormError } from '../ui/FormError';
 import { TextInput } from '../ui/TextInput';
+import { initialsFromName } from '../utils/format';
 import { ageFromBirthDate } from '../utils/validators';
 import { navy } from '../../assets/styles/colors';
-
-function initials(user) {
-  return `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase();
-}
 
 export function ProfileScreen() {
   const { theme } = useTheme();
@@ -57,7 +54,7 @@ export function ProfileScreen() {
   const trainer = user.profile?.trainer;
 
   return (
-    <ScreenContainer scroll>
+    <ScreenContainer scroll edges={['top', 'left', 'right']}>
       <View style={styles.titleRow}>
         <Text style={theme.styles.text.title}>Profile</Text>
         {isSpeaker && (
@@ -75,7 +72,9 @@ export function ProfileScreen() {
 
       <View style={styles.identityRow}>
         <View style={[styles.avatar, { backgroundColor: theme.colors.accent }]}>
-          <Text style={[theme.styles.text.heading, { color: navy }]}>{initials(user)}</Text>
+          <Text style={[theme.styles.text.heading, { color: navy }]}>
+            {initialsFromName(`${user.first_name ?? ''} ${user.last_name ?? ''}`)}
+          </Text>
         </View>
         <View>
           <Text style={[theme.styles.text.heading, { color: theme.colors.text }]}>

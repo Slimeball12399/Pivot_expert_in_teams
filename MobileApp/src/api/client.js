@@ -5,11 +5,6 @@ import { clearTokens, getTokens, saveTokens } from '../utils/storage';
 // Django's runserver default. Change here if the backend runs on another port.
 const BACKEND_PORT = 8000;
 
-// Derives the backend host from the Metro dev server's own address
-// (Constants.expoConfig.hostUri, e.g. "192.168.1.23:8081") instead of hardcoding
-// 10.0.2.2 (Android emulator) or localhost (iOS simulator) — this one value works
-// EXPO_PUBLIC_API_URL (e.g. in .env.local) overrides this, to test against a deployed
-// server: EXPO_PUBLIC_API_URL=http://193.180.209.45/api
 function resolveBaseUrl() {
   const override = process.env.EXPO_PUBLIC_API_URL;
   if (override) return override.replace(/\/+$/, '');
@@ -20,6 +15,8 @@ function resolveBaseUrl() {
 }
 
 export const API_BASE_URL = resolveBaseUrl();
+
+export const API_HOST = new URL(API_BASE_URL).hostname;
 
 class ApiError extends Error {
   constructor(status, data) {
@@ -69,8 +66,7 @@ async function refreshAccessToken() {
   }
 }
 
-// Authenticated request: attaches the stored access token, and on a 401
-// refreshes once and retries before giving up.
+// Authenticated request
 export async function apiRequest(path, options = {}) {
   const { accessToken } = await getTokens();
 
@@ -92,9 +88,7 @@ export function publicRequest(path, options = {}) {
   return rawRequest(path, options);
 }
 
-// Dev only: prints why a request failed to the Metro terminal, since the screens
-// show a generic message. No status means the server was never reached (wrong URL,
-// server down, or plain http blocked).
+// Dev only: prints why a request failed to the Metro terminal
 export function logRequestError(label, error) {
   console.warn(
     `[api] ${label} failed. URL: ${API_BASE_URL}`,

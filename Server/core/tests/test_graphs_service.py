@@ -5,7 +5,14 @@ from django.utils import timezone
 
 from accounts.models import SpeakerProfile
 from accounts.tests.utils import make_speaker, make_trainer
-from core.models import FullVoiceResult, PartialVoiceResult, Session, Talk
+from core.models import (
+    FullStabilityResult,
+    FullVoiceResult,
+    PartialStabilityResult,
+    PartialVoiceResult,
+    Session,
+    Talk,
+)
 from core.services.GraphsService import USUAL_RANGE, get_talk_graphs
 from core.services.ScoresService import measure_level, score_measure
 from core.services.TalksService import get_talk
@@ -65,7 +72,10 @@ class GetTalkGraphsTests(TestCase):
         with self.subTest("the speech score, rounded; no stability yet"):
             self.assertEqual(graphs["speech_score"], 73)
             self.assertIsNone(graphs["stability_score"])
-            self.assertEqual(graphs["stability_config"]["points"], [])
+            self.assertEqual(graphs["stability_config"]["points"], [[100.0, None]])  # only the pause's gap
+        with self.subTest("its stability score, rounded, once the stability job saved it"):
+            FullStabilityResult.objects.create(talk=talk, stability_score=64.4)
+            self.assertEqual(self.graphs(talk)["stability_score"], 64)
 
     def test_marker_dots_where_the_line_leaves_the_usual_range(self):
         # On 0 to 100: 50 is the band's lower edge (inside), 45 and 10 below it.
@@ -112,6 +122,25 @@ class GetTalkGraphsTests(TestCase):
         self.assertEqual(graphs["voice_config"]["points"],
                          [[30.0, 70.0], [35.0, 60.0], [40.0, None], [80.0, 65.0]])
         self.assertEqual(graphs["voice_config"]["markers"], [])  # the gap is no marker
+
+    def test_the_stability_windows_at_their_ends_with_the_pause_gap(self):
+        # 5 s windows from 0, 5 and (after a pause from 12 to 20 s) 20 s; 40 is below the band.
+        talk = self.make_talk(50, 120, score=60)
+        for second, window_score in [(20, 40.0), (0, 80.0), (5, 70.0)]:
+            PartialStabilityResult.objects.create(
+                talk=talk, start_at=talk.started_at + timedelta(seconds=second),
+                window_length=timedelta(seconds=5), stability_score=window_score)
+        PartialStabilityResult.objects.create(  # one the window couldn't score: no point
+            talk=talk, start_at=talk.started_at + timedelta(seconds=30), window_length=timedelta(seconds=5))
+        talk.pauses.create(paused_at=talk.started_at + timedelta(seconds=12),
+                           resumed_at=talk.started_at + timedelta(seconds=20))
+        config = self.graphs(talk)["stability_config"]
+        self.assertEqual(config["points"], [[5.0, 80.0], [10.0, 70.0], [12.0, None], [25.0, 40.0]])
+        self.assertEqual(config["markers"], [[25.0, 40.0]])
+        self.assertEqual(config["y"], {"min": 0, "max": 100, "interval": 20})
+        self.assertEqual(config["target"], USUAL_RANGE)
+        with self.subTest("the voice line has the same gap, and no stability point"):
+            self.assertEqual(self.graphs(talk)["voice_config"]["points"], [[12.0, None]])
 
     def test_the_first_short_window_is_at_its_end(self):
         talk = self.make_talk(50, 120, score=60)

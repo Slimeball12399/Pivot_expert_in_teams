@@ -11,6 +11,9 @@
 <link rel="stylesheet" href="{% static 'web/css/user-table.css' %}">{# the icon buttons #}
 <link rel="stylesheet" href="{% static 'web/css/session.css' %}">
 <link rel="stylesheet" href="{% static 'web/css/dialog.css' %}">
+{# Start session in the header opens the session dialog (new_session_dialog.html). #}
+<link rel="stylesheet" href="{% static 'web/css/combobox.css' %}">
+<script src="{% static 'web/js/new-session-dialog.js' %}" defer></script>
 {% endblock %}
 
 {# The session's own app bar in place of the site header. #}
@@ -22,6 +25,8 @@
 {% include "web/content/session_content.html" %}
 {# Finish session in the header (a live session). #}
 {% include "web/components/confirm_dialog.html" %}
+{# Start session in the header (a session that hasn't started). #}
+{% if session.status == "NOT_STARTED" %}{% include "web/components/new_session_dialog.html" %}{% endif %}
 {% endblock %}
 
 {% block scripts %}
