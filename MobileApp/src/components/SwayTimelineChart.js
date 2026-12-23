@@ -10,6 +10,10 @@ import { useTheme } from '../providers/ThemeProvider';
 echarts.use([SVGRenderer, LineChart, GridComponent, MarkAreaComponent]);
 
 const CHART_HEIGHT = 160;
+// The board sends about 22 samples a second. Redrawing that often drives the
+// SVG renderer's own state far harder than the eye can follow, so the chart is
+// repainted on a timer that reads whatever the latest points are.
+const CHART_UPDATE_MS = 100;
 const SCREEN_PADDING = 48;
 
 // The centre zone the server treats as "centred" 
@@ -84,6 +88,9 @@ export function SwayTimelineChart({ history = [], extraInset = 0 }) {
   const chartRef = useRef(null);
   const instanceRef = useRef(null);
   const historyRef = useRef(history);
+  // What the chart is currently showing, so the timer can skip a repaint when
+  // nothing new has arrived.
+  const appliedRef = useRef(null);
   const { width } = useWindowDimensions();
   const chartWidth = width - SCREEN_PADDING - extraInset;
   useEffect(() => {
@@ -96,17 +103,30 @@ export function SwayTimelineChart({ history = [], extraInset = 0 }) {
     instanceRef.current = chart;
     chart.setOption(baseOption(theme));
     chart.setOption(dataOption(historyRef.current));
+    appliedRef.current = historyRef.current;
     return () => {
       chart.dispose();
       instanceRef.current = null;
     };
   }, [chartWidth, theme]);
 
-  // Feed new samples into the chart that already exists.
+  // Keep the latest points to hand without touching the chart; a theme or size
+  // change redraws from here, and so does the repaint timer below.
   useEffect(() => {
     historyRef.current = history;
-    if (instanceRef.current) instanceRef.current.setOption(dataOption(history));
   }, [history]);
+
+  // Repaint at a steady rate rather than once per sample.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const chart = instanceRef.current;
+      const points = historyRef.current;
+      if (!chart || points === appliedRef.current) return;
+      appliedRef.current = points;
+      chart.setOption(dataOption(points), { lazyUpdate: true });
+    }, CHART_UPDATE_MS);
+    return () => clearInterval(id);
+  }, []);
 
   return (
     <View style={{ width: chartWidth }}>

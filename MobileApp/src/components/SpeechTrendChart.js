@@ -19,24 +19,38 @@ export function SpeechTrendChart({ points, extraInset = 0 }) {
   const { width } = useWindowDimensions();
   const chartWidth = width - SCREEN_PADDING - extraInset;
 
+  const widthReady = Number.isFinite(chartWidth) && chartWidth > 0;
+
   useEffect(() => {
-    if (!chartRef.current) return undefined;
+    if (!chartRef.current || !widthReady) return undefined;
     const chart = echarts.init(chartRef.current, null, {
       renderer: 'svg',
       width: chartWidth,
       height: CHART_HEIGHT,
     });
 
-    const speechScores = points.map((point) => point.speechScore ?? null);
-    const stabilityScores = points.map((point) => point.stabilityScore ?? null);
+    // Anything that is not a real number becomes null. A NaN reaching the SVG
+    // renderer is not drawn as a gap, it is written into a coordinate and the
+    // native parser then rejects the whole element.
+    const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+    const speechScores = points.map((point) => num(point.speechScore));
+    const stabilityScores = points.map((point) => num(point.stabilityScore));
     const known = [...speechScores, ...stabilityScores].filter((score) => score != null);
     const dataMin = known.length ? Math.min(...known) : 0;
     const dataMax = known.length ? Math.max(...known) : 100;
     const pad = Math.max(5, Math.round((dataMax - dataMin) * 0.3));
-    const axisMin = Math.max(0, Math.floor((dataMin - pad) / 5) * 5);
-    const axisMax = Math.min(100, Math.ceil((dataMax + pad) / 5) * 5);
+    let axisMin = Math.max(0, Math.floor((dataMin - pad) / 5) * 5);
+    let axisMax = Math.min(100, Math.ceil((dataMax + pad) / 5) * 5);
+    if (!Number.isFinite(axisMin) || !Number.isFinite(axisMax) || axisMax <= axisMin) {
+      axisMin = 0;
+      axisMax = 100;
+    }
 
     function line(data, color) {
+      // The end label prints the series' last value. When that value is null
+      // (a session scored on one measure but not the other) the formatter has
+      // nothing to print and the renderer is handed NaN, so hide it instead.
+      const lastValue = data.length ? data[data.length - 1] : null;
       return {
         data,
         type: 'line',
@@ -46,7 +60,7 @@ export function SpeechTrendChart({ points, extraInset = 0 }) {
         lineStyle: { color, width: 3 },
         itemStyle: { color },
         endLabel: {
-          show: true,
+          show: lastValue != null,
           formatter: '{c}',
           color: theme.colors.text,
           fontWeight: '700',
@@ -60,7 +74,9 @@ export function SpeechTrendChart({ points, extraInset = 0 }) {
       grid: { left: 28, right: 32, top: 16, bottom: 28 },
       xAxis: {
         type: 'category',
-        data: points.map((point) => formatShortDate(point.date)),
+        // formatShortDate returns null for a missing date, and the device's
+        // date support varies; a category must be a string either way.
+        data: points.map((point) => String(formatShortDate(point.date) ?? '')),
         axisLine: { lineStyle: { color: theme.colors.border } },
         axisLabel: { color: theme.colors.textSecondary, fontSize: 10 },
         axisTick: { show: false },
@@ -81,7 +97,9 @@ export function SpeechTrendChart({ points, extraInset = 0 }) {
       ],
     });
     return () => chart.dispose();
-  }, [points, chartWidth, theme]);
+  }, [points, chartWidth, widthReady, theme]);
+
+  if (!widthReady) return null;
 
   return (
     <View style={{ width: chartWidth, height: CHART_HEIGHT }}>

@@ -13,6 +13,43 @@ function formatTime(totalSeconds) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+// How much of the talk a measure spent inside the target band. Points are
+// [seconds, score]; a null score is a pause and is not counted either way.
+function onTargetPct(points, targetMin, targetMax) {
+  const scored = (points ?? []).filter(([, score]) => score != null);
+  if (!scored.length) return null;
+  const inBand = scored.filter(([, score]) => score >= targetMin && score <= targetMax).length;
+  return Math.round((inBand / scored.length) * 100);
+}
+
+// One plain sentence about the talk, so the chart is not the only thing
+// telling the speaker how it went.
+function takeaway(data) {
+  const voice = onTargetPct(data.voicePoints, data.targetMin, data.targetMax);
+  const stability = onTargetPct(data.stabilityPoints, data.targetMin, data.targetMax);
+  const parts = [];
+  if (voice != null) parts.push(`Voice on target ${voice}% of this talk`);
+  if (stability != null) parts.push(`stability ${stability}%`);
+  if (!parts.length) return null;
+  return `${parts.join(' · ')}.`;
+}
+
+// The score nearest the playhead, so the header reads out what the line is
+// doing where the user is pointing. Pauses (null) are skipped.
+function valueAt(points, seconds) {
+  let best = null;
+  let bestGap = Infinity;
+  for (const [t, score] of points ?? []) {
+    if (typeof score !== 'number' || !Number.isFinite(score)) continue;
+    const gap = Math.abs(t - seconds);
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = Math.round(score);
+    }
+  }
+  return best;
+}
+
 function LegendDot({ color, label }) {
   const { theme } = useTheme();
   return (
@@ -26,6 +63,7 @@ function LegendDot({ color, label }) {
 export function TalkGraphsModal({ visible, talkId, talkNumber, durationLabel, onClose }) {
   const { theme } = useTheme();
   const { data, nowSeconds, chartWidth, handleScrub } = useTalkGraphs({ visible, talkId, talkNumber });
+  const summary = data ? takeaway(data) : null;
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -52,11 +90,20 @@ export function TalkGraphsModal({ visible, talkId, talkNumber, durationLabel, on
                   VOICE AND STABILITY, EACH AGAINST YOUR TARGET
                 </Text>
                 <Text style={[styles.chartTitle, { color: theme.colors.text }]}>
-                  <Text style={{ color: theme.colors.speech }}>Voice</Text>
-                  {'  '}
-                  <Text style={{ color: theme.colors.stability }}>Stability</Text>
+                  <Text style={{ color: theme.colors.speech }}>
+                    Voice {valueAt(data.voicePoints, nowSeconds) ?? '–'}
+                  </Text>
+                  {'   '}
+                  <Text style={{ color: theme.colors.stability }}>
+                    Stability {valueAt(data.stabilityPoints, nowSeconds) ?? '–'}
+                  </Text>
                 </Text>
               </View>
+
+              {summary && (
+                <Text style={[styles.takeaway, { color: theme.colors.text }]}>{summary}</Text>
+              )}
+
               <View
                 style={{ width: chartWidth }}
                 onStartShouldSetResponder={() => true}
@@ -92,6 +139,11 @@ export function TalkGraphsModal({ visible, talkId, talkNumber, durationLabel, on
 }
 
 const styles = StyleSheet.create({
+  takeaway: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
   safeArea: {
     flex: 1,
   },

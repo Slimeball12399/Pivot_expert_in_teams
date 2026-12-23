@@ -6,21 +6,33 @@ import { useTheme } from '../providers/ThemeProvider';
 const SCORE_MIN = 40;
 const SCORE_MAX = 100;
 
+// A talk with no recorded length would divide by zero here and put NaN into
+// an SVG path, which the native renderer rejects outright.
 function xFor(t, totalSeconds, width) {
-  return (t / totalSeconds) * width;
+  const span = Number.isFinite(totalSeconds) && totalSeconds > 0 ? totalSeconds : 1;
+  const x = (t / span) * width;
+  return Number.isFinite(x) ? x : 0;
 }
 
 function yFor(value, height) {
   const ratio = (value - SCORE_MIN) / (SCORE_MAX - SCORE_MIN);
+  if (!Number.isFinite(ratio)) return height;
   return height - Math.min(1, Math.max(0, ratio)) * height;
+}
+
+// Only points with a real time and a real score can be drawn.
+function plottable(points) {
+  return (points ?? []).filter(
+    ([t, score]) => Number.isFinite(t) && typeof score === 'number' && Number.isFinite(score),
+  );
 }
 
 // Points are [seconds, score]
 function pathFor(points, totalSeconds, width, height) {
   let path = '';
   let drawing = false;
-  for (const [t, score] of points) {
-    if (score == null) {
+  for (const [t, score] of points ?? []) {
+    if (typeof score !== 'number' || !Number.isFinite(score) || !Number.isFinite(t)) {
       drawing = false;
       continue;
     }
@@ -39,8 +51,7 @@ export function TalkTargetChart({
   const nowX = xFor(nowSeconds, totalSeconds, width);
 
   function dotsFor(points, keyPrefix) {
-    return points
-      .filter(([, score]) => score != null)
+    return plottable(points)
       .map(([t, score]) => (
         <Circle
           key={`${keyPrefix}-${t}`}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { DefaultTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 
@@ -46,10 +46,14 @@ export function ThemeProvider({ children }) {
 
   const scheme = override ?? systemScheme ?? 'dark';
   const colors = palettes[scheme];
-  const theme = buildTheme(colors);
+
+  // Built once per palette. Rebuilding it on every render would hand every
+  // consumer a new object each time, which re-runs any effect that depends on
+  // the theme: the charts were being torn down and recreated continuously.
+  const theme = useMemo(() => buildTheme(colors), [colors]);
 
   // Gives the navigator (headers, screen backgrounds) the same colors as the app.
-  const navigationTheme = {
+  const navigationTheme = useMemo(() => ({
     ...DefaultTheme,
     colors: {
       ...DefaultTheme.colors,
@@ -59,10 +63,12 @@ export function ThemeProvider({ children }) {
       text: colors.text,
       border: colors.border,
     },
-  };
+  }), [colors]);
+
+  const value = useMemo(() => ({ theme, scheme, setScheme: setOverride }), [theme, scheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, scheme, setScheme: setOverride }}>
+    <ThemeContext.Provider value={value}>
       <NavigationThemeProvider value={navigationTheme}>{children}</NavigationThemeProvider>
     </ThemeContext.Provider>
   );
